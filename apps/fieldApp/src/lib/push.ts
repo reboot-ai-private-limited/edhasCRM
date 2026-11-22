@@ -40,8 +40,14 @@ export function notifications(): NotificationsModule | null {
   return loaded;
 }
 
-type FirebaseModule = typeof import('@react-native-firebase/messaging');
-type FirebaseMessaging = { fb: FirebaseModule; messaging: ReturnType<FirebaseModule['getMessaging']> };
+/** Shape of the parts of `@react-native-firebase/messaging` used here. The package is not installed while notifications are off (the require below then fails and iOS push stays unavailable). */
+type FirebaseModule = {
+  getMessaging(): unknown;
+  registerDeviceForRemoteMessages(messaging: unknown): Promise<void>;
+  getToken(messaging: unknown): Promise<string>;
+  onTokenRefresh(messaging: unknown, listener: (token: string) => void): () => void;
+};
+type FirebaseMessaging = { fb: FirebaseModule; messaging: unknown };
 let firebase: FirebaseMessaging | null | undefined;
 
 /** Firebase Messaging, used on iOS only to get the FCM token. Null where its native module is missing (Expo Go) or off iOS. */

@@ -1,6 +1,7 @@
 import { Tabs, TabList, TabTrigger, TabSlot, type TabTriggerSlotProps, type TabListProps } from 'expo-router/ui';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
-import { Pressable, StyleSheet, View } from 'react-native';
+import type { Ref } from 'react';
+import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { ThemedText } from './themed-text';
 
@@ -45,11 +46,11 @@ export default function AppTabs() {
 /** The Material icon names the phone's tabs use (`md=` in app-tabs.tsx). */
 const symbol = (name: string): SymbolViewProps['name'] => ({ ios: name, android: name, web: name }) as SymbolViewProps['name'];
 
-function TabButton({ children, isFocused, icon, ...props }: TabTriggerSlotProps & { icon: string }) {
+function TabButton({ children, isFocused, icon, ref, ...props }: TabTriggerSlotProps & { icon: string }) {
   const theme = useTheme();
   const color = isFocused ? theme.primary : theme.textSecondary;
   return (
-    <Pressable {...props} accessibilityRole="tab" accessibilityState={{ selected: Boolean(isFocused) }} style={({ pressed }) => [styles.tab, pressed && styles.pressed]}>
+    <Pressable {...props} ref={ref as Ref<ViewInstance>} accessibilityRole="tab" accessibilityState={{ selected: Boolean(isFocused) }} style={({ pressed }) => [styles.tab, pressed && styles.pressed]}>
       <SymbolView name={symbol(icon)} size={24} tintColor={color} />
       <ThemedText type="small" themeColor={isFocused ? 'primary' : 'textSecondary'} style={isFocused ? styles.labelOn : undefined}>
         {children}
