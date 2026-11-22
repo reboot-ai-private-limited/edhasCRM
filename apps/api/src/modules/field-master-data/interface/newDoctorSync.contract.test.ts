@@ -7,7 +7,7 @@ import { editAddedDoctorBodySchema } from './field-master-data.schemas.js';
 /** Pins Field Master Data to `@edhas/contracts` — what the phone sends for a Doctor, and the refusals it gets back. */
 describe('NEW_DOCTOR against the shared contract', () => {
   it('the server accepts a NEW_DOCTOR payload exactly as the contract types it, with and without the optional email', () => {
-    const payload: NewDoctorPayload = { routeId: 'a'.repeat(24), name: 'Dr X', address: 'Rd', specialty: 'ENT', qualification: 'MS', location: { latitude: 26.7, longitude: 88.4 } };
+    const payload: NewDoctorPayload = { routeId: 'a'.repeat(24), name: 'Dr X', address: 'Rd', specialty: 'ENT', qualification: 'MS', phone: '9876543210', visitFrequency: 2, location: { latitude: 26.7, longitude: 88.4 } };
     expect(editAddedDoctorBodySchema.parse(payload)).toMatchObject({ name: 'Dr X', email: null });
     expect(editAddedDoctorBodySchema.parse({ ...payload, email: 'x@example.com' }).email).toBe('x@example.com');
     expect(editAddedDoctorBodySchema.parse({ ...payload, email: null }).email).toBeNull();

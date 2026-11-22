@@ -1,6 +1,6 @@
 'use client';
 
-import type { AllocateGiftDto, CreateAdminServiceDto } from '@edhas/contracts';
+import type { AcceptGiftDto, AllocateGiftDto, CreateAdminServiceDto, GiftStatus, RejectGiftDto } from '@edhas/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { fieldActivityApi } from '@/lib/api/endpoints/fieldActivity';
 import { authedQueryOptions } from '@/lib/query/factory';
@@ -36,7 +36,7 @@ export function useMarkServiceDone() {
 }
 
 /** Admin: every gift, newest first (a bare array, capped at 200), optionally only pending or done. */
-export function useDoctorGifts(query: { status?: 'PENDING' | 'DONE' | undefined }) {
+export function useDoctorGifts(query: { status?: GiftStatus | undefined; notGiven?: boolean | undefined }) {
   return useQuery(
     authedQueryOptions({
       queryKey: keys.doctorGifts.list(query),
@@ -51,6 +51,24 @@ export function useAllocateGift(onDone: () => void) {
     call: (token, body) => fieldActivityApi.allocateGift(token, body),
     invalidates: [keys.doctorGifts.all()],
     successMessage: 'Gift allocated.',
+    onSuccess: onDone,
+  });
+}
+
+export function useAcceptGift(onDone: () => void) {
+  return useApiMutation<{ id: string; body: AcceptGiftDto }, unknown>({
+    call: (token, { id, body }) => fieldActivityApi.acceptGift(token, id, body),
+    invalidates: [keys.doctorGifts.all()],
+    successMessage: 'Accepted. The employee can now give the gift.',
+    onSuccess: onDone,
+  });
+}
+
+export function useRejectGift(onDone: () => void) {
+  return useApiMutation<{ id: string; body: RejectGiftDto }, unknown>({
+    call: (token, { id, body }) => fieldActivityApi.rejectGift(token, id, body),
+    invalidates: [keys.doctorGifts.all()],
+    successMessage: 'Rejected. The employee is told.',
     onSuccess: onDone,
   });
 }

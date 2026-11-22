@@ -12,6 +12,7 @@ import type {
 import type { PageQuery } from '../domain/masterStatus.js';
 import { DoctorModel, type DoctorDoc } from './doctor.schema.js';
 import { DoctorAssignmentModel } from './doctorAssignment.schema.js';
+import { samePhoneRegex } from '../domain/phone.js';
 import { escapeRegex, isDuplicateKey } from './mongoHelpers.js';
 
 export const toDoctor = (doc: DoctorDoc & { _id: unknown }): Doctor => ({
@@ -56,6 +57,8 @@ export class MongoDoctorAdapter implements DoctorRepositoryPort {
   async list(filter: DoctorFilter): Promise<PaginatedResult<Doctor>> {
     const query: Record<string, unknown> = {};
     if (filter.routeId) query['routeId'] = new Types.ObjectId(filter.routeId);
+    if (filter.routeIds) query['routeId'] = { $in: filter.routeIds.map((id) => new Types.ObjectId(id)) };
+    if (filter.excludeDoctorIds?.length) query['_id'] = { $nin: filter.excludeDoctorIds.map((id) => new Types.ObjectId(id)) };
     if (filter.status) query['status'] = filter.status;
     if (filter.search) {
       const byName = { name: new RegExp(escapeRegex(filter.search), 'i') };
@@ -101,6 +104,12 @@ export class MongoDoctorAdapter implements DoctorRepositoryPort {
     return doc ? toDoctor(doc) : null;
   }
 
+  async findByIds(ids: string[]): Promise<Doctor[]> {
+    const valid = ids.filter((id) => Types.ObjectId.isValid(id));
+    if (valid.length === 0) return [];
+    return (await DoctorModel.find({ _id: { $in: valid } }).lean()).map(toDoctor);
+  }
+
   async create(input: Omit<Doctor, 'id'>): Promise<Doctor> {
     const doc = await DoctorModel.create(toColumns(input));
     return toDoctor(doc.toObject());
@@ -114,6 +123,15 @@ export class MongoDoctorAdapter implements DoctorRepositoryPort {
       if (isDuplicateKey(err)) throw new DuplicateRecordError('client request');
       throw err;
     }
+  }
+
+  async findByPhone(phone: string, excludeId?: string): Promise<Doctor | null> {
+    const doc = await DoctorModel.findOne({
+      phone: samePhoneRegex(phone),
+      status: { $in: ['pending', 'active'] },
+      ...(excludeId !== undefined && Types.ObjectId.isValid(excludeId) && { _id: { $ne: new Types.ObjectId(excludeId) } }),
+    }).lean();
+    return doc ? toDoctor(doc) : null;
   }
 
   async findByClientRequest(addedBy: string, clientRequestId: string): Promise<Doctor | null> {

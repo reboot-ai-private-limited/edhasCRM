@@ -5,7 +5,7 @@
  * show up (e.g. sync/geofence/compliance codes once `docs/hld/01-sync-and-geofencing.md` and
  * `docs/hld/10-submission-gating-and-compliance-block.md` get built). Driverzone additionally
  * splits out an `UNAVAILABLE_REASONS` tier for "expected non-error" answers (HTTP 200,
- * `available: false`) — there's no analog in this product's domain yet, so it's intentionally not
+ * `available: false`) — there's no analog in edhas's domain yet, so it's intentionally not
  * ported until one exists.
  */
 export const FAULT_CODES = [

@@ -1,17 +1,18 @@
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Linking, StyleSheet, View } from 'react-native';
+import { Linking, StyleSheet, Switch, View } from 'react-native';
 
 import { FormField } from '@/components/form-field';
 import { GeofenceBadge } from '@/components/geofence-badge';
 import { Notice } from '@/components/notice';
 import { OutletPicker } from '@/components/outlet-picker';
 import { PrimaryButton } from '@/components/primary-button';
-import { SamplesEditor, type SampleLine } from '@/components/samples-editor';
+import { ProductGivenEditor, type GivenLine } from '@/components/product-given-editor';
 import { ScreenShell } from '@/components/screen-shell';
 import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
-import { CardSection, IconChip, InfoCard, Pill, sym } from '@/components/ui-cards';
+import { CardSection, IconChip, InfoCard, sym } from '@/components/ui-cards';
+import { prettyDay } from '@/offline/day';
 import { WorkWithPicker } from '@/components/work-with-picker';
 import { Spacing } from '@/constants/theme';
 import { useCallDoctors } from '@/hooks/use-call-doctors';
@@ -19,21 +20,22 @@ import { useDayGate } from '@/hooks/use-day-gate';
 import { useDoctorVisitGap } from '@/hooks/use-doctor-visit-gap';
 import { useFormErrors } from '@/hooks/use-form-errors';
 import { useReportSent } from '@/hooks/use-report-sent';
-import { listDoctorSamples } from '@/lib/added-doctors';
 import { getDoctorVisits, type DoctorVisitsReport } from '@/lib/doctor-visits';
 import { useFinancialYear } from '@/lib/financial-year';
 import { confirmRemove, removeDayRecord } from '@/lib/day-records';
-import { captureLocation } from '@/lib/location';
+import { LocationCard } from '@/components/location-card';
+import { callLocationProblem, useLocationReading } from '@/hooks/use-location-reading';
 import { isFieldDay, routeTypeLabel, workingTypeLabel } from '@/lib/planning';
-import { notAtLocationReason, saveCall, serverGeofence, useOnline, useRecords, type CallPayload, type OutboxRecord } from '@/offline';
+import { createRecord, notAtLocationReason, refreshNow, saveCall, serverGeofence, useOnline, useRecords, type CallPayload, type OutboxRecord } from '@/offline';
 import { useCachedSource } from '@/offline/cache';
 import { useCachedFetch } from '@/offline/cached-fetch';
-import type { FieldMasterDataSnapshot, PlanningSnapshot, TerritorySnapshot } from '@/types/sync';
+import type { FieldActivitySnapshot, FieldMasterDataSnapshot, PlanningSnapshot, TerritorySnapshot } from '@/types/sync';
+import { formatRupees } from '@/lib/money';
 
 type Subject = 'DOCTOR' | 'CHEMIST';
 
 /** The call form's fields top to bottom, so a failed save scrolls to the first one with a problem. */
-const FIELD_ORDER = ['outlet'];
+const FIELD_ORDER = ['outlet', 'location'];
 const STATUS_TEXT: Record<OutboxRecord['status'], string> = {
   DRAFT: 'Saved on this phone',
   QUEUED: 'Ready to send',
@@ -62,8 +64,13 @@ export function CallScreen({ subject }: { subject: Subject }) {
   /** "Ex-station" etc.: the route type the server stamps on the call, read from the cached routes. */
   const routeTypeOf = (routeId: string | undefined) =>
     routeTypeLabel(territory.data?.routes.find((r) => r.id === routeId)?.routeType);
+  const routeName = useMemo(() => new Map((territory.data?.routes ?? []).map((r) => [r.id, r.name])), [territory.data]);
   const reportSent = useReportSent(gate.today);
   const { records } = useRecords([kind]);
+  // Gifts Admin allocated (or accepted for a request) for the chosen doctor, still to hand over: each can be marked given as part of this call (the same GIFT_DONE record the Gifts screen sends).
+  const activity = useCachedSource<FieldActivitySnapshot>('fieldActivity');
+  const { records: giftDone } = useRecords(['GIFT_DONE']);
+  const [givenGifts, setGivenGifts] = useState<string[]>([]);
   const { doctors: callDoctors, byId: callDoctorById, teamMissing } = useCallDoctors();
 
   // Doctors with a visit target show how far along the month is (calls on submitted days; the Missed Calls screen shares this copy).
@@ -73,23 +80,22 @@ export function CallScreen({ subject }: { subject: Subject }) {
   const madeBy = useMemo(() => new Map((visits.data?.mrs ?? []).flatMap((m) => m.rows).map((r) => [r.doctor.id, r.made])), [visits.data]);
 
   const plan = planning.data?.dailyPlans.find((p) => p.planDate === gate.today) ?? null;
-  const plannedRoutes = useMemo(() => new Set(plan?.routeIds ?? []), [plan]);
-  const plannedDoctorIds = useMemo(() => new Set((plan?.doctors ?? []).map((d) => d.doctorId)), [plan]);
-  const hasPlannedDoctors = (plan?.doctors?.length ?? 0) > 0;
+  // Dr Call offers only today's plan doctors and the ones still owed from earlier days (worked out by the server at every pull); a doctor
+  // outside both is reached through Follow-up. Nothing is "not in plan" any more. `carried` = the day a doctor was first planned and missed.
+  const carried = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const d of plan?.doctors ?? []) if (d.carriedFrom) m.set(d.doctorId, d.carriedFrom);
+    for (const d of planning.data?.owedDoctors ?? []) if (!m.has(d.doctorId)) m.set(d.doctorId, d.carriedFrom);
+    return m;
+  }, [plan, planning.data]);
+  const plannedDoctorIds = useMemo(() => new Set([...(plan?.doctors ?? []).map((d) => d.doctorId), ...carried.keys()]), [plan, carried]);
   const fieldDay = plan ? isFieldDay(plan.workingType) : true;
-
-  /** The plan flags the server will set on this call: a doctor off the day's list, or a route the plan doesn't list. */
-  const flagsFor = (o: { id: string; routeId: string }) => {
-    const flags: string[] = [];
-    if (isDoctor && hasPlannedDoctors && !plannedDoctorIds.has(o.id)) flags.push('Not in plan');
-    if (!plannedRoutes.has(o.routeId)) flags.push('Route not in plan');
-    return flags;
-  };
 
   const [editing, setEditing] = useState<OutboxRecord | 'new' | null>(null);
   const [outletId, setOutletId] = useState<string | null>(null);
   const [workWith, setWorkWith] = useState<string[]>([]);
-  const [samples, setSamples] = useState<SampleLine[]>([]);
+  const [samples, setSamples] = useState<GivenLine[]>([]);
+  const [lbl, setLbl] = useState<GivenLine[]>([]);
   const [remarks, setRemarks] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: 'danger' | 'success' | 'info'; text: string } | null>(null);
@@ -103,14 +109,13 @@ export function CallScreen({ subject }: { subject: Subject }) {
     return (isDoctor ? p.doctorId : p.chemistId) ?? '';
   };
 
-  // Anyone listed can be picked (doctors assigned to me, or for a manager to anyone below them; chemists on my routes); off-plan
-  // ones are flagged, not refused. The day's planned doctors come first, then the rest on the day's routes, then everyone else.
+  // Doctors: today's plan (missed ones first, oldest first, then A to Z). Chemists: every chemist assigned to me. A doctor already on a call
+  // being edited stays pickable even if the plan has since changed.
   const outlets = useMemo(() => {
-    const list: { id: string; routeId: string; name: string }[] = isDoctor ? callDoctors : (master.data?.chemists ?? []);
-    const rank = (o: { id: string; routeId: string }) =>
-      isDoctor && plannedDoctorIds.has(o.id) ? 0 : plannedRoutes.has(o.routeId) ? 1 : 2;
-    return [...list].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
-  }, [master.data, callDoctors, isDoctor, plannedRoutes, plannedDoctorIds]);
+    const list: { id: string; routeId: string; name: string }[] = isDoctor ? callDoctors.filter((d) => plannedDoctorIds.has(d.id) || d.id === outletId) : (master.data?.chemists ?? []);
+    return [...list].sort((a, b) => (carried.get(a.id) ?? '9999').localeCompare(carried.get(b.id) ?? '9999') || a.name.localeCompare(b.name));
+  }, [master.data, callDoctors, isDoctor, plannedDoctorIds, carried, outletId]);
+  const loc = useLocationReading();
   const outletById = useMemo(
     () => new Map([...callDoctors, ...(master.data?.chemists ?? [])].map((o) => [o.id, o])),
     [callDoctors, master.data],
@@ -120,34 +125,12 @@ export function CallScreen({ subject }: { subject: Subject }) {
   const todays = records.filter((r) => !r.deleted && r.kind === kind && (r.payload as CallPayload).reportDate === gate.today);
   const calledIds = new Set(todays.filter((r) => r !== editing).map(idOf));
 
-  // The snapshot has samples for my own doctors only, so a team doctor's are read for that doctor, and re-read once a call has gone up.
-  const teamDoctorId = isDoctor && outletId && callDoctorById.get(outletId)?.mrLabel !== undefined ? outletId : null;
-  const teamSamples = useCachedFetch(
-    teamDoctorId ? `doctor-samples:${teamDoctorId}` : 'doctor-samples:none',
-    async () => (teamDoctorId ? listDoctorSamples(teamDoctorId) : []),
-    todays.filter((r) => r.status === 'SYNCED').length,
-  );
+  /** Any product on the phone can be given: samples are the employee's own credit, nothing is checked here (the manager reads requested, credited and given). */
+  const givenProducts = useMemo(() => (master.data?.products ?? []).map((p) => ({ id: p.id, name: p.name, packSize: p.packSize })), [master.data]);
 
-  /** What the doctor can still be given: the allocation, less what other unsent calls today already use. */
-  const sampleOptions = useMemo(() => {
-    if (!isDoctor || !outletId) return [];
-    const used = new Map<string, number>();
-    for (const r of todays) {
-      const p = r.payload as CallPayload;
-      if (r === editing || r.status === 'SYNCED' || p.doctorId !== outletId) continue;
-      for (const s of p.samples ?? []) used.set(s.productId, (used.get(s.productId) ?? 0) + s.quantity);
-    }
-    const allocations = teamDoctorId ? (teamSamples.data ?? []) : (master.data?.sampleAllocations ?? []).filter((a) => a.doctorId === outletId);
-    return allocations
-      .map((a) => ({
-        productId: a.productId,
-        name: products.get(a.productId)?.name ?? 'Product',
-        packSize: products.get(a.productId)?.packSize ?? null,
-        available: Math.max(0, a.quantityRemaining - (used.get(a.productId) ?? 0)),
-      }))
-      .filter((o) => o.available > 0);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isDoctor, outletId, master.data, products, records, editing, teamDoctorId, teamSamples.data]);
+  const pendingGifts = (isDoctor && outletId ? (activity.data?.pendingGifts ?? []).filter((g) => g.doctorId === outletId) : []).filter(
+    (g) => !giftDone.some((r) => !r.deleted && r.status !== 'FAILED' && (r.payload as { giftId: string }).giftId === g.id),
+  );
 
   const start = (record: OutboxRecord | 'new') => {
     setMsg(null);
@@ -156,12 +139,15 @@ export function CallScreen({ subject }: { subject: Subject }) {
       setOutletId(null);
       setWorkWith([]); // picked per call; not copied from the day's plan
       setSamples([]);
+      setLbl([]);
+      setGivenGifts([]);
       setRemarks('');
     } else {
       const p = record.payload as CallPayload;
       setOutletId(idOf(record));
       setWorkWith(p.workWith ?? []);
       setSamples(p.samples ?? []);
+      setLbl((p.lbl ?? []).map((l) => ({ productId: l.productId, quantity: 1 })));
       setRemarks(p.remarks ?? '');
     }
     setEditing(record);
@@ -180,11 +166,18 @@ export function CallScreen({ subject }: { subject: Subject }) {
       fe.fail({ outlet: soon.text });
       return;
     }
+    if (loc.busy) return setMsg({ tone: 'info', text: 'Still reading your location. Wait for the result, then save.' });
+    // The call is saved from a reading the user has seen (Refresh location, under two minutes old, for this doctor or chemist), never from a silent one.
+    const locationIssue = callLocationProblem(loc.reading, outletId, noun);
+    if (locationIssue) {
+      setMsg({ tone: 'danger', text: 'The call was not saved.' });
+      fe.fail({ location: locationIssue });
+      return;
+    }
     fe.clearAll();
     setBusy(true);
-    setMsg({ tone: 'info', text: 'Getting your location…' });
     try {
-      const fix = await captureLocation();
+      const fix = loc.fresh(outletId);
       // The server stores a call only at the place: check here first so a call that would be refused is never kept.
       const away = await notAtLocationReason(outletById.get(outletId)?.location ?? null, fix, noun);
       if (away) {
@@ -199,9 +192,14 @@ export function CallScreen({ subject }: { subject: Subject }) {
         remarks: remarks.trim() || null,
         capturedLocation: fix?.point ?? null,
         accuracyMeters: fix?.accuracyMeters ?? null,
-        ...(isDoctor ? { samples } : {}),
+        ...(isDoctor ? { samples: samples.filter((l) => l.quantity > 0), lbl: lbl.map((l) => ({ productId: l.productId })) } : {}),
       };
       await saveCall(kind, payload, editing && editing !== 'new' ? editing : undefined);
+      // A gift marked given here is queued like any other; one already marked on this phone is not marked twice.
+      for (const giftId of givenGifts) {
+        if (!giftDone.some((r) => !r.deleted && r.status !== 'FAILED' && (r.payload as { giftId: string }).giftId === giftId)) await createRecord('GIFT_DONE', { giftId });
+      }
+      setGivenGifts([]);
       setEditing(null);
       setMsg({ tone: 'success', text: 'Call saved with your location. It goes up with Final Submission.' });
     } catch (err) {
@@ -219,7 +217,7 @@ export function CallScreen({ subject }: { subject: Subject }) {
       }
       try {
         await removeDayRecord(r);
-        setMsg({ tone: 'info', text: isDoctor && r.status === 'SYNCED' ? 'Call removed. Its samples were given back.' : 'Call removed.' });
+        setMsg({ tone: 'info', text: 'Call removed.' });
       } catch (err) {
         setMsg({ tone: 'danger', text: err instanceof Error ? err.message : 'Could not remove it.' });
       }
@@ -278,7 +276,8 @@ export function CallScreen({ subject }: { subject: Subject }) {
         <OutletPicker
           label={isDoctor ? 'Doctor' : 'Chemist'}
           options={outlets.map((o) => {
-            const flags = flagsFor(o);
+            const missedFrom = carried.get(o.id);
+            const routeLabel = routeName.get(o.routeId);
             const full = outletById.get(o.id);
             const clinic = full && 'clinicName' in full && full.clinicName ? ` · ${full.clinicName}` : '';
             const soon = tooSoon(o.id);
@@ -287,7 +286,7 @@ export function CallScreen({ subject }: { subject: Subject }) {
               name: o.name,
               photoUrl: isDoctor ? (callDoctorById.get(o.id)?.photoUrl ?? null) : null,
               disabled: soon !== null,
-              subtitle: `${soon ? `${soon.short} · ` : ''}${flags.length ? `${flags.join(' · ')} · ` : ''}${full && 'mrLabel' in full && full.mrLabel ? `${full.mrLabel} · ` : ''}${full && 'specialty' in full ? `${full.specialty}${clinic} · ${full.address}` : (full?.address ?? '')}${
+              subtitle: `${soon ? `${soon.short} · ` : ''}${missedFrom ? `Missed since ${prettyDay(missedFrom)} · ` : ''}${routeLabel ? `(${routeLabel}) · ` : ''}${full && 'mrLabel' in full && full.mrLabel ? `${full.mrLabel} · ` : ''}${full && 'specialty' in full ? `${full.specialty}${clinic} · ${full.address}` : (full?.address ?? '')}${
                 full && 'visitFrequency' in full && full.visitFrequency ? ` · ${madeBy.has(o.id) ? `${madeBy.get(o.id)} of ${full.visitFrequency}` : full.visitFrequency} visits${madeBy.has(o.id) ? ' this month' : ' a month'}` : ''
               }${calledIds.has(o.id) ? ' · called today' : ''}`,
             };
@@ -296,30 +295,43 @@ export function CallScreen({ subject }: { subject: Subject }) {
           onChange={(id) => {
             setOutletId(id);
             setSamples([]);
+            setLbl([]);
+            setGivenGifts([]);
             setMsg(null);
             fe.clear('outlet');
           }}
           disabled={busy}
-          emptyText={`No ${noun}s for you yet. Connect to the internet once so your list can load.`}
+          emptyText={isDoctor ? 'No doctors planned today. Use Follow-up for another doctor, or ask your manager or Admin to change the plan.' : `No ${noun}s for you yet. Connect to the internet once so your list can load.`}
           avatars={isDoctor}
         />
         </FormField>
         {!isDoctor && picked?.phone ? <PrimaryButton label={picked.phone} variant="text" onPress={() => void Linking.openURL(`tel:${picked.phone}`)} style={styles.phone} /> : null}
         {picked && tooSoon(picked.id) ? <Notice tone="warning" title="Too soon for another visit">{tooSoon(picked.id)!.text}</Notice> : null}
-        {picked && flagsFor(picked).length > 0 ? (
-          <Notice tone="warning" title="Not in your plan">
-            {`${flagsFor(picked).join(' and ')}: the call is still saved, and marked that way in your daily report for your manager.`}
-          </Notice>
-        ) : null}
-        {picked && !picked.location ? (
-          <Notice tone="warning">{`This ${noun} has no registered location, so a call can’t be saved yet. Ask Admin to set it.`}</Notice>
-        ) : null}
         {plan ? (
           <ThemedText type="small" themeColor="textSecondary">
             {`Work type: ${workingTypeLabel(plan.workingType)} (from today’s plan). You must be within reach of the ${noun}.`}
           </ThemedText>
         ) : null}
         </CardSection>
+
+        <FormField form={fe} name="location">
+          <LocationCard
+            mode="visit"
+            noun={noun}
+            place={picked ? { id: picked.id, name: picked.name, hasLocation: Boolean(picked.location) } : null}
+            reading={loc.reading}
+            busy={loc.busy}
+            progressMeters={loc.progress}
+            onRefresh={() => {
+              if (!picked) return;
+              fe.clear('location');
+              void loc.refresh({ id: picked.id, point: picked.location ?? null });
+            }}
+            onCheckAgain={async () => {
+              await refreshNow();
+            }}
+          />
+        </FormField>
 
         {/* A chemist call has no Work With (2026-11-02): only a doctor call records who joined. */}
         {isDoctor ? (
@@ -329,20 +341,46 @@ export function CallScreen({ subject }: { subject: Subject }) {
         ) : null}
 
         {isDoctor ? (
-          <CardSection icon={sym('pills', 'medication')} accent="amber" title="Samples given (optional)">
-            {outletId ? (
-              <>
-                {teamDoctorId && !teamSamples.loading && teamSamples.data === null ? (
-                  <Notice tone="info">This doctor’s samples aren’t on this phone. Connect to the internet to give samples.</Notice>
-                ) : null}
-                <SamplesEditor options={sampleOptions} value={samples} onChange={setSamples} disabled={busy} />
-              </>
-            ) : (
-              <ThemedText type="small" themeColor="textSecondary">
-                Choose the doctor first.
-              </ThemedText>
-            )}
-          </CardSection>
+          <>
+            <CardSection icon={sym('pills', 'medication')} accent="amber" title="Samples given (optional)">
+              {outletId ? (
+                <ProductGivenEditor products={givenProducts} value={samples} onChange={setSamples} withQuantity disabled={busy} />
+              ) : (
+                <ThemedText type="small" themeColor="textSecondary">
+                  Choose the doctor first.
+                </ThemedText>
+              )}
+            </CardSection>
+            <CardSection icon={sym('doc.text', 'description')} accent="teal" title="LBL given (optional)">
+              {outletId ? (
+                <ProductGivenEditor products={givenProducts} value={lbl} onChange={setLbl} withQuantity={false} disabled={busy} />
+              ) : (
+                <ThemedText type="small" themeColor="textSecondary">
+                  Choose the doctor first.
+                </ThemedText>
+              )}
+            </CardSection>
+            {pendingGifts.length > 0 ? (
+              <CardSection icon={sym('gift', 'redeem')} accent="pink" title="Gift for this doctor">
+                <ThemedText type="small" themeColor="textSecondary">A gift is waiting for this doctor. Switch it on if you gave it in this call; it is marked done when the report is sent.</ThemedText>
+                {pendingGifts.map((g) => (
+                  <View key={g.id} style={styles.giftRow}>
+                    <View style={styles.giftName}>
+                      <ThemedText type="default">{g.productName}</ThemedText>
+                      <ThemedText type="small" themeColor="textSecondary">{formatRupees(g.amountPaise)}</ThemedText>
+                    </View>
+                    <ThemedText type="small">Given</ThemedText>
+                    <Switch
+                      accessibilityLabel={`${g.productName} given`}
+                      value={givenGifts.includes(g.id)}
+                      disabled={busy}
+                      onValueChange={(on) => setGivenGifts((ids) => (on ? [...ids, g.id] : ids.filter((x) => x !== g.id)))}
+                    />
+                  </View>
+                ))}
+              </CardSection>
+            ) : null}
+          </>
         ) : null}
 
         <CardSection icon={sym('text.bubble', 'chat')} accent="teal" title="Remarks">
@@ -377,11 +415,10 @@ export function CallScreen({ subject }: { subject: Subject }) {
           const editable = r.status === 'DRAFT' || r.status === 'FAILED';
           // A call already on the server can still be removed while the report isn't with the manager (it was sent back).
           const removable = editable || (r.status === 'SYNCED' && !reportSent);
-          const flags = who ? flagsFor(who) : [];
           return (
             <InfoCard key={r.clientId}>
               <View style={styles.head}>
-                <IconChip icon={isDoctor ? sym('stethoscope', 'medical_services') : sym('cross.case', 'local_pharmacy')} accent={r.status === 'FAILED' ? 'red' : flags.length ? 'amber' : isDoctor ? 'blue' : 'teal'} />
+                <IconChip icon={isDoctor ? sym('stethoscope', 'medical_services') : sym('cross.case', 'local_pharmacy')} accent={r.status === 'FAILED' ? 'red' : isDoctor ? 'blue' : 'teal'} />
                 <View style={styles.grow}>
                   <ThemedText type="smallBold">{who?.name ?? `Unknown ${noun}`}</ThemedText>
                   <ThemedText type="small" themeColor="textSecondary">
@@ -389,7 +426,6 @@ export function CallScreen({ subject }: { subject: Subject }) {
                   </ThemedText>
                 </View>
               </View>
-              {flags.length ? <Pill text={flags.join(' · ')} accent="amber" /> : null}
               <GeofenceBadge
                 result={serverGeofence(r)}
                 registered={who?.location ?? null}
@@ -398,7 +434,12 @@ export function CallScreen({ subject }: { subject: Subject }) {
               />
               {p.samples?.length ? (
                 <ThemedText type="small" themeColor="textSecondary">
-                  {p.samples.map((s) => `${products.get(s.productId)?.name ?? 'Product'} × ${s.quantity}`).join(', ')}
+                  {`Samples: ${p.samples.map((s) => `${products.get(s.productId)?.name ?? 'Product'} × ${s.quantity}`).join(', ')}`}
+                </ThemedText>
+              ) : null}
+              {p.lbl?.length ? (
+                <ThemedText type="small" themeColor="textSecondary">
+                  {`LBL: ${p.lbl.map((l) => products.get(l.productId)?.name ?? 'Product').join(', ')}`}
                 </ThemedText>
               ) : null}
               {p.remarks ? (
@@ -438,4 +479,6 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 18, lineHeight: 24 },
   newButton: { paddingHorizontal: Spacing.four, paddingVertical: Spacing.two + 2 },
   phone: { alignSelf: 'flex-start' },
+  giftRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  giftName: { flex: 1 },
 });

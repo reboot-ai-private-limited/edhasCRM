@@ -116,6 +116,8 @@ export interface ChemistDto {
   clientRequestId: string | null;
   /** When it became usable; `null` until approved. */
   approvedAt: string | null;
+  /** The employees who hold it now (the admin list only): who a manager sees it through. */
+  assignedTo?: { userId: string; name: string; employeeCode: string }[];
 }
 export interface CreateChemistDto {
   routeId: string;
@@ -233,6 +235,19 @@ export interface DoctorAssignmentDto {
   unassignedBy: string | null;
 }
 
+/** One row of `GET /chemists/:id/assignments`, newest first. Unlike a doctor, a chemist can have many `active` rows (one per MR). */
+export interface ChemistAssignmentDto {
+  id: string;
+  chemistId: string;
+  userId: string;
+  status: 'active' | 'inactive';
+  assignedAt: string;
+  assignedBy: string;
+  unassignedAt: string | null;
+  unassignedBy: string | null;
+  user: { name: string; employeeCode: string } | null;
+}
+
 /** Samples of one Product issued for a Doctor, and what is left to give out. */
 export interface SampleAllocationDto {
   id: string;
@@ -285,6 +300,8 @@ export interface DistributorDto {
   /** What the distributor owed before this system, in whole paise. */
   openingDuesPaise: number;
   status: MasterStatus;
+  /** The employees assigned to it (the admin list only), with their names. */
+  assignedTo?: { userId: string; name: string; employeeCode: string }[];
 }
 /** `GET /distributors/:id`: the Distributor with each Route's place in the hierarchy (ids only). */
 export interface DistributorDetailDto extends DistributorDto {
@@ -378,4 +395,20 @@ export interface DoctorImpactDto {
 export interface DoctorDeleteResultDto {
   id: string;
   plansUpdated: number;
+}
+
+/** What a bulk assign did to one record: assigned, moved from another holder (`from`), already held, or skipped with the reason. */
+export interface BulkAssignResultDto {
+  id: string;
+  name: string;
+  outcome: 'ASSIGNED' | 'MOVED' | 'ALREADY' | 'REMOVED' | 'SKIPPED';
+  from?: string;
+  reason?: string;
+}
+export interface BulkAssignDto {
+  userId: string;
+  /** To assign to the employee. */
+  ids: string[];
+  /** To take off the employee (the held ones unticked in the picker). */
+  removeIds?: string[];
 }

@@ -84,6 +84,11 @@ export interface MasterPort {
   }>;
 }
 
+/** Who a person reports to: the nearest manager first, then everyone above. Empty for someone with no manager. */
+export interface ManagerNamePort {
+  getManagerChain(userId: string): Promise<Array<{ name: string }>>;
+}
+
 export interface IdentityPort {
   getUserSummaries(userIds: string[]): Promise<Array<{ id: string; name: string; employeeCode: string }>>;
 }
@@ -171,7 +176,7 @@ export interface DoctorCallsPort {
 }
 
 export interface TerritoryPort {
-  getRoute(routeId: string): Promise<{ id: string; name: string } | null>;
+  getRoute(routeId: string): Promise<{ id: string; name: string; routeType?: string } | null>;
 }
 
 export interface ZoneNamePort {
@@ -206,4 +211,40 @@ export interface PayrollReportRow {
 
 export interface PayrollPort {
   listRunsForReport(range: { fromMonth: string; toMonth: string }): Promise<PayrollReportRow[]>;
+}
+
+/** Planning's reads for one person's month of daily work: the Daily Plans (routes, doctors, work with), the Tour Plan's days, and the carry-over summary. */
+export interface DailyWorkPlanningPort {
+  listDailyPlanDays(userId: string, from: string, to: string): Promise<Array<{ date: string; status: string; workingType: string; routeIds: string[]; workWith: string[]; doctorIds: string[]; remarks: string | null; changedFromMonthly: boolean }>>;
+  listMonthlyPlanDays(userId: string, planMonth: string): Promise<Array<{ date: string; workingType: string; dayKind: string; routeIds: string[] }>>;
+  listPlannedDoctors(userId: string, planMonth: string): Promise<Array<{ doctorId: string; plannedDays: number; missedSince: string | null }>>;
+}
+
+/** Planning's read of one person's Tour Plan for the Tour Plan Excel: its status, every entry, and the month's weekly offs and holidays. `null` with no Plan. */
+export interface TourPlanExportPort {
+  readTourPlanForExport(userId: string, planMonth: string): Promise<{
+    status: string;
+    entries: Array<{ date: string; workingType: string; dayKind: string; routeIds: string[]; workWith: string[]; remarks: string | null; returnDate: string | null }>;
+    offDays: Array<{ date: string; reason: 'WEEKLY_OFF' | 'HOLIDAY'; name: string | null }>;
+  } | null>;
+}
+
+/** Field Activity's read of one person's days: each report's status and its calls. */
+export interface DailyWorkActivityPort {
+  getActivityRange(userId: string, range: { from: string; to: string }): Promise<Array<{ date: string; reportStatus: string | null; doctorCalls: Array<{ doctorId: string; geofence: string }>; chemistCalls: unknown[]; followups: number }>>;
+}
+
+/** Names for doctors in one query; one that is not there is left out. */
+export interface DoctorNamesPort {
+  getDoctorNames(doctorIds: string[]): Promise<Array<{ id: string; name: string }>>;
+}
+
+/** Field Activity's read of one person's expense month, as the person sees it (state, paid, each day's TA, DA and other claims). */
+export interface ExpenseStatementPort {
+  getExpenseStatement(userId: string, month: string): Promise<{ status: 'DRAFT' | 'SUBMITTED' | 'APPROVED' | 'REJECTED'; paidPaise: number; totals: { taPaise: number; daPaise: number; otherPaise: number; totalPaise: number }; days: Array<{ date: string; taPaise: number; daPaise: number; otherPaise: number; totalPaise: number; others: Array<{ amountPaise: number; remarks: string | null }> }> }>;
+}
+
+/** HR's read of a person's leave days, each with whether it is paid: what makes a day Paid or Unpaid leave in the Monthly Work report. */
+export interface LeaveDaysPort {
+  listLeaveDays(userId: string, from: string, to: string): Promise<Array<{ date: string; portion: number; paid: boolean }>>;
 }

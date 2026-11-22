@@ -73,12 +73,12 @@ export const updateSpecialtyBodySchema = z
 export const listSpecialtiesQuerySchema = z.object({ ...pageFields });
 
 // ---- Chemists
-const mobileSchema = z.string().trim().regex(/^\+?\d{10,15}$/, 'Must be a phone number of 10 to 15 digits.');
+const mobileSchema = z.string({ required_error: 'Enter the phone number.' }).trim().regex(/^\+?\d{10,15}$/, 'Must be a phone number of 10 to 15 digits.');
 export const createChemistBodySchema = z.object({
   routeId: objectIdSchema,
   name: nameSchema,
   address: textSchema,
-  phone: mobileSchema.nullish().transform((v) => v ?? null),
+  phone: mobileSchema,
   /** Picked on a Google map. Omit to add the Chemist now and set the point later. */
   location: locationSchema.nullish().transform((v) => v ?? null),
 });
@@ -87,22 +87,22 @@ export const updateChemistBodySchema = z
     routeId: objectIdSchema.optional(),
     name: nameSchema.optional(),
     address: textSchema.optional(),
-    /** `null` clears it. */
-    phone: mobileSchema.nullable().optional(),
+    /** Required, so it can be changed but not cleared. */
+    phone: mobileSchema.optional(),
     /** `null` clears the registered location. */
     location: locationSchema.nullable().optional(),
     status: statusSchema.optional(),
   })
   .refine((b) => Object.keys(b).length > 0, { message: 'Nothing to change.' });
 /** Includes `pending` — the employee-added Chemists waiting for approval. */
-export const listChemistsQuerySchema = z.object({ ...pageFields, status: z.enum(CHEMIST_STATUSES).optional(), routeId: objectIdSchema.optional() });
+export const listChemistsQuerySchema = z.object({ ...pageFields, status: z.enum(CHEMIST_STATUSES).optional(), routeId: objectIdSchema.optional(), assignedUserId: objectIdSchema.optional(), directOnly: z.enum(['true', 'false']).transform((v) => v === 'true').optional(), eligibleFor: objectIdSchema.optional() });
 
 // ---- Chemists an employee adds (offline-first, then approved)
 const addedChemistFields = {
   routeId: objectIdSchema,
   name: nameSchema,
   address: textSchema,
-  phone: mobileSchema.nullish().transform((v) => v ?? null),
+  phone: mobileSchema,
   /** The phone's GPS when adding. Required — Admin reviews it on a map at approval. */
   location: locationSchema,
 };
@@ -120,10 +120,12 @@ const dateOnly = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD.').refi
 const frequencySchema = z.number().int().min(1).max(MAX_VISIT_FREQUENCY, `At most ${MAX_VISIT_FREQUENCY} visits a month.`);
 const doctorExtras = {
   clinicName: z.string().trim().max(150).nullish().transform((v) => (v ? v : null)),
-  phone: mobileSchema.nullish().transform((v) => v ?? null),
+  /** Required: the way to reach the doctor, and no two doctors share one. */
+  phone: mobileSchema,
   dateOfBirth: dateOnly.nullish().transform((v) => v ?? null),
   anniversary: dateOnly.nullish().transform((v) => v ?? null),
-  visitFrequency: frequencySchema.nullish().transform((v) => v ?? null),
+  /** Required: how many times a month the doctor should be visited. */
+  visitFrequency: frequencySchema,
 };
 const doctorFields = {
   name: nameSchema,
@@ -148,9 +150,9 @@ const doctorChangeObject = z.object({
     /** `null` clears. */
     dateOfBirth: dateOnly.nullable().optional(),
     anniversary: dateOnly.nullable().optional(),
-    visitFrequency: frequencySchema.nullable().optional(),
+    visitFrequency: frequencySchema.optional(),
     clinicName: z.string().trim().max(150).nullable().optional(),
-    phone: mobileSchema.nullable().optional(),
+    phone: mobileSchema.optional(),
     /** `null` clears it. */
     email: emailSchema.nullable().optional(),
     /** `null` clears the registered location. */
@@ -166,7 +168,7 @@ export const updateDoctorTargetsBodySchema = z
   .object({
     dateOfBirth: dateOnly.nullable().optional(),
     anniversary: dateOnly.nullable().optional(),
-    visitFrequency: frequencySchema.nullable().optional(),
+    visitFrequency: frequencySchema.optional(),
   })
   .refine((b) => Object.keys(b).length > 0, { message: 'Nothing to change.' });
 export const listDoctorsQuerySchema = z.object({
@@ -174,8 +176,12 @@ export const listDoctorsQuerySchema = z.object({
   /** Includes `pending` — the MR-added Doctors waiting for approval. */
   status: z.enum(DOCTOR_STATUSES).optional(),
   routeId: objectIdSchema.optional(),
-  /** Only the Doctors assigned to this employee now. */
+  /** Only the Doctors assigned to this employee now, and to anyone below them (a manager's team) unless `directOnly`. */
   assignedUserId: objectIdSchema.optional(),
+  /** Only what this employee holds personally; left out (the default), a manager's team counts too, as on the phone. */
+  directOnly: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
+  /** Only active records this employee could be given: doctors on the routes they hold (the assign picker). */
+  eligibleFor: objectIdSchema.optional(),
   /** Only the Doctors nobody is assigned to now (`true`). Not together with `assignedUserId`. */
   unassigned: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
 });
@@ -189,6 +195,12 @@ export const listAssignedDoctorsQuerySchema = z.object({
 export const teamDoctorsQuerySchema = listAssignedDoctorsQuerySchema.extend({ userId: objectIdSchema.optional() });
 /** Admin: one employee's Doctors. */
 export const employeeDoctorsQuerySchema = listAssignedDoctorsQuerySchema.extend({ userId: objectIdSchema });
+/** A manager's Chemists across the downline; `userId` narrows to one report. */
+export const teamChemistsQuerySchema = listAssignedDoctorsQuerySchema.extend({ userId: objectIdSchema.optional() });
+/** A manager's distributors across the downline; `userId` narrows to one report. */
+export const teamDistributorsQuerySchema = z.object({ page: pageFields.page, pageSize: pageFields.pageSize, search: pageFields.search, userId: objectIdSchema.optional() });
+export const assignChemistBodySchema = z.object({ userId: objectIdSchema });
+export const chemistAssignmentParamsSchema = z.object({ id: objectIdSchema, userId: objectIdSchema });
 export const assignDoctorBodySchema = z.object({ userId: objectIdSchema });
 export const doctorAssignmentParamsSchema = z.object({ id: objectIdSchema, userId: objectIdSchema });
 
@@ -265,6 +277,10 @@ export const listDistributorsQuerySchema = z.object({
   hqId: objectIdSchema.optional(),
   zoneId: objectIdSchema.optional(),
   assignedUserId: objectIdSchema.optional(),
+  /** Only what this employee holds personally; left out (the default), a manager's team counts too, as on the phone. */
+  directOnly: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
+  /** Only active distributors this employee could be given: those that cover their routes, HQs and zones (the assign picker). */
+  eligibleFor: objectIdSchema.optional(),
 });
 
 export const distributorDocumentBodySchema = z.object({ documentType: z.enum(DISTRIBUTOR_DOCUMENT_TYPES) });
@@ -275,3 +291,13 @@ const quantitySchema = z.number().int().min(1).max(100_000);
 export const issueSampleBodySchema = z.object({ productId: objectIdSchema, quantity: quantitySchema });
 export const adjustSampleBodySchema = z.object({ quantityAllocated: z.number().int().min(0).max(100_000) });
 export const sampleAllocationParamsSchema = z.object({ id: objectIdSchema, productId: objectIdSchema });
+
+/** Assign, and take off, several doctors, chemists or distributors for one employee in one go (the picker on the employee page). */
+export const bulkAssignBodySchema = z
+  .object({
+    userId: objectIdSchema,
+    ids: z.array(objectIdSchema).max(200, 'At most 200 at a time.').default([]),
+    /** Taken off this employee in the same call (the held ones unticked in the picker). */
+    removeIds: z.array(objectIdSchema).max(200, 'At most 200 at a time.').default([]),
+  })
+  .refine((b) => b.ids.length + b.removeIds.length > 0, { message: 'Choose at least one.' });

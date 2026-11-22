@@ -9,7 +9,7 @@ import { openApiRegistry } from '@/shared/http/swagger.util.js';
 import { validate } from '@/shared/http/validate.middleware.js';
 import { MAX_EXPENSE_ATTACHMENT_BYTES } from '../domain/expense.entity.js';
 import type { FieldActivityHandlers } from './field-activity.controller.js';
-import { finalizeExpensesBodySchema, adjustExpenseRowBodySchema, addExpenseRowBodySchema, expenseReviewQuerySchema, expenseOverviewQuerySchema, grantExpenseMonthBodySchema, listExpenseGrantsQuerySchema, expenseAttachmentParamsSchema, expenseHistoryQuerySchema, expenseMonthParamsSchema, expenseMonthQuerySchema, otherExpenseBodySchema, listExpensesQuerySchema, listExpensePayoutsQuerySchema, payExpensesBodySchema, allocateGiftBodySchema, callParamsSchema, doctorServiceFieldsSchema, idParamsSchema, listGiftsQuerySchema, listServicesQuerySchema, overrideBodySchema, listDcrsQuerySchema, listTeamDcrsQuerySchema } from './field-activity.schemas.js';
+import { requestGiftBodySchema, acceptGiftBodySchema, rejectGiftBodySchema, createSampleRequestBodySchema, listSampleRequestsQuerySchema, sampleRequestDoneBodySchema, sampleAccountQuerySchema, finalizeExpensesBodySchema, adjustExpenseRowBodySchema, addExpenseRowBodySchema, expenseReviewQuerySchema, expenseOverviewQuerySchema, grantExpenseMonthBodySchema, listExpenseGrantsQuerySchema, expenseAttachmentParamsSchema, expenseHistoryQuerySchema, expenseMonthParamsSchema, expenseMonthQuerySchema, otherExpenseBodySchema, listExpensesQuerySchema, listExpensePayoutsQuerySchema, payExpensesBodySchema, allocateGiftBodySchema, callParamsSchema, doctorServiceFieldsSchema, idParamsSchema, listGiftsQuerySchema, listServicesQuerySchema, serviceSummaryQuerySchema, overrideBodySchema, listDcrsQuerySchema, listTeamDcrsQuerySchema } from './field-activity.schemas.js';
 
 const TAG = 'Field Activity';
 
@@ -71,6 +71,8 @@ openApiRegistry.registerPath({
 });
 
 doc('/doctor-services', 'My Doctor Services with their approval status — Admin: everyone’s, optionally by userId / doctorId', { query: listServicesQuerySchema });
+doc('/doctor-services/summary', 'Totals of the services I may list (mine, my team, or everyone for Admin and Accounts): one row per doctor with the approved amount by type, what is waiting and what is carried out', { query: serviceSummaryQuerySchema });
+doc('/doctor-services/report', 'The same, as an Excel workbook: By doctor (with totals) and Requests', { query: serviceSummaryQuerySchema });
 doc('/doctor-services/{id}', 'One Doctor Service by its own id — what an approval request points at; Admin, or the MR it is tied to', { params: idParamsSchema });
 doc('/doctor-gifts', 'Gifts for my Doctors, pending and done — Admin: all', { query: listGiftsQuerySchema });
 doc('/expense-payouts', 'Accountant: one month’s accepted expenses per employee — what is unpaid and what is paid — with the day they are due', { query: listExpensePayoutsQuerySchema });
@@ -189,10 +191,27 @@ export function buildFieldActivityRouter(c: FieldActivityHandlers): Router {
   router.delete('/expenses/other/:id/attachments/:attachmentId', requireRole('FIELD'), validate({ params: expenseAttachmentParamsSchema }), c.removeExpenseProof);
   router.delete('/expenses/other/:id', requireRole('FIELD'), validate({ params: idParamsSchema }), c.deleteOtherExpense);
   router.get('/doctor-services', requireRole('FIELD', 'ADMIN', 'ACCOUNTANT'), validate({ query: listServicesQuerySchema }), c.listServices);
+  // Before `/:id`, which would read "summary" as an id.
+  router.get('/doctor-services/summary', requireRole('FIELD', 'ADMIN', 'ACCOUNTANT'), validate({ query: serviceSummaryQuerySchema }), c.serviceSummary);
+  router.get('/doctor-services/report', requireRole('FIELD', 'ADMIN', 'ACCOUNTANT'), validate({ query: serviceSummaryQuerySchema }), c.serviceReport);
   router.get('/doctor-services/:id', requireRole('FIELD', 'ADMIN', 'ACCOUNTANT'), validate({ params: idParamsSchema }), c.getService);
-  router.get('/doctor-gifts', requireRole('FIELD', 'ADMIN'), validate({ query: listGiftsQuerySchema }), c.listGifts);
+  router.get('/doctor-gifts', requireRole('FIELD', 'ADMIN', 'ACCOUNTANT'), validate({ query: listGiftsQuerySchema }), c.listGifts);
   router.post('/doctor-services/:id/done', requireRole('ADMIN'), validate({ params: idParamsSchema }), c.markServiceDone);
   router.post('/admin/doctor-services', requireRole('ADMIN'), validate({ body: doctorServiceFieldsSchema }), c.createAdminService);
   router.post('/admin/doctor-gifts', requireRole('ADMIN'), validate({ body: allocateGiftBodySchema }), c.allocateGift);
+  // Gift requests (2026-11): the employee asks for a gift for their doctor; Admin or Accounts accept it with an amount or reject it.
+  router.post('/doctor-gifts/requests', requireRole('FIELD'), validate({ body: requestGiftBodySchema }), c.requestGift);
+  router.post('/doctor-gifts/:id/accept', requireRole('ADMIN', 'ACCOUNTANT'), validate({ params: idParamsSchema, body: acceptGiftBodySchema }), c.acceptGift);
+  router.post('/doctor-gifts/:id/reject', requireRole('ADMIN', 'ACCOUNTANT'), validate({ params: idParamsSchema, body: rejectGiftBodySchema }), c.rejectGift);
+  // Sample and LBL requests (2026-11): the employee asks, Admin/Accounts/HR mark done (which credits them), a manager reads a team member's account.
+  doc('/sample-requests/mine', 'My sample and LBL requests, newest first');
+  doc('/sample-requests', 'Admin, Accounts, HR: every sample and LBL request (filter by status, kind or employee)', { query: listSampleRequestsQuerySchema });
+  doc('/sample-account', 'Samples and LBL per product: requested, credited, given, left. Mine, or a person I may see', { query: sampleAccountQuerySchema });
+  router.post('/sample-requests', requireRole('FIELD'), validate({ body: createSampleRequestBodySchema }), c.createSampleRequest);
+  router.get('/sample-requests/mine', requireRole('FIELD'), c.mySampleRequests);
+  router.get('/sample-requests', requireRole('ADMIN', 'ACCOUNTANT', 'HR'), validate({ query: listSampleRequestsQuerySchema }), c.sampleRequestQueue);
+  router.post('/sample-requests/:id/cancel', requireRole('FIELD'), validate({ params: idParamsSchema }), c.cancelSampleRequest);
+  router.post('/sample-requests/:id/done', requireRole('ADMIN', 'ACCOUNTANT', 'HR'), validate({ params: idParamsSchema, body: sampleRequestDoneBodySchema }), c.markSampleRequestDone);
+  router.get('/sample-account', requireRole('FIELD', 'ADMIN', 'ACCOUNTANT', 'HR'), validate({ query: sampleAccountQuerySchema }), c.sampleAccount);
   return router;
 }

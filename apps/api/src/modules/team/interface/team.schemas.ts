@@ -38,6 +38,14 @@ export const plansQuerySchema = z.object({
   planStatus: z.string().trim().min(1).max(40).optional(),
 });
 
+export const dayQuerySchema = z.object({
+  ...paging(50),
+  scope,
+  date: calendarDateSchema,
+  userId: userId.optional(),
+  filter: z.enum(['PLAN_NOT_APPROVED', 'NO_CALLS', 'REPORT_NOT_SENT']).optional(),
+});
+
 export const leavesQuerySchema = z.object({
   scope,
   from: calendarDateSchema,
@@ -47,11 +55,16 @@ export const leavesQuerySchema = z.object({
 });
 
 export const memberParamsSchema = z.object({ id: userId });
+export const memberDayParamsSchema = z.object({ id: userId, date: calendarDateSchema });
 
 export const summaryQuerySchema = z.object({
   /** The month the figures cover; this month when omitted. */
   month: calendarMonthSchema.optional(),
 });
+
+export const daysQuerySchema = z.object({ month: calendarMonthSchema });
+
+export const doctorParamsSchema = z.object({ id: userId });
 
 export const ordersQuerySchema = z.object({
   ...paging(50),
@@ -73,4 +86,9 @@ export const stockQuerySchema = z.object({
     .transform((v) => v === 'true')
     .optional(),
   secondary: z.enum(['NOT_ENTERED', 'DRAFT', 'PENDING', 'APPROVED', 'REJECTED']).optional(),
+});
+
+export const expensesQuerySchema = z.object({
+  month: calendarMonthSchema,
+  status: z.enum(['NOT_SENT', 'WAITING', 'APPROVED', 'SENT_BACK']).optional(),
 });

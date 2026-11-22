@@ -29,10 +29,10 @@ describe('deactivateBlock', () => {
 describe('buildDeactivation', () => {
   const impact = {
     today: '2026-10-22',
-    user: { id: 'asm', name: 'Asha', employeeCode: 'EH007', role: 'FIELD', status: 'active', lastWorkingDay: null },
-    directReports: [{ id: 'mr1', name: 'Mona', employeeCode: 'EH010' }],
+    user: { id: 'asm', name: 'Asha', employeeCode: 'GHC007', role: 'FIELD', status: 'active', lastWorkingDay: null },
+    directReports: [{ id: 'mr1', name: 'Mona', employeeCode: 'GHC010' }],
   };
-  const ok = { lastWorkingDay: '2026-10-20', newManagerId: 'rsm', doctorHandoverTo: '', typedCode: ' eh007 ' };
+  const ok = { lastWorkingDay: '2026-10-20', newManagerId: 'rsm', doctorHandoverTo: '', typedCode: ' ghc007 ' };
 
   it('sends the day, the new manager and a hand-over only when chosen', () => {
     expect(buildDeactivation(ok, impact)).toEqual({ ok: true, body: { lastWorkingDay: '2026-10-20', newManagerId: 'rsm' } });
@@ -43,7 +43,7 @@ describe('buildDeactivation', () => {
     expect(buildDeactivation({ ...ok, lastWorkingDay: '2026-10-23' }, impact)).toMatchObject({ ok: false, errors: { lastWorkingDay: expect.any(String) } });
     expect(buildDeactivation({ ...ok, newManagerId: '' }, impact)).toMatchObject({ ok: false, errors: { newManagerId: 'Choose who the team reports to now.' } });
     expect(buildDeactivation({ ...ok, newManagerId: '' }, { ...impact, directReports: [] }).ok).toBe(true);
-    expect(buildDeactivation({ ...ok, typedCode: 'EH008' }, impact)).toMatchObject({ ok: false, errors: { typedCode: 'Type EH007 to confirm.' } });
+    expect(buildDeactivation({ ...ok, typedCode: 'GHC008' }, impact)).toMatchObject({ ok: false, errors: { typedCode: 'Type GHC007 to confirm.' } });
   });
 });
 

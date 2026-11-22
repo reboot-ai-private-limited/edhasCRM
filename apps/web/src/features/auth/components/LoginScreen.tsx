@@ -49,21 +49,21 @@ export function LoginScreen() {
         <div className="inline-flex self-start rounded-xl bg-surface px-5 py-3">
           <Image
             src="/brand/logo.png"
-            alt="Edhas Pharma"
-            width={1160}
-            height={319}
+            alt="Edhas Healthcare"
+            width={702}
+            height={523}
             priority
             className="h-20 w-auto"
           />
         </div>
         <div className="flex flex-col items-center text-center">
           <Image
-            src="/brand/logo-mark.png"
-            alt="Edhas Pharma"
-            width={512}
-            height={512}
+            src="/brand/ganesha.webp"
+            alt="Lord Ganesha"
+            width={600}
+            height={600}
             priority
-            className="size-64 rounded-full bg-surface object-contain p-12 ring-4 ring-accent-200/40"
+            className="size-80 rounded-full object-cover ring-4 ring-accent-200/40"
           />
           <p className="mt-6 max-w-sm text-3xl font-semibold leading-tight tracking-tight">
             Field force, plans and payroll in one place.
@@ -79,9 +79,9 @@ export function LoginScreen() {
         <form onSubmit={onSubmit} className="w-full max-w-sm space-y-5">
           <Image
             src="/brand/logo.png"
-            alt="Edhas Pharma"
-            width={1160}
-            height={319}
+            alt="Edhas Healthcare"
+            width={702}
+            height={523}
             className="h-16 w-auto lg:hidden"
           />
           <div>
@@ -112,7 +112,7 @@ export function LoginScreen() {
           </Button>
           <p className="text-sm">
             <Link href="/forgot-password" className="text-accent hover:underline">
-              Forgot password? (Admin)
+              Forgot password?
             </Link>
           </p>
         </form>

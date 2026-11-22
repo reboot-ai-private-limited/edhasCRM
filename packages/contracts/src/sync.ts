@@ -80,13 +80,14 @@ export interface NewDoctorPayload {
   specialty: string;
   qualification: string;
   email?: string | null;
-  /** Optional: the clinic or hospital, and a contact number. */
+  /** Optional: the clinic or hospital. */
   clinicName?: string | null;
-  phone?: string | null;
+  /** Required: 10–15 digits, optional leading `+`. No two doctors may share one (`409` on the `phone` field). */
+  phone: string;
   dateOfBirth?: string | null;
   anniversary?: string | null;
-  /** Visits per month (1–4). */
-  visitFrequency?: number | null;
+  /** Required: visits per month (1–4). */
+  visitFrequency: number;
   /** The phone's GPS when adding. */
   location: GeoPoint;
 }
@@ -97,8 +98,8 @@ export interface NewChemistPayload {
   routeId: string;
   name: string;
   address: string;
-  /** Optional: 10–15 digits, optional leading `+`. */
-  phone?: string | null;
+  /** Required: 10–15 digits, optional leading `+`. No two chemists may share one (`409` on the `phone` field). */
+  phone: string;
   /** The phone's GPS when adding. */
   location: GeoPoint;
 }
@@ -120,12 +121,14 @@ export interface DoctorCallPayload {
   capturedLocation: GeoPoint | null;
   /** The phone's reported accuracy for that reading, in meters. */
   accuracyMeters?: number | null;
-  /** Samples given during the call; each draws down the Doctor's allocation of that product. */
+  /** Samples given during the call: any active product and a quantity. Nothing is checked against a balance (2026-11). */
   samples?: Array<{ productId: string; quantity: number }>;
+  /** LBL given (the product's page): just the product, each counts as one. */
+  lbl?: Array<{ productId: string }>;
 }
 
 /** A Chemist Call (`CHEMIST_CALL`) — the same, without samples and without `workWith` (an older build that sends one is ignored). */
-export type ChemistCallPayload = Omit<DoctorCallPayload, 'doctorId' | 'samples' | 'workWith'> & { chemistId: string };
+export type ChemistCallPayload = Omit<DoctorCallPayload, 'doctorId' | 'samples' | 'lbl' | 'workWith'> & { chemistId: string };
 
 /** A follow-up (`DOCTOR_FOLLOWUP`, `CHEMIST_FOLLOWUP`): the name and remarks, recorded where the MR is — the same location rule as a call. */
 export interface DoctorFollowupPayload {
@@ -162,8 +165,10 @@ export interface ExpensePayload {
 }
 
 /** What a Doctor Service can be (sign-off H4). */
-export const DOCTOR_SERVICE_TYPES = ['TOUR_PACKAGE', 'GIFT', 'ONLINE_PROMOTION', 'OTHERS'] as const;
-export type DoctorServiceType = (typeof DOCTOR_SERVICE_TYPES)[number];
+/** What a new Doctor Service can be (2026-11-19). The two older types stay on old rows. */
+export const DOCTOR_SERVICE_TYPES = ['HONORARIUM', 'CME', 'TRAINING', 'ONLINE_PROMOTION', 'OTHERS'] as const;
+export const LEGACY_DOCTOR_SERVICE_TYPES = ['TOUR_PACKAGE', 'GIFT'] as const;
+export type DoctorServiceType = (typeof DOCTOR_SERVICE_TYPES)[number] | (typeof LEGACY_DOCTOR_SERVICE_TYPES)[number];
 
 /** A Doctor Service request (`DOCTOR_SERVICE`): sent for approval, in whole paise above zero. */
 export interface DoctorServicePayload {
@@ -205,6 +210,7 @@ export const DCR_REFUSAL_CODES = [
   'INVALID_WORK_WITH',
   'NO_SAMPLE_ALLOCATION',
   'SAMPLES_EXHAUSTED',
+  'PRODUCT_NOT_FOUND',
   'GIFT_NOT_FOUND',
   'GIFT_ALREADY_DONE',
   /** A doctor call or follow-up within `DOCTOR_VISIT_GAP_DAYS` of another by the same employee; `details`: `lastVisit`, `nextAllowed`, `gapDays`. */
@@ -213,10 +219,10 @@ export const DCR_REFUSAL_CODES = [
 ] as const;
 
 /** What `NEW_CHEMIST` refuses with: the same codes as `NEW_DOCTOR`. */
-export const NEW_CHEMIST_REASON_CODES = ['INVALID_PAYLOAD', 'ROUTE_NOT_ASSIGNED', 'ADDED_AT_THE_SAME_TIME', 'MANAGER_NOT_ALLOWED'] as const;
+export const NEW_CHEMIST_REASON_CODES = ['INVALID_PAYLOAD', 'ROUTE_NOT_ASSIGNED', 'ADDED_AT_THE_SAME_TIME', 'MANAGER_NOT_ALLOWED', 'PHONE_ALREADY_USED'] as const;
 
 /** What `NEW_DOCTOR` refuses with, beyond the engine's codes. */
-export const NEW_DOCTOR_REASON_CODES = ['INVALID_PAYLOAD', 'ROUTE_NOT_ASSIGNED', 'ADDED_AT_THE_SAME_TIME', 'MANAGER_NOT_ALLOWED'] as const;
+export const NEW_DOCTOR_REASON_CODES = ['INVALID_PAYLOAD', 'ROUTE_NOT_ASSIGNED', 'ADDED_AT_THE_SAME_TIME', 'MANAGER_NOT_ALLOWED', 'PHONE_ALREADY_USED'] as const;
 
 // ---- Draft backup ------------------------------------------------------------------------------
 
@@ -438,6 +444,11 @@ export interface PlanPersonDto {
 export interface PlanningSnapshot {
   /** Today's date in the business timezone. */
   today: string;
+  /**
+   * Doctors still owed from earlier days, worked out when the phone pulls (never stored in a plan): planned before today and not called
+   * since. They are callable today whatever route today's plan has. A manager's list includes their downline's doctors.
+   */
+  owedDoctors?: Array<{ doctorId: string; carriedFrom: string }>;
   dailyPlans: Array<{
     id: string;
     planDate: string;
@@ -458,6 +469,10 @@ export interface PlanningSnapshot {
   monthlyPlans: Array<{
     id: string;
     planMonth: string;
+    /** Days nobody can change any more (over, or their Daily Plan has gone to approval). Absent from older servers. */
+    lockedDays?: string[];
+    /** Approved at some point, so a reopened or re-sent month still lets the days already approved be worked. Absent from older servers. */
+    wasApproved?: boolean;
     entries: Array<{
       planDate: string;
       returnDate: string | null;

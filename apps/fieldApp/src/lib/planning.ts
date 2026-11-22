@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from 'react';
+
 import { addDays } from '@/offline/day';
 import type { PlanOffDay, PlanStatus } from '@/types/sync';
 
@@ -94,11 +96,12 @@ export const EMPTY_DAY: PlanDay = { workingType: 'FIELD_WORK', workWith: [], rou
 export type PlanEntries = Record<string, PlanDay>;
 
 /** The trip's stay and return days that fall inside `month` (`YYYY-MM`). */
-function tripDaysIn(month: string, date: string, trip: PlanDay): PlanEntries {
+function tripDaysIn(month: string, date: string, trip: PlanDay, skip: ReadonlySet<string>): PlanEntries {
   const out: PlanEntries = {};
   if (!trip.returnDate) return out;
   for (let d = addDays(date, 1); d <= trip.returnDate; d = addDays(d, 1)) {
-    if (d.startsWith(`${month}-`)) out[d] = { ...trip, returnDate: null, dayKind: d === trip.returnDate ? 'TRANSIT' : 'STAY' };
+    // A weekly off or holiday inside the trip stays what it is: no stay entry, as the server writes none (decision-log 2026-11-19).
+    if (d.startsWith(`${month}-`) && !skip.has(d)) out[d] = { ...trip, returnDate: null, dayKind: d === trip.returnDate ? 'TRANSIT' : 'STAY' };
   }
   return out;
 }
@@ -112,10 +115,10 @@ export function clearPlanDay(entries: PlanEntries, date: string): PlanEntries {
   return next;
 }
 
-/** Puts a typed day in the month: the old trip's days (if the day was a trip) go, and the new trip's days come in. */
-export function placePlanDay(entries: PlanEntries, month: string, date: string, day: PlanDay): PlanEntries {
+/** Puts a typed day in the month: the old trip's days (if the day was a trip) go, and the new trip's days come in, leaving out the `off` days (weekly off, holidays) it runs over. */
+export function placePlanDay(entries: PlanEntries, month: string, date: string, day: PlanDay, off: ReadonlySet<string> = new Set()): PlanEntries {
   const typed: PlanDay = { ...day, dayKind: 'NORMAL' };
-  return { ...clearPlanDay(entries, date), [date]: typed, ...tripDaysIn(month, date, typed) };
+  return { ...clearPlanDay(entries, date), [date]: typed, ...tripDaysIn(month, date, typed, off) };
 }
 
 type StateView = {
@@ -146,6 +149,8 @@ export type MonthlyPlanView = StateView & {
   offDays?: PlanOffDay[];
   /** Changes a manager or Admin made while the plan waited, oldest first. Absent from older servers. */
   amendments?: MonthlyPlanAmendment[];
+  /** Days nobody can change any more: over, or their Daily Plan already sent. */
+  lockedDays?: string[];
 };
 
 /** How a locked day reads on the screen: "Weekly off" or "Holiday · Durga Puja". */
@@ -165,8 +170,72 @@ export const EDITABLE: (PlanStatus | null)[] = [null, 'DRAFT', 'REJECTED', 'WITH
  * the server sets the routes (the Monthly Plan's, or for a manager those of the people named) and returns the whole plan.
  * `doctorIds` is at most 50 for an MR and 100 for a manager.
  */
-export const saveDailyPlan = (planDate: string, day: { workingType: WorkingType; workWith: string[]; doctorIds: string[] }) =>
+export const saveDailyPlan = (planDate: string, day: { workingType: WorkingType; workWith: string[]; doctorIds: string[]; routeIds?: string[] }) =>
   apiPost<DailyPlanDetail>('/planning/daily/plan', { planDate, ...day }, { auth: true });
+
+/**
+ * A manager's route picker (docs/mobile/team-visibility.md §2a, 2026-11-17): the routes held by anyone below them (and their own), paged and
+ * searched, with `hqs` to start from. Never load every route: pick an HQ, then search inside it. `403` for an MR.
+ */
+export type TeamRoute = {
+  id: string;
+  name: string;
+  routeType: RouteType;
+  hqId: string;
+  hqName: string;
+  holders: { id: string; name: string; label: string }[];
+  doctorCount: number;
+};
+export type TeamRoutesPage = { items: TeamRoute[]; page: number; pageSize: number; total: number; totalPages: number; hqs: { id: string; name: string; routes: number }[] };
+
+/**
+ * The team routes the pickers have shown (and a preload of the first page): a manager's saved plan names routes they don't hold, so the screens
+ * look their name and type up here. `useTeamRouteVersion()` re-renders a screen when something was added.
+ */
+const teamRouteMemory = new Map<string, TeamRoute>();
+const teamRouteListeners = new Set<() => void>();
+let teamRouteVersion = 0;
+
+export function rememberTeamRoutes(routes: TeamRoute[]): void {
+  if (routes.length === 0) return;
+  for (const r of routes) teamRouteMemory.set(r.id, r);
+  teamRouteVersion += 1;
+  teamRouteListeners.forEach((l) => l());
+}
+export const knownTeamRoute = (id: string): TeamRoute | undefined => teamRouteMemory.get(id);
+export const allKnownTeamRoutes = (): TeamRoute[] => [...teamRouteMemory.values()];
+export function useTeamRouteVersion(): number {
+  return useSyncExternalStore(
+    (cb) => {
+      teamRouteListeners.add(cb);
+      return () => teamRouteListeners.delete(cb);
+    },
+    () => teamRouteVersion,
+    () => 0,
+  );
+}
+
+export const listTeamRoutes = (q: { hqId?: string | null; search?: string; page?: number; pageSize?: number }) => {
+  const params = new URLSearchParams();
+  if (q.hqId) params.set('hqId', q.hqId);
+  if (q.search) params.set('search', q.search);
+  params.set('page', String(q.page ?? 1));
+  params.set('pageSize', String(q.pageSize ?? 20));
+  return apiGet<TeamRoutesPage>(`/planning/team-routes?${params.toString()}`, { auth: true });
+};
+
+/**
+ * What a manager's Daily Plan offers once the route is chosen (online): the people below them who hold it, each with the chosen routes they
+ * hold in brackets, and the doctors on those routes. Nobody and no doctors means: ask your manager or Admin to change the plan.
+ */
+export type RouteOptions = {
+  routes: { id: string; name: string }[];
+  people: { id: string; name: string; designation: string | null; label: string; routes: { id: string; name: string }[] }[];
+  doctors: { id: string; name: string; routeId: string }[];
+};
+
+export const getRouteOptions = (date: string, routeIds: string[]) =>
+  apiGet<RouteOptions>(`/planning/daily/route-options?date=${date}&routeIds=${routeIds.join(',')}`, { auth: true });
 
 /** One team member's routes and doctors for a date: from their Daily Plan, else their Monthly Plan, else nothing. */
 export type TeamSuggestPerson = {
@@ -243,6 +312,19 @@ export async function findTeamMemberMonthlyPlan(userId: string, month: string) {
   return null;
 }
 
+/**
+ * One team member's Tour Plan for a month, in whatever state it is (a manager above them, or Admin, may read it): `null` when there is none. Unlike
+ * `findTeamMemberMonthlyPlan` it does not depend on an approval request existing.
+ */
+export async function getTeamMemberTourPlan(userId: string, month: string) {
+  try {
+    return await apiGet<MonthlyPlanView & { routes: NamedRoute[] }>(`/planning/users/${userId}/monthly/${month}`, { auth: true });
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return null;
+    throw err;
+  }
+}
+
 /** The plan owner's active routes, A–Z: what a manager editing the plan may choose from. Online only. */
 export const listPlanOwnerRoutes = (id: string) => apiGet<NamedRoute[]>(`/planning/monthly/${id}/routes`, { auth: true });
 
@@ -281,6 +363,13 @@ export async function getRejectionReason(requestId: string): Promise<string | nu
   const history = detail.history ?? detail.request?.history ?? [];
   const rejection = [...history].reverse().find((h) => h.action === 'REJECT');
   return rejection?.comment ?? null;
+}
+
+/** The reason a manager or Admin gave when they reopened the plan (the newest REOPEN in the request's history), or null. */
+export async function getReopenReason(requestId: string): Promise<string | null> {
+  const detail = await apiGet<{ history?: HistoryEntry[]; request?: { history?: HistoryEntry[] } }>(`/approvals/${requestId}`);
+  const history = detail.history ?? detail.request?.history ?? [];
+  return [...history].reverse().find((h) => h.action === 'REOPEN')?.comment ?? null;
 }
 
 type HistoryEntry = { action: string; comment: string | null };
@@ -329,3 +418,10 @@ export function planErrorText(err: unknown): string {
   }
   return err instanceof NetworkError ? err.message : 'Something went wrong. Please try again.';
 }
+
+/**
+ * A manager (or Admin) reopens an approved Tour Plan of someone below them (decision-log 2026-11-19): it goes back to the employee, who changes the days after today
+ * and sends it again; days that are over or already sent can't change. A reason is required. Online only.
+ */
+export type ReopenDuration = '30m' | '1h' | '12h';
+export const reopenTourPlan = (requestId: string, comment: string, duration: ReopenDuration = '1h') => apiPost<unknown>(`/approvals/${requestId}/reopen`, { comment: comment.trim(), duration }, { auth: true });

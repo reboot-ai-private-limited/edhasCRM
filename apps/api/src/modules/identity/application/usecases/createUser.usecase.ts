@@ -14,7 +14,7 @@ import type { UserRepositoryPort } from '../../domain/user.repository.port.js';
  */
 export type CreateUserInput = {
   role: RoleName;
-  /** Left out for office staff: the next code is generated (ADMIN01… for an Admin, EH… for the rest). */
+  /** Left out for office staff: the next code is generated (ADMIN01… for an Admin, GHC… for the rest). */
   employeeCode?: string;
   name: string;
   password: string;

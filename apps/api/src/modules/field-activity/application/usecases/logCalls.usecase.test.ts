@@ -68,52 +68,20 @@ describe('logging the day’s calls and follow-ups', () => {
     });
   });
 
-  describe('the plan flags, it never refuses', () => {
-    it('a Doctor on the day’s list is in plan, whatever their Route', async () => {
-      plan({ routeIds: ['route-2'], doctorIds: ['d1'] });
-      await log();
-      expect(kit.doctorCalls.rows[0]).toMatchObject({ notInPlan: false, routeNotInPlan: true });
-    });
-
-    it('a Doctor not on the list is saved and flagged; on a listed Route only the Doctor flag shows', async () => {
-      plan({ doctorIds: ['d9'] });
-      await log();
-      expect(kit.doctorCalls.rows[0]).toMatchObject({ notInPlan: true, routeNotInPlan: false });
-    });
-
-    it('a Doctor on a Route the plan doesn’t list is saved with both flags', async () => {
+  describe('no "not in plan" flags (2026-11-17), and it still never refuses', () => {
+    it('a Doctor off the day’s list, on a Route the plan doesn’t list, is saved with no flag', async () => {
       plan({ routeIds: ['route-2'], doctorIds: ['d9'] });
       await log();
-      expect(kit.doctorCalls.rows[0]).toMatchObject({ notInPlan: true, routeNotInPlan: true });
+      expect(kit.doctorCalls.rows[0]).toMatchObject({ notInPlan: false, routeNotInPlan: false });
     });
 
-    it('a plan that lists no Doctors falls back to the Route', async () => {
-      plan({ doctorIds: [] });
-      await log();
-      expect(kit.doctorCalls.rows[0]!.notInPlan).toBe(false);
-      plan({ routeIds: ['route-2'], doctorIds: [] });
-      await kit.logDoctorCall.execute({ ...REC, clientId: 'c2' }, call(), tx);
-      expect(kit.doctorCalls.rows[1]!.notInPlan).toBe(true);
-    });
-
-    it('a Chemist call and follow-up are flagged when their Route isn’t on the plan', async () => {
+    it('a Chemist call, a Doctor follow-up and a Chemist follow-up carry no flag either', async () => {
+      plan({ routeIds: ['route-2'], doctorIds: ['d9'] });
       await kit.logChemistCall.execute(REC, chemistCall(), tx);
-      await kit.logFollowup.execute({ ...REC, clientId: 'c2' }, followup('CHEMIST', 'c1'), tx);
-      expect(kit.chemistCalls.rows[0]!.routeNotInPlan).toBe(false);
-      expect(kit.followups.rows[0]!.notInPlan).toBe(false);
-      plan({ routeIds: ['route-2'] });
-      await kit.logChemistCall.execute({ ...REC, clientId: 'c3' }, chemistCall(), tx);
-      await kit.logFollowup.execute({ ...REC, clientId: 'c4' }, followup('CHEMIST', 'c1'), tx);
-      expect(kit.chemistCalls.rows[1]!.routeNotInPlan).toBe(true);
-      expect(kit.followups.rows[1]!.notInPlan).toBe(true);
-    });
-
-    it('a Doctor follow-up is flagged when the Doctor isn’t on the day’s list', async () => {
-      plan({ doctorIds: ['d1'] });
-      await kit.logFollowup.execute(REC, followup('DOCTOR', 'd1'), tx);
-      plan({ doctorIds: ['d9'] });
       await kit.logFollowup.execute({ ...REC, clientId: 'c2' }, followup('DOCTOR', 'd1'), tx);
-      expect(kit.followups.rows.map((f) => f.notInPlan)).toEqual([false, true]);
+      await kit.logFollowup.execute({ ...REC, clientId: 'c3' }, followup('CHEMIST', 'c1'), tx);
+      expect(kit.chemistCalls.rows[0]!.routeNotInPlan).toBe(false);
+      expect(kit.followups.rows.map((f) => f.notInPlan)).toEqual([false, false]);
     });
   });
 
@@ -193,6 +161,23 @@ describe('logging the day’s calls and follow-ups', () => {
       });
     });
 
+    describe('a manager logging a call on a team doctor', () => {
+      it('a manager at any level above the assigned MR passes; a manager of another team, or the MR’s peer, is refused', async () => {
+        kit.users.add('rsm', { managerId: 'zsm' });
+        kit.users.add('zsm');
+        kit.users.users.get('asm')!.managerId = 'rsm';
+        expect((await kit.checks.doctor('asm', 'd1')).id).toBe('d1'); // direct manager
+        expect((await kit.checks.doctor('rsm', 'd1')).id).toBe('d1'); // two levels up
+        expect((await kit.checks.doctor('zsm', 'd1')).id).toBe('d1'); // three levels up
+        for (const outsider of ['mr2', 'stranger']) expect((await refusal(kit.checks.doctor(outsider, 'd1'))).code).toBe('DOCTOR_NOT_ASSIGNED');
+      });
+
+      it('a doctor nobody holds is refused even for a manager', async () => {
+        kit.fmd.assignedTo.delete('d1');
+        expect((await refusal(kit.checks.doctor('asm', 'd1'))).code).toBe('DOCTOR_NOT_ASSIGNED');
+      });
+    });
+
     describe('work-with colleagues', () => {
       it('active colleagues, each once, never themselves', async () => {
         expect((await log({ workWith: ['mr2', 'asm'] })).serverId).toBeDefined();
@@ -202,36 +187,27 @@ describe('logging the day’s calls and follow-ups', () => {
       });
     });
 
-    describe('samples given', () => {
-      it('draw the Doctor’s allocation down by exactly what was given, and are kept on the call', async () => {
-        await log({ samples: [{ productId: 'p1', quantity: 4 }, { productId: 'p2', quantity: 1 }] });
-        expect(kit.fmd.allocations.get('d1:p1')!.quantityRemaining).toBe(6);
-        expect(kit.fmd.allocations.get('d1:p2')!.quantityRemaining).toBe(2);
+    describe('samples and LBL given (the employee’s own credit: nothing is checked against a balance)', () => {
+      it('are kept on the call exactly as given, with no allocation drawn', async () => {
+        await log({ samples: [{ productId: 'p1', quantity: 40 }, { productId: 'p2', quantity: 1 }], lbl: [{ productId: 'p1' }] });
         expect(kit.doctorCalls.rows[0]!.samples).toEqual([
-          { allocationId: 'a1', productId: 'p1', quantity: 4 },
-          { allocationId: 'a2', productId: 'p2', quantity: 1 },
+          { allocationId: null, productId: 'p1', quantity: 40 },
+          { allocationId: null, productId: 'p2', quantity: 1 },
         ]);
+        expect(kit.doctorCalls.rows[0]!.lbl).toEqual([{ productId: 'p1' }]);
+        // the old per-doctor allocation is left alone
+        expect(kit.fmd.allocations.get('d1:p1')!.quantityRemaining).toBe(10);
       });
 
-      it('a line the allocation can’t cover → SAMPLES_EXHAUSTED, and the lines before it and the call itself are undone', async () => {
-        const err = await refusal(log({ samples: [{ productId: 'p1', quantity: 4 }, { productId: 'p2', quantity: 5 }] }));
-        expect(err.code).toBe('SAMPLES_EXHAUSTED');
-        expect(err.message).toContain('3 available');
-        tx.rollback(); // what the sync engine does when the record fails
-        expect(kit.fmd.allocations.get('d1:p1')!.quantityRemaining).toBe(10); // p1's earlier draw-down undone
+      it('a quantity above any allocation is fine, and a call with neither is fine', async () => {
+        expect((await log({ samples: [{ productId: 'p2', quantity: 500 }] })).serverId).toBeDefined();
+        expect((await kit.logDoctorCall.execute({ ...REC, clientId: 'none' }, call(), new Tx())).serverId).toBeDefined();
+      });
+
+      it('a product that does not exist or is inactive → PRODUCT_NOT_FOUND, for samples and for LBL', async () => {
+        expect((await refusal(log({ samples: [{ productId: 'p9', quantity: 1 }] }))).code).toBe('PRODUCT_NOT_FOUND');
+        expect((await refusal(log({ lbl: [{ productId: 'p3' }] }))).code).toBe('PRODUCT_NOT_FOUND');
         expect(kit.doctorCalls.rows).toHaveLength(0);
-      });
-
-      it('a product never issued for this Doctor → NO_SAMPLE_ALLOCATION', async () => {
-        expect((await refusal(log({ samples: [{ productId: 'p9', quantity: 1 }] }))).code).toBe('NO_SAMPLE_ALLOCATION');
-      });
-
-      it('two calls racing for the last units: as many succeed as there is stock', async () => {
-        const results = await Promise.allSettled(
-          Array.from({ length: 8 }, (_, i) => kit.logDoctorCall.execute({ ...REC, clientId: `race-${i}` }, call({ samples: [{ productId: 'p2', quantity: 1 }] }), new Tx())),
-        );
-        expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(3); // p2 had 3
-        expect(kit.fmd.allocations.get('d1:p2')!.quantityRemaining).toBe(0);
       });
     });
   });
@@ -246,12 +222,12 @@ describe('logging the day’s calls and follow-ups', () => {
       expect(kit.chemistCalls.rows).toHaveLength(1);
     });
 
-    it('a Chemist that no longer exists → CHEMIST_NOT_FOUND; on a Route the MR lost → CHEMIST_ROUTE_NOT_ASSIGNED', async () => {
+    it('a Chemist that no longer exists → CHEMIST_NOT_FOUND; one the MR is no longer assigned to → CHEMIST_ROUTE_NOT_ASSIGNED (code kept for phones in the field)', async () => {
       expect((await refusal(kit.logChemistCall.execute(REC, chemistCall({ chemistId: 'nobody' }), tx))).code).toBe('CHEMIST_NOT_FOUND');
       kit.fmd.chemists.get('c1')!.status = 'inactive';
       expect((await refusal(kit.logChemistCall.execute(REC, chemistCall(), tx))).code).toBe('CHEMIST_NOT_FOUND');
       kit.fmd.chemists.get('c1')!.status = 'active';
-      kit.territory.routesByUser.set('mr1', ['route-2']);
+      kit.fmd.chemistHolders.delete('mr1:c1');
       expect((await refusal(kit.logChemistCall.execute(REC, chemistCall(), tx))).code).toBe('CHEMIST_ROUTE_NOT_ASSIGNED');
       expect(kit.chemistCalls.rows).toHaveLength(0);
     });
@@ -280,7 +256,7 @@ describe('logging the day’s calls and follow-ups', () => {
     it('is refused by the gate and by the same checks on who it is about', async () => {
       kit.fmd.assigned.delete('mr1:d1');
       expect((await refusal(kit.logFollowup.execute(REC, followup('DOCTOR', 'd1'), tx))).code).toBe('DOCTOR_NOT_ASSIGNED');
-      kit.territory.routesByUser.set('mr1', []);
+      kit.fmd.chemistHolders.delete('mr1:c1');
       expect((await refusal(kit.logFollowup.execute(REC, followup('CHEMIST', 'c1'), tx))).code).toBe('CHEMIST_ROUTE_NOT_ASSIGNED');
       kit.users.users.get('mr1')!.blocked = true;
       expect((await refusal(kit.logFollowup.execute(REC, followup('DOCTOR', 'd1'), tx))).code).toBe('USER_BLOCKED');

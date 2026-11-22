@@ -23,6 +23,8 @@ export type PlanOffDay = { date: string; reason: 'WEEKLY_OFF' | 'HOLIDAY'; name:
 export type PlanningSnapshot = {
   /** Today's date in the business timezone, as of the pull. */
   today: string;
+  /** Doctors still owed from earlier days (planned, not called since), worked out by the server at every pull; callable today on any route. Absent from older servers. */
+  owedDoctors?: { doctorId: string; carriedFrom: string }[];
   /** This and next month's locked days. Absent from older servers, which lock only the weekly off day. */
   planOffDays?: PlanOffDay[];
   dailyPlans: {
@@ -43,6 +45,10 @@ export type PlanningSnapshot = {
   monthlyPlans: {
     id: string;
     planMonth: string;
+    /** Days nobody can change any more (over, or their Daily Plan has gone to approval). Absent from older servers. */
+    lockedDays?: string[];
+    /** Approved at some point, so a reopened or re-sent month still lets the days already approved be worked. Absent from older servers. */
+    wasApproved?: boolean;
     entries: {
       planDate: string;
       workingType: WorkingTypeName;
@@ -81,7 +87,8 @@ export type FieldActivitySnapshot = {
   pendingGifts?: { id: string; doctorId: string; productName: string; amountPaise: number }[];
 };
 
-export type DoctorServiceType = 'TOUR_PACKAGE' | 'GIFT' | 'ONLINE_PROMOTION' | 'OTHERS';
+/** The five a new request can be (2026-11-19) and the two older ones, which stay on old rows. */
+export type DoctorServiceType = 'HONORARIUM' | 'CME' | 'TRAINING' | 'ONLINE_PROMOTION' | 'OTHERS' | 'TOUR_PACKAGE' | 'GIFT';
 
 export type ConfigSnapshot = { settings: Record<string, string> };
 
@@ -135,7 +142,7 @@ export type FieldMasterDataSnapshot = {
   /** `phone` is `null` when not set (absent from older servers). */
   chemists: { id: string; routeId: string; name: string; address: string; phone?: string | null; location: GeoPoint | null }[];
   /** A distributor can be on several routes (the API sends `routeIds`; there is no single `routeId`). */
-  distributors?: { id: string; routeIds: string[]; name: string; address: string; location: GeoPoint | null }[];
+  distributors?: { id: string; routeIds: string[]; name: string; address: string; location: GeoPoint | null; gstNumber?: string | null; contactPerson?: string | null; mobile?: string | null }[];
   products: {
     id: string;
     name: string;

@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 
 import { FormField } from '@/components/form-field';
+import { NumberedRow } from '@/components/numbered-row';
 import { Notice } from '@/components/notice';
 import { OutletPicker } from '@/components/outlet-picker';
 import { PrimaryButton } from '@/components/primary-button';
@@ -10,18 +11,20 @@ import { Skeleton } from '@/components/skeleton';
 import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
 import { CardSection, InfoCard, Pill, sym } from '@/components/ui-cards';
-import { Spacing, type Accent } from '@/constants/theme';
+import { Spacing } from '@/constants/theme';
 import { useCurrentUser } from '@/hooks/use-current-user';
+import { useDebounced } from '@/hooks/use-debounced';
+import { useOnEndReached } from '@/hooks/use-end-reached';
 import { useFormErrors } from '@/hooks/use-form-errors';
 import { ADDED_EDITABLE } from '@/lib/added-doctors';
 import { editAddedChemist, listAddedChemists, type AddedChemist } from '@/lib/added-chemists';
 import { ApiError, NetworkError } from '@/lib/api';
-import { captureLocation } from '@/lib/location';
+import { LocationCard } from '@/components/location-card';
+import { locationProblem, useLocationReading } from '@/hooks/use-location-reading';
 import { MANAGER_NOT_ALLOWED, mayAddChemist } from '@/lib/manager-add-doctors';
 import { getRejectionReason, withdrawPlan } from '@/lib/planning';
 import { usePublicFlags } from '@/lib/public-config';
 import {
-  getNumberSetting,
   getRecord,
   refreshNow,
   removeRecord,
@@ -33,6 +36,7 @@ import {
   type OutboxRecord,
 } from '@/offline';
 import { useCachedSource } from '@/offline/cache';
+import TeamChemistsScreen from './team-chemists';
 import type { FieldMasterDataSnapshot, TerritorySnapshot } from '@/types/sync';
 
 const errorText = (err: unknown) =>
@@ -46,9 +50,8 @@ const APPROVAL_TEXT: Record<string, string> = {
   WITHDRAWN: 'Withdrawn — change it and send it again',
   REOPENED: 'Reopened by Admin — change it and send it again',
 };
-const STATE_ACCENT: Record<string, Accent> = { SUBMITTED: 'amber', MANAGER_APPROVED: 'blue', APPROVED: 'green', REJECTED: 'red', WITHDRAWN: 'slate', REOPENED: 'slate' };
 
-const FIELD_ORDER = ['route', 'name', 'address', 'phone'];
+const FIELD_ORDER = ['route', 'name', 'address', 'phone', 'location'];
 const PHONE = /^\+?\d{10,15}$/;
 const PHONE_ERROR = 'Enter a phone number of 10 to 15 digits.';
 const cleanPhone = (s: string) => s.replace(/[\s-]/g, '');
@@ -64,12 +67,23 @@ type Target = 'new' | { local: OutboxRecord } | { server: AddedChemist };
  * only while Admin allows it (`managerCanAddChemists`).
  */
 export default function ChemistsScreen() {
-  const online = useOnline();
   const { isManager } = useCurrentUser();
+  return isManager ? <TeamChemistsScreen /> : <MyChemistsScreen />;
+}
+
+const PAGE = 20;
+const matches = (term: string, ...parts: (string | null | undefined)[]) => !term || parts.some((p) => p?.toLowerCase().includes(term));
+
+function MyChemistsScreen() {
+  const online = useOnline();
   const territory = useCachedSource<TerritorySnapshot>('territory');
   const master = useCachedSource<FieldMasterDataSnapshot>('fieldMasterData');
   const { records } = useRecords(['NEW_CHEMIST']);
-  const canAdd = mayAddChemist(isManager, usePublicFlags());
+  const canAdd = mayAddChemist(false, usePublicFlags());
+  const [search, setSearch] = useState('');
+  const term = useDebounced(search.trim().toLowerCase(), 300);
+  const [shown, setShown] = useState({ term: '', count: PAGE });
+  const count = shown.term === term ? shown.count : PAGE; // a new search starts from the first 20 again
 
   const [added, setAdded] = useState<AddedChemist[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -84,6 +98,7 @@ export default function ChemistsScreen() {
   const [phone, setPhone] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg | null>(null);
+  const loc = useLocationReading();
   const form = useFormErrors(FIELD_ORDER);
 
   const routes = useMemo(() => territory.data?.routes ?? [], [territory.data]);
@@ -153,11 +168,15 @@ export default function ChemistsScreen() {
   };
 
   const save = async () => {
+    if (loc.busy) return setMsg({ tone: 'info', text: 'Still reading your location. Wait for the result, then save.' });
     const problems: Record<string, string> = {};
     if (!routeId) problems.route = 'Choose the route this chemist is on.';
     if (!name.trim()) problems.name = 'Enter the chemist’s name.';
     if (!address.trim()) problems.address = 'Enter the chemist’s address.';
-    if (phone.trim() && !PHONE.test(cleanPhone(phone))) problems.phone = PHONE_ERROR;
+    if (!phone.trim()) problems.phone = 'Enter the chemist’s phone number.';
+    else if (!PHONE.test(cleanPhone(phone))) problems.phone = PHONE_ERROR;
+    const locationIssue = locationProblem(loc.reading, 'chemist');
+    if (locationIssue) problems.location = locationIssue;
     if (Object.keys(problems).length > 0 || !routeId) {
       setMsg({ tone: 'danger', text: 'Fix the fields marked in red.' });
       return form.fail(problems);
@@ -167,20 +186,12 @@ export default function ChemistsScreen() {
       return setMsg({ tone: 'info', text: 'You’re offline. Connect to the internet to send this again.' });
     }
 
+    // The checks above guarantee a recent reading good enough to save.
+    const fix = loc.fresh(null);
+    if (!fix) return;
     setBusy(true);
-    setMsg({ tone: 'info', text: 'Getting your location…' });
-    const fix = await captureLocation();
-    if (!fix) {
-      setBusy(false);
-      return setMsg({
-        tone: 'danger',
-        text: 'Your location is needed — it becomes the chemist’s location. Turn on location, allow it for this app, and stand at the chemist’s shop, then save again.',
-      });
-    }
-    const limit = await getNumberSetting('GEO_MAX_ACCURACY_METERS');
-    const weak = fix.accuracyMeters !== null && fix.accuracyMeters > limit;
 
-    const payload = { routeId, name: name.trim(), address: address.trim(), phone: phone.trim() ? cleanPhone(phone) : null, location: fix.point };
+    const payload = { routeId, name: name.trim(), address: address.trim(), phone: cleanPhone(phone), location: fix.point };
     try {
       if (target && typeof target === 'object' && 'server' in target) {
         await editAddedChemist(target.server.id, payload);
@@ -199,20 +210,15 @@ export default function ChemistsScreen() {
           if (after?.status === 'FAILED') {
             setMsg({ tone: 'danger', text: failureText(after) });
           } else {
-            setMsg({
-              tone: weak ? 'warning' : 'success',
-              text: weak
-                ? 'Sent for approval, but your location reading was weak. Your manager or Admin can look at it before approving.'
-                : 'Sent for approval. Your manager or Admin decides.',
-            });
+            setMsg({ tone: 'success', text: 'Sent for approval. Your manager or Admin decides.' });
           }
           reload();
         }
       }
     } catch (err) {
-      if (err instanceof ApiError && err.status === 400 && err.data?.field === 'phone') {
+      if (err instanceof ApiError && (err.status === 400 || err.status === 409) && err.data?.field === 'phone') {
         setMsg({ tone: 'danger', text: 'Fix the fields marked in red.' });
-        form.fail({ phone: PHONE_ERROR });
+        form.fail({ phone: err.status === 409 ? errorText(err) : PHONE_ERROR });
       } else {
         setMsg({ tone: 'danger', text: errorText(err) });
       }
@@ -243,6 +249,93 @@ export default function ChemistsScreen() {
       setBusy(false);
     }
   };
+
+  // One list: pending first (they need attention), then the rest A to Z. Pending = not approved yet, in red.
+  const rows: { key: string; pending: boolean; name: string; node: ReactNode }[] = [];
+  for (const r of unsent) {
+    const p = r.payload as NewChemistPayload;
+    if (!matches(term, p.name, p.address)) continue;
+    rows.push({
+      key: r.clientId,
+      pending: true,
+      name: p.name,
+      node: (
+        <InfoCard key={r.clientId}>
+          <View style={styles.rowHead}>
+            <View style={styles.grow}>
+              <ThemedText type="smallBold">{p.name}</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">{routeName.get(p.routeId) ?? 'Route'}</ThemedText>
+            </View>
+            <Pill text="Pending" accent="red" />
+          </View>
+          <ThemedText type="small" themeColor={r.status === 'FAILED' ? 'danger' : 'textSecondary'}>
+            {r.status === 'FAILED' ? failureText(r) : online ? 'Sending…' : 'Saved on this phone — sends when you’re online'}
+          </ThemedText>
+          <View style={styles.actions}>
+            <PrimaryButton label="Edit" variant="text" disabled={busy || (r.errorCode === MANAGER_NOT_ALLOWED && !canAdd)} onPress={() => start({ local: r })} />
+            <PrimaryButton label="Remove" variant="text" disabled={busy} onPress={() => removeLocal(r)} />
+          </View>
+        </InfoCard>
+      ),
+    });
+  }
+  for (const c of added ?? []) {
+    // An approved one already on the phone's list is shown once, below, as a normal row.
+    if (c.status === 'active' && onList.has(c.id)) continue;
+    if (!matches(term, c.name, c.address, c.phone)) continue;
+    const state = c.status === 'active' ? 'APPROVED' : (c.approval?.status ?? 'SUBMITTED');
+    const editable = ADDED_EDITABLE.includes(state);
+    // One stage: the manager's or Admin's decision is final, so only a request still waiting can be withdrawn.
+    const waiting = state === 'SUBMITTED';
+    rows.push({
+      key: c.id,
+      pending: true,
+      name: c.name,
+      node: (
+        <InfoCard key={c.id}>
+          <View style={styles.rowHead}>
+            <View style={styles.grow}>
+              <ThemedText type="smallBold">{c.name}</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">{[c.address, routeName.get(c.routeId) ?? 'Route'].filter(Boolean).join(' · ')}</ThemedText>
+            </View>
+            <Pill text={state === 'APPROVED' ? 'Approved' : waiting || state === 'MANAGER_APPROVED' ? 'Pending' : 'Not approved'} accent={state === 'APPROVED' ? 'green' : 'red'} />
+          </View>
+          {c.phone ? <PrimaryButton label={c.phone} variant="text" onPress={() => void Linking.openURL(`tel:${c.phone}`)} style={styles.phone} /> : null}
+          <ThemedText type="small" themeColor={waiting || state === 'APPROVED' ? 'textSecondary' : 'danger'}>{APPROVAL_TEXT[state] ?? state}</ThemedText>
+          {reasons[c.id] ? <ThemedText type="small" themeColor="danger">{`“${reasons[c.id]}”`}</ThemedText> : null}
+          {editable || waiting ? (
+            <View style={styles.actions}>
+              {editable ? <PrimaryButton label="Change" variant="text" disabled={busy} onPress={() => start({ server: c })} /> : null}
+              {waiting ? <PrimaryButton label="Withdraw" variant="text" disabled={busy} onPress={() => withdraw(c)} /> : null}
+            </View>
+          ) : null}
+        </InfoCard>
+      ),
+    });
+  }
+  for (const c of master.data?.chemists ?? []) {
+    if (!matches(term, c.name, c.address, c.phone)) continue;
+    rows.push({
+      key: c.id,
+      pending: false,
+      name: c.name,
+      node: (
+        <InfoCard key={c.id}>
+          <ThemedText type="smallBold">{c.name}</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">{[c.address, routeName.get(c.routeId)].filter(Boolean).join(' · ')}</ThemedText>
+          {c.phone ? <PrimaryButton label={c.phone} variant="text" onPress={() => void Linking.openURL(`tel:${c.phone}`)} style={styles.phone} /> : null}
+        </InfoCard>
+      ),
+    });
+  }
+  rows.sort((a, b) => Number(b.pending) - Number(a.pending) || a.name.localeCompare(b.name));
+  const visible = rows.slice(0, count);
+  const pendingCount = rows.filter((r) => r.pending).length;
+
+  // Infinite scroll over what is already on the phone: 20 more at a time.
+  useOnEndReached(() => {
+    if (visible.length < rows.length) setShown({ term, count: count + PAGE });
+  });
 
   if (target) {
     return (
@@ -307,7 +400,7 @@ export default function ChemistsScreen() {
           </FormField>
           <FormField form={form} name="phone" outline={false}>
             <TextField
-              label="Phone (optional)"
+              label="Phone"
               value={phone}
               onChangeText={(v) => {
                 setPhone(v);
@@ -321,6 +414,9 @@ export default function ChemistsScreen() {
             />
           </FormField>
         </CardSection>
+        <FormField form={form} name="location">
+          <LocationCard mode="capture" noun="chemist" place={null} reading={loc.reading} busy={loc.busy} progressMeters={loc.progress} onRefresh={() => { form.clear('location'); void loc.refresh(); }} />
+        </FormField>
       </ScreenShell>
     );
   }
@@ -334,66 +430,24 @@ export default function ChemistsScreen() {
       {msg ? <Notice tone={msg.tone}>{msg.text}</Notice> : null}
       <View style={styles.head}>
         <View style={styles.grow}>
-          <ThemedText type="smallBold" style={styles.sectionTitle}>Your chemists</ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">{activeCount !== undefined ? `${activeCount} on your routes · added by you below` : 'Added by you'}</ThemedText>
+          <ThemedText type="smallBold" style={styles.sectionTitle}>Chemists</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            {activeCount !== undefined ? `${activeCount} assigned to you${pendingCount ? ` · ${pendingCount} pending` : ''}` : 'Assigned to you'}
+          </ThemedText>
         </View>
         {canAdd ? <PrimaryButton label="+ Add chemist" style={styles.newButton} onPress={() => start('new')} /> : null}
       </View>
-      {!canAdd ? <Notice tone="info">Managers can’t add chemists right now. Ask Admin if you need to.</Notice> : null}
 
-      {unsent.length > 0 ? (
-        <>
-          <ThemedText type="smallBold">Waiting on this phone</ThemedText>
-          {unsent.map((r) => {
-            const p = r.payload as NewChemistPayload;
-            return (
-              <InfoCard key={r.clientId}>
-                <ThemedText type="smallBold">{p.name}</ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">{routeName.get(p.routeId) ?? 'Route'}</ThemedText>
-                <ThemedText type="small" themeColor={r.status === 'FAILED' ? 'danger' : 'textSecondary'}>
-                  {r.status === 'FAILED' ? failureText(r) : online ? 'Sending…' : 'Saved on this phone — sends when you’re online'}
-                </ThemedText>
-                <View style={styles.actions}>
-                  <PrimaryButton label="Edit" variant="text" disabled={busy || (r.errorCode === MANAGER_NOT_ALLOWED && !canAdd)} onPress={() => start({ local: r })} />
-                  <PrimaryButton label="Remove" variant="text" disabled={busy} onPress={() => removeLocal(r)} />
-                </View>
-              </InfoCard>
-            );
-          })}
-        </>
-      ) : null}
-
-      <ThemedText type="smallBold">Chemists you added</ThemedText>
+      <TextField label="Search by name, address or phone" value={search} onChangeText={setSearch} autoCapitalize="none" autoCorrect={false} />
       {loadError ? <Notice tone="danger">{loadError}</Notice> : null}
-      {added === null && !loadError ? (
-        online ? (
-          <Skeleton cards={2} lines={2} />
-        ) : (
-          <ThemedText type="small" themeColor="textSecondary">Connect to the internet to see where your chemists are in approval.</ThemedText>
-        )
-      ) : null}
-      {added !== null && added.length === 0 ? <Notice tone="info">You haven’t added any chemists yet.</Notice> : null}
-      {(added ?? []).map((c) => {
-        const state = c.status === 'active' ? 'APPROVED' : (c.approval?.status ?? 'SUBMITTED');
-        const editable = ADDED_EDITABLE.includes(state);
-        // One stage: the manager's or Admin's decision is final, so only a request still waiting can be withdrawn.
-        const waiting = state === 'SUBMITTED';
-        return (
-          <InfoCard key={c.id}>
-            <ThemedText type="smallBold">{c.name}</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">{[c.address, routeName.get(c.routeId) ?? 'Route'].filter(Boolean).join(' · ')}</ThemedText>
-            {c.phone ? <PrimaryButton label={c.phone} variant="text" onPress={() => void Linking.openURL(`tel:${c.phone}`)} style={styles.phone} /> : null}
-            <Pill text={state === 'APPROVED' && onList.has(c.id) ? 'Approved — on your list' : (APPROVAL_TEXT[state] ?? state)} accent={STATE_ACCENT[state] ?? 'slate'} />
-            {reasons[c.id] ? <ThemedText type="small" themeColor="danger">{`“${reasons[c.id]}”`}</ThemedText> : null}
-            {editable || waiting ? (
-              <View style={styles.actions}>
-                {editable ? <PrimaryButton label="Change" variant="text" disabled={busy} onPress={() => start({ server: c })} /> : null}
-                {waiting ? <PrimaryButton label="Withdraw" variant="text" disabled={busy} onPress={() => withdraw(c)} /> : null}
-              </View>
-            ) : null}
-          </InfoCard>
-        );
-      })}
+      {!master.loaded ? <Skeleton cards={3} lines={2} /> : null}
+      {master.loaded && rows.length === 0 ? <Notice tone="info">{term ? 'No chemist matches that search.' : 'No chemists are assigned to you yet.'}</Notice> : null}
+      {rows.length > 0 ? <ThemedText type="small" themeColor="textSecondary">{`Total ${rows.length} chemists${term ? ' found' : ''}`}</ThemedText> : null}
+      {visible.map((r, i) => (
+        <NumberedRow key={r.key} n={i + 1}>
+          {r.node}
+        </NumberedRow>
+      ))}
     </ScreenShell>
   );
 }
@@ -414,6 +468,7 @@ function failureText(r: OutboxRecord): string {
 
 const styles = StyleSheet.create({
   block: { gap: Spacing.two },
+  rowHead: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   head: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   grow: { flex: 1, gap: Spacing.one },
   sectionTitle: { fontSize: 18, lineHeight: 24 },

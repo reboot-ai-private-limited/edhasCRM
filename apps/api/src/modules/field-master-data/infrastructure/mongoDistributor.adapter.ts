@@ -1,6 +1,7 @@
 import { Types } from 'mongoose';
 import { buildPaginatedResult, toSkipLimit, type PaginatedResult } from '@/shared/http/pagination.js';
 import type { CoverageScope, Distributor, DistributorDocument } from '../domain/distributor.entity.js';
+import type { PageQuery } from '../domain/masterStatus.js';
 import type { DistributorFilter, DistributorRepositoryPort } from '../domain/distributor.repository.port.js';
 import { DistributorModel, type DistributorDoc } from './distributor.schema.js';
 import { escapeRegex } from './mongoHelpers.js';
@@ -62,11 +63,14 @@ export class MongoDistributorAdapter implements DistributorRepositoryPort {
       if (clauses.length === 0) return buildPaginatedResult([], 0, filter);
       and.push({ $or: clauses });
     }
-    if (filter.assignedUserId) query['assignedUserIds'] = new Types.ObjectId(filter.assignedUserId);
+    if (filter.assignedAny) query['assignedUserIds'] = { $in: filter.assignedAny.map((id) => new Types.ObjectId(id)) };
+    else if (filter.assignedUserId) query['assignedUserIds'] = new Types.ObjectId(filter.assignedUserId);
+    if (filter.notAssignedTo) query['assignedUserIds'] = { ...(typeof query['assignedUserIds'] === 'object' && query['assignedUserIds'] !== null && !(query['assignedUserIds'] instanceof Types.ObjectId) ? (query['assignedUserIds'] as object) : {}), $ne: new Types.ObjectId(filter.notAssignedTo) };
     if (filter.status) query['status'] = filter.status;
     if (filter.search) {
       const rx = new RegExp(escapeRegex(filter.search), 'i');
-      and.push({ $or: [{ name: rx }, { gstNumber: rx }, { contactPerson: rx }] });
+      const byHolder = (filter.searchAssignedAny ?? []).length > 0 ? [{ assignedUserIds: { $in: filter.searchAssignedAny!.map((id) => new Types.ObjectId(id)) } }] : [];
+      and.push({ $or: [{ name: rx }, { gstNumber: rx }, { contactPerson: rx }, ...byHolder] });
     }
     if (and.length > 0) query['$and'] = and;
     const [docs, total] = await Promise.all([
@@ -81,6 +85,20 @@ export class MongoDistributorAdapter implements DistributorRepositoryPort {
       .sort({ name: 1, _id: 1 })
       .lean();
     return docs.map(toDistributor);
+  }
+
+  async listActiveAssignedToAny(userIds: string[], filter: { search?: string | undefined }, page: PageQuery): Promise<PaginatedResult<Distributor>> {
+    if (userIds.length === 0) return buildPaginatedResult([], 0, page);
+    const query: Record<string, unknown> = { status: 'active', assignedUserIds: { $in: userIds.map((id) => new Types.ObjectId(id)) } };
+    if (filter.search) {
+      const rx = new RegExp(escapeRegex(filter.search), 'i');
+      query['$or'] = [{ name: rx }, { gstNumber: rx }, { contactPerson: rx }];
+    }
+    const [docs, total] = await Promise.all([
+      DistributorModel.find(query).sort({ name: 1, _id: 1 }).skip(toSkipLimit(page).skip).limit(page.pageSize).lean(),
+      DistributorModel.countDocuments(query),
+    ]);
+    return buildPaginatedResult(docs.map(toDistributor), total, page);
   }
 
   async listAllActive(): Promise<Distributor[]> {

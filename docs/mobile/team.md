@@ -66,6 +66,15 @@ Daily plans, monthly plans, daily reports, secondary sales and doctor services a
 | `GET /field-activity/expense-months?month&userId`, `GET /hr/leave-balances/:userId?year` | One person's expense month; leave balance. |
 | `POST /identity/users/:id/unblock`, `POST /planning/late-grants` (+ `/revoke`), `POST /field-activity/expense-grants` | Unblock with a reason; allow a late plan (only while `LATE_PLAN_GRANT_BY_MANAGER` is on) or late expense (`409 GRANT_PERIOD_LOCKED` once the month is settled). Late stock/secondary exceptions and granting for several people at once are on the web only. |
 
+### Available — manager's view of the team's holdings (2026-11-16)
+
+| Route | Use |
+|---|---|
+| `GET /field-master-data/doctors/team`, `/chemists/team`, `/distributors/team` | The team's doctors, chemists and distributors, computed from the downline; each row says which MRs hold it. |
+| `GET /territory/team`, `GET /territory/team/hqs/:hqId/routes` | The team's Zones and HQs; one HQ's routes, paged and searchable (also for any route picker). |
+
+Rules, states and edge cases: [`team-visibility.md`](team-visibility.md). Doctors `/team` now uses the same team check as the other team routes (the "own copy" noted in T10 is no longer a reason to differ).
+
 ### Needed — not built yet
 
 | Gap | Route (proposed) | For |
@@ -146,3 +155,90 @@ Suggested shape, not ours to build. Visible only when `GET /auth/me` shows the p
 - **Q3** Notifications (F8): **blocked and overdue always; new-request messages only for leave, monthly expenses and new doctors**; plans and daily reports stay with the badge. In-app Inbox only for now.
 - **Q4** Salary or CTC for a manager? **No, never** (HR/Accounts only). Nothing in the Team routes returns pay.
 - **Q5** Approve on behalf of an absent peer? **Admin only**, as today.
+
+
+**Approvals date filter (2026-11-18).** On both lists the date sent is a main filter (Any time, Last 7 days, This month, Last month, **Pick dates** with a From and a To, either alone is fine). The server's `from` and `to` (inclusive) are used as they are.
+
+
+## Team tab, redesigned (2026-11-18, phase 1)
+
+- **"Not started" is gone** (tag, tile, filter). It only meant "no call logged by 11:00" and contradicted an approved plan. Each person now shows: name and HQ; **today's plan** (chip: Plan approved / waiting / not sent / no plan, On leave) with the **route names**; "**3 of 5 doctors visited**" and the report chip. Tiles: Pending approvals, Plan not approved, Reports in, On leave, Blocked.
+- **Today's board** (`app/team-board.tsx`, from a button at the top of the Team section): any day up to tomorrow, per person the routes by name, work with, remarks, the **doctors by name** with ✓ called (time, remarks) / – not yet / ✗ missed (past days), "also visited", chemists, follow-ups, orders, report chip; filters Everyone / Plan not approved / No calls yet / Report not sent. `GET /team/day?date&scope&userId&filter&page` (new; `totals` for the level, `past`).
+- **Person page as tabs:** Overview, Plans, Reports, More; a month stepper; an Actions menu (Unblock, late exception, downloads). `GET /team/members/:id/days?month` (new): one row per day, newest first, the plan (routes and doctors by name, remarks, status, changed from the Tour Plan) and the report (status, calls) with the doctors called; read up to tomorrow. The Tour Plan card says Approved / Waiting / Draft.
+- `GET /team/plans` rows now also carry `doctors[{ id, name }]` and `remarks`. `/team/today` still sends `NOT_STARTED` (older phones); the phone ignores it.
+- Opening **Team doctors** from a person (`userId`) is about that person only: no employee dropdown.
+- Phase 2: Expenses, Leave and attendance calendar, Doctors tab and doctor page (services ₹), orders filter. Phase 3: Daily report in Approvals' All team requests.
+
+
+## Team tab, phase 2 (2026-11-18): the person page's other tabs, the doctor page
+
+The person page tabs are now **Overview · Plans · Reports · Expenses · Leave · Doctors · Orders**, all following the financial year and the month stepper.
+
+| Tab | Source | Shows |
+|---|---|---|
+| Expenses | `GET /field-activity/expense-months?month&userId` (existing, read for a team member) | the month's status, TA / DA / Other / Total, and each day |
+| Leave | `GET /team/members/:id/attendance?month` (new) and `GET /team/leaves?userId` | a **calendar grid** (Monday first, one coloured cell per day: present, leave, absent, strike, weekly off, holiday) with a legend and counts, then the month's leaves |
+| Doctors | `GET /team/members/:id/doctors?month` (new) | that person's doctors only: visits this month against target, the last visit, **services asked ₹** (count, total, waiting / to do / done / rejected; rejected is not summed); the chemists and distributors they hold, first five with "See all" (`/team-chemists?userId`) |
+| Orders | `GET /team/orders?userId&from&to` | the month's orders, filter All / Placed / Done / Cancelled (chemist orders read "Info only") |
+| Doctor page | `GET /team/doctors/:id?month` (new; 404 unless the holder is below you) | who holds the doctor, visits this month, recent visits, every service asked for him with amount, asker and stage |
+
+A doctor's visits come from the reports logged (a draft report's calls count too). "Last visit" looks back about two months.
+
+## Team tab, phase 3 (2026-11-18): daily reports in Approvals
+
+Daily reports are approved by the system when sent, so they never wait in **To approve**. They are in **All team requests** as the type **Daily report** (view only, newest first, opens the full report), and a request nobody had to decide reads **Auto-approved** (`lastAction.authority = AUTO`), not "Approved". A report a manager must approve still waits in To approve. No server change: the type was already returned by `/approvals/team`.
+
+## Team tab, phase 4 (2026-11-18): the board is the Team home; plan wording; Tour Plan visible; tabs
+
+- **One screen.** Team → Team is the board (day stepper; tiles Pending approvals, Daily plans waiting, Reports in, On leave, Blocked; search; role chips; focus chips; Expand/Collapse). Each person is a card with the routes by name, doctors by name (✓ / – / ✗), the report and the list's old actions (You decide / View only, Unblock, Show team, the roll-up). `/team-board` redirects to `/team`.
+- **Words:** **Tour Plan** = the month, **Daily plan** = a day. A **draft** Daily Plan (what the Tour Plan wrote, nobody sent) has no status: the card shows the route as "Tour Plan: …"; "Daily plan not submitted" shows only after the submit time (`DAILY_PLAN_SUBMIT_CUTOFF_TIME`, 10:00). `/team/day` rows carry `plan.fromTourPlan` and `plan.deadlinePassed`; `totals.plansWaiting` counts plans sent and waiting or sent back (`planNotApproved` is the same number, for older phones).
+- **Person page:** header with today's routes and doctors by name and the Daily plan and Tour Plan chips; the Plans tab has a **Tour Plan card** (status, every day with route names, remarks and trips; read with `GET /planning/users/:userId/monthly/:month` in any state) with its CSV download inside, off with a reason when there is no plan; then the Daily plans sent (drafts folded under "Days not sent yet"). Tabs: Overview, Plans, Reports, Expenses, Leave, Doctors, Chemists, Distributors, Orders (the Expenses tab has its own download).
+- **A manager's page shows their team's holdings:** `GET /team/members/:id/doctors` covers the person and everyone below them (rows carry `heldBy`); the team chemists, distributors and doctors reads treat `userId` as "this person and everyone below them".
+
+## Team tab, phase 5 (2026-11-18): a tidier board, gifts on doctors, secondary on the person page
+
+- **Board controls.** One day control (‹ date ›, tap the date for a month grid; not after tomorrow, not before the financial year). The filters are one row: **Show** (Everyone, Needs attention, Daily plan waiting, No calls yet, Report not sent, On leave, Blocked), **Role**, and one **Expand all / Collapse all** toggle that flips its label. The "My team" label is gone.
+- **Tiles read done / total**: *Daily plans submitted* `3/9` (sent, waiting, approved or sent back; a draft does not count; `/team/day` totals gain `plansSubmitted`), *Reports in* `2/9`. Tapping a tile still filters.
+- **Plans tab.** "Days not sent yet" is removed (the Tour Plan card already lists those days). The status filter is a dropdown: All, Approved, Waiting, **Sent back or reopened**.
+- **Gifts on doctors.** Each doctor in a person's Doctors tab shows "Gift given", "Gift not given yet (n of m pending)" or "No gift"; the doctor page lists each gift (product, amount, given or not, dates). Server: `gifts` on `/team/members/:id/doctors` rows and `/team/doctors/:id`, read through Field Activity's `listGiftsForDoctors`. Services lines are unchanged.
+- **Secondary sales on the person page.** The Reports tab opens with the person's month of secondary sales (status, distributors and products, proof files) from the existing `GET /sales/secondary-stock?userId=&month=` (a manager may read their downline); a month waiting for approval links to Approvals. No new route.
+- **Services** opens on **Team requests** for a manager (My requests for an MR).
+- **Person page header (later, 2026-11-18).** Three labelled lines for today: **Tour Plan** (route and the month's status), **Daily plan** (route, status, two doctors by name and "+N more" to open the rest) and **Daily report** (Yes with its status, which opens that day first in the Reports tab, or No). The **Actions** button is gone: Unblock is on the board card and in Team → Reports → Unblock; late exceptions are in Team → Reports → Late exceptions.
+
+## Team → Reports, minimal (2026-11-18)
+
+- The Reports section is one short list: **Monthly overview**, **Sales & compliance**, **Stock & secondary**, **Leave calendar**, **Orders**, and one **More** row that opens Late exceptions, Unblock, Team distributors and Territory. Group headings and hints are gone.
+- **Removed from it:** Today board, Plans and Daily reports. They repeat the Team board (any day, up to tomorrow) and each person's Plans and Reports tabs. The screens `team-today` and `team-plans` are deleted; `/team/today` and `/team/plans` stay on the server but the phone no longer calls them for these screens. The old Daily reports list is gone from `team-reports`, which now opens straight on Sales & compliance.
+
+## Team → Reports and the person page, clean-up (2026-11-18)
+
+- **Reports is three rows and "More":** **Expenses**, **Secondary sales**, **Leave requests**; More holds Late exceptions, Unblock, Team distributors and Territory. **Removed** as duplicates: Monthly overview (the person's Overview tab and the board), Sales & compliance (the same, plus Targets), Orders (each person's Orders tab). The screens `team-overview`, `team-reports` and `team-orders` are deleted; `/reports/team/overview` and the older team routes stay on the server.
+- **Expenses** (`GET /team/expenses?month=&status=`, new): one row per person with TA, DA, other, total and whether the month was **not sent, waiting, approved or sent back** (not sent first). A person's tap opens their Expenses tab; a month a direct report sent is decided in Approvals. One **Download** (CSV of the list).
+- **Secondary sales** (was Stock & secondary): one dropdown (Everyone, Not sent, Waiting, Approved), no scope chips, no "View person"; tap a person for their secondary stock; `/team/stock` rows gain `secondaryUnits` (approved rows). One **Download** (status, outlets without a count, units).
+- **Leave requests** (was Leave calendar): one dropdown (All, Waiting, Approved), waiting first.
+- **Person page.** The header has a **day picker** (today by default, up to tomorrow); its three lines (Tour Plan, Daily plan, Daily report) are for that day. The **Plans tab** is a list of day blocks in the same three lines (the days of the Tour Plan and of every Daily plan or report). **One Download** under the month: Tour Plan, Daily plans (new CSV: plan, doctors, report status per day) and Expenses; an item with nothing to download says why. The Tour Plan card and the downloads inside the tabs are gone.
+
+## Doctors this month, and the Monthly Work report (2026-11-18)
+
+- **Numbers, defined once** (app and Excel agree): *planned* = doctors on approved Daily Plans; *visited / missed* that day; *carried* = planned on an earlier day and not called on or after it (owed; the month's carry-over, up to yesterday); *not called at all* = a doctor with a visit target and no call this month; *missed visits* = Σ (target − visits made, each doctor capped at his target). Only calls on a sent or approved report count.
+- **Person page → Overview** has a **Doctors this month** card (with a target, visits made of wanted, missed, not called at all, carried over); each count opens the **Doctors tab** on that filter (*All, No call this month, Behind target, Carried over*). Server: `GET /team/members/:id/doctors` rows gain `carriedSince`, the response `totals`; **Visit targets** shows *not called* and *carried* (`/reports/doctor-visits` gains `notCalled` and `carried`).
+- **Monthly Work report** (`GET /reports/employee-monthly-work?userId=&month=`, Excel; it replaces the separate Daily Work and Expense reports): *Daily* has a row for **every day** of the month: kind of day (**Weekly off, Holiday, Paid leave, Unpaid leave, Worked, Absent**; a sent DCR always makes it Worked), Tour Plan route, Daily Plan route (and whether it changed), **DCR submitted yes/no** and its status, **doctor calls (only when the DCR is submitted and approved)**, planned, missed, **carried in (+prev)** and **carried total**, follow-ups, chemist calls, orders, **TA, DA, other and total expenses**, the doctors' names, remarks; a TOTAL row. *Overview*: days by kind, DCRs, doctor visits, visit targets, calls, orders, expenses (month state, total, paid). *Doctors*: every doctor with a target. Leave paid/unpaid comes from HR's `listLeaveDays`; weekly off and holiday from the attendance read.
+- **Where:** a person's page → Download → *Monthly work report (Excel)* (Tour Plan stays CSV); web: the employee page (Reports → Sales dashboard → an employee) has a month picker and *Monthly work (Excel)*. A financial-year version is not built. With *Secondary sales (Excel)* these are the two reports.
+- **Downloads on the phone save a file** (no share sheet): the first time the phone asks for a folder and remembers it; then "Saved … in Downloads." with Open and Share if wanted, and a "Change folder" link under the Download button.
+
+## The day in doctors for a manager (2026-11-18)
+
+- **One calculation** (`shared/carryOver/carryByDay.ts`) for the carry-over, used by the Monthly Work report and the team's day view: a doctor planned (approved Daily Plan) and not called (sent or approved report) is owed from the next day, with the day first planned, until any later call clears him.
+- `GET /team/members/:id/days/:date` (downline only): planned, visited, missed that day, **carried in** (since when), **carried on** to the next day (so far on today), also called though not planned, and the month so far (doctor calls, missed planned visits, carried now). `GET /team/members/:id/days` rows gain `carry { carriedIn, missed, carriedOn, final }`.
+- **Phone:** the daily report a manager opens (from Approvals) has a **Doctors today** card; each day in a person's **Reports** tab has one line "Missed n · carried in n · carried on n" that opens the same card; the Overview "Doctors this month" card also says how many doctor calls this month.
+
+## Team polish (2026-11-18)
+
+- **Doctors this month** (person Overview) is one tappable card that opens its own page, `team-doctor-metrics`: **Total** (doctor, chemist calls, follow-ups; visits wanted / made / missed or remaining; not called at all; carried over with names) and **Doctor-wise** (each doctor: visited x of y, to go, last visit, carried since; filter). No server change.
+- **Team → Reports**: *Expenses* is now **Monthly work report** (each person's expenses and state, with a **Download Excel** of that person's Monthly work report); *Team distributors* is **Distributors**.
+- **Unblock** lists only the people blocked now (a card each with Unblock and the reason), or says nobody is blocked.
+- **Territory**: *Routes* opens an HQ's routes in place, search on top.
+
+## Distributors for everyone (2026-11-19)
+
+Home → Marketing → **Distributors** shows the distributors handed to you (name, place, contact person, tap-to-call mobile, GST, the routes they serve) from the last pull, so it works offline, with a search over all of them. A manager's screen adds **Team distributors →**, the server-searched list in Team → Reports → Distributors (search by name, GST or contact).

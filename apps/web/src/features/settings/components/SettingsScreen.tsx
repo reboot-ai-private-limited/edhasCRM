@@ -1,7 +1,8 @@
 'use client';
 
+import { cn } from '@/components/ui/cn';
 import { Input } from '@/components/ui/Input';
-import { Card } from '@/components/ui/Card';
+import { Button } from '@/components/ui/Button';
 import { DataState } from '@/components/ui/DataState';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { TopProgressBar } from '@/components/ui/TopProgressBar';
@@ -10,10 +11,32 @@ import { toErrorState } from '@/lib/api/toErrorState';
 import { useFilterParams } from '@/lib/hooks/useFilterParams';
 import { useSearchFilter } from '@/lib/hooks/useSearchFilter';
 import { useIsReadOnly } from '@/lib/useFinancialYear';
+import { useState } from 'react';
 import { useSettings } from '../hooks/useSettings';
-import { groupSettings, invalidSettings, searchSettings } from '../lib/settings';
+import { groupSettings, invalidSettings, searchSettings, sectionOpenByDefault, sectionTone } from '../lib/settings';
 import { FinancialYearCard } from './FinancialYearCard';
 import { SettingRow } from './SettingRow';
+import { SettingSection } from './SettingSection';
+
+const OPEN_KEY = 'edhas.settings.open';
+
+/** Which sections the person folded open last time. Browser storage can be missing or blocked: then every section just starts at its default. */
+function readOpen(): Record<string, boolean> {
+  try {
+    const raw = window.localStorage.getItem(OPEN_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, boolean>) : {};
+  } catch {
+    return {};
+  }
+}
+function saveOpen(open: Record<string, boolean>): void {
+  try {
+    window.localStorage.setItem(OPEN_KEY, JSON.stringify(open));
+  } catch {
+    /* not remembered: fine */
+  }
+}
 
 /** The system-wide settings every module reads: deadlines, limits, switches. Admin only. */
 export function SettingsScreen() {
@@ -26,6 +49,20 @@ export function SettingsScreen() {
   const shown = searchSettings(all, values.q);
   const groups = groupSettings(shown);
   const broken = invalidSettings(all);
+  const [chosen, setChosen] = useState<Record<string, boolean>>(() => (typeof window === 'undefined' ? {} : readOpen()));
+  const searching = values.q.trim() !== '';
+  // A section the person folded keeps their choice; otherwise it starts open (decision-log 2026-11-19).
+  const isOpen = (g: (typeof groups)[number]) => sectionOpenByDefault(chosen[g.module], searching);
+  const setAll = (open: boolean) => {
+    const next = Object.fromEntries(groups.map((g) => [g.module, open]));
+    setChosen((c) => ({ ...c, ...next }));
+    saveOpen({ ...chosen, ...next });
+  };
+  const toggle = (g: (typeof groups)[number]) => {
+    const next = { ...chosen, [g.module]: !isOpen(g) };
+    setChosen(next);
+    saveOpen(next);
+  };
 
   if (role !== 'ADMIN') {
     return (
@@ -55,8 +92,12 @@ export function SettingsScreen() {
       <div className="mb-6">
         <FinancialYearCard readOnly={readOnly} />
       </div>
-      <div className="mb-6 max-w-md">
-        <Input aria-label="Search settings" placeholder="Search settings" value={term} onChange={(e) => setTerm(e.target.value)} />
+      <div className="mb-6 flex flex-wrap items-center gap-3">
+        <div className="w-full max-w-md">
+          <Input aria-label="Search settings" placeholder="Search settings" value={term} onChange={(e) => setTerm(e.target.value)} />
+        </div>
+        <Button size="sm" variant="ghost" onClick={() => setAll(true)}>Expand all</Button>
+        <Button size="sm" variant="ghost" onClick={() => setAll(false)}>Collapse all</Button>
       </div>
       <TopProgressBar active={query.isFetching && !query.isLoading} />
       <DataState
@@ -67,14 +108,14 @@ export function SettingsScreen() {
       >
         <div className="space-y-6">
           {groups.map((g) => (
-            <Card key={g.module} title={g.label}>
-              <ul className="divide-y divide-border">
+            <SettingSection key={g.module} group={g} open={isOpen(g)} onToggle={() => toggle(g)}>
+              <ul className={cn('divide-y', sectionTone(g.module).divide)}>
                 {g.items.map((s) => (
                   // Keyed by the stored value too, so a save (or a change made elsewhere) restarts the row's draft from what is now stored.
                   <SettingRow key={`${s.key}:${s.value}`} setting={s} readOnly={readOnly} />
                 ))}
               </ul>
-            </Card>
+            </SettingSection>
           ))}
         </div>
       </DataState>

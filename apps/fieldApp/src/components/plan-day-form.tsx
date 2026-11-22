@@ -1,19 +1,20 @@
+import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Spacing } from '@/constants/theme';
+import { useCurrentUser } from '@/hooks/use-current-user';
 import { useTheme } from '@/hooks/use-theme';
 import { useCachedSource } from '@/offline/cache';
-import { isFieldDay, routeTypeLabel, WORKING_TYPES, type NamedRoute, type PlanDay, type WorkingType } from '@/lib/planning';
-import type { Colleague } from '@/offline/colleagues';
+import { isFieldDay, routeTypeLabel, WORKING_TYPES, type NamedRoute, type PlanDay, type TeamRoute, type WorkingType, knownTeamRoute, rememberTeamRoutes } from '@/lib/planning';
 import type { TerritorySnapshot } from '@/types/sync';
 
 import { addDays, addMonths, datesInMonth, prettyMonth } from '@/offline/day';
 
 import { ChoiceChips } from './choice-chips';
-import { DateStepper } from './date-stepper';
+import { DayPicker } from './day-picker';
 import { OutletPicker } from './outlet-picker';
 import { PrimaryButton } from './primary-button';
-import { WorkWithPicker } from './work-with-picker';
+import { TeamRoutesField } from './team-routes-field';
 import { TextField } from './text-field';
 import { ThemedText } from './themed-text';
 import { ThemedView } from './themed-view';
@@ -28,27 +29,40 @@ type Props = {
   /** The day being planned (`YYYY-MM-DD`). Given for a single day, it lets an out-station trip name its return day. */
   date?: string;
   /** What is wrong with the day, by field: marks the Routes list or the return date in red with the message. */
-  errors?: { routes?: string; returnDate?: string };
-  /** Locked days (weekly off, holidays). A trip can't run over one, so its return date stops the day before the next one. */
+  errors?: { routes?: string; returnDate?: string; start?: string };
+  /** Locked days (weekly off, holidays). A trip may run over them and come back on one; they stay what they are (decision-log 2026-11-19). */
   lockedDates?: string[];
   /**
-   * Someone else's plan (a manager editing an employee's month): pick from these routes instead of your own cached ones, and
-   * from `people` for "Work with". `routesLoaded` is false while they are being fetched.
+   * Someone else's plan (a manager editing an employee's month): pick from these routes instead of your own cached ones.
+   * `routesLoaded` is false while they are being fetched.
    */
-  forOther?: { routes: NamedRoute[]; routesLoaded: boolean; people: { list: Colleague[]; loaded: boolean; emptyText: string } };
+  forOther?: { routes: NamedRoute[]; routesLoaded: boolean };
+  /** Moves the trip's first day ("Leaves on") to another day of the month; the screen puts the trip there. */
+  onMoveStart?: ((date: string) => void) | undefined;
 };
 
 /**
- * One planned day of the Monthly Plan: working type, routes, work-with, remarks. Routes come from the cached `territory`
- * pull, so it works offline. "Work with" comes from the colleagues the server offers (offline/colleagues.ts). The routes
- * chosen here decide which doctors can be planned on that day (docs/mobile/monthlyplan.md rule 15).
+ * One planned day of the Tour Plan: working type, routes, remarks. There is no "Work with" here any more (2026-11-17): who the day is
+ * worked with is chosen on the Daily Plan, after the route. An MR's routes come from the cached `territory` pull, so it works offline; a manager's
+ * are the routes held by anyone below them, picked HQ first (`TeamRoutesField`, online). The routes chosen here decide which doctors can be
+ * planned on that day (docs/mobile/monthlyplan.md rule 15).
  */
-export function PlanDayForm({ value, onChange, disabled, date, errors, lockedDates, forOther }: Props) {
+export function PlanDayForm({ value, onChange, disabled, date, errors, lockedDates, forOther, onMoveStart }: Props) {
   const theme = useTheme();
+  const { isManager } = useCurrentUser();
   const territory = useCachedSource<TerritorySnapshot>('territory');
+  // A manager's own plan: routes of their team (server lookup), remembered here so the chosen ones keep their names and types.
+  const teamPick = isManager && !forOther;
+  const [teamKnown, setTeamKnown] = useState<TeamRoute[]>(() => value.routeIds.flatMap((id) => knownTeamRoute(id) ?? []));
+  const rememberFound = (found: TeamRoute[]) => {
+    rememberTeamRoutes(found); // shared, so the screen's trip check and route names can use them too
+    setTeamKnown((prev) => [...prev.filter((p) => !found.some((f) => f.id === p.id)), ...found]);
+  };
   const routes: { id: string; name: string; routeType: string; detail: string }[] = forOther
     ? forOther.routes.map((r) => ({ ...r, detail: routeTypeLabel(r.routeType) ?? '' }))
-    : (territory.data?.routes ?? []).map((r) => ({ ...r, detail: r.hqName }));
+    : teamPick
+      ? teamKnown.map((r) => ({ id: r.id, name: r.name, routeType: r.routeType, detail: r.hqName }))
+      : (territory.data?.routes ?? []).map((r) => ({ ...r, detail: r.hqName }));
   const routesLoaded = forOther ? forOther.routesLoaded : territory.loaded;
   const needsRoute = isFieldDay(value.workingType);
   // A trip needs at least one out-station route; the return day is then asked for.
@@ -57,60 +71,14 @@ export function PlanDayForm({ value, onChange, disabled, date, errors, lockedDat
   // The return day: after this day, this month or the next.
   const earliest = date ? addDays(date, 1) : undefined;
   const nextMonthEnd = date ? datesInMonth(addMonths(date.slice(0, 7), 1)).at(-1) : undefined;
-  const nextLocked = date ? (lockedDates ?? []).filter((d) => d > date).sort()[0] : undefined;
-  const latest = nextLocked && nextMonthEnd ? (addDays(nextLocked, -1) < nextMonthEnd ? addDays(nextLocked, -1) : nextMonthEnd) : nextMonthEnd;
+  const latest = nextMonthEnd;
+  const monthDays = date ? datesInMonth(date.slice(0, 7)) : [];
+  // Weekly offs and holidays the trip runs over (or comes back on): they earn nothing and are not stay days.
+  const offOnTrip = date && value.returnDate ? (lockedDates ?? []).filter((d) => d > date && d <= value.returnDate!).sort() : [];
   const tripPossible = earliest !== undefined && latest !== undefined && earliest <= latest;
 
-  function setType(workingType: WorkingType) {
-    // Only Field Work and Doctor Campaign take routes (the server refuses them on the other three) and colleagues to work with.
-    const field = isFieldDay(workingType);
-    onChange({ ...value, workingType, routeIds: field ? value.routeIds : [], workWith: field ? value.workWith : [], returnDate: field ? value.returnDate : null });
-  }
-
-  function setRoutes(routeIds: string[]) {
-    // Without an out-station route there is no trip, so the return day goes.
-    const stillOut = routes.some((r) => r.routeType === 'OUT_STATION' && routeIds.includes(r.id));
-    onChange({ ...value, routeIds, returnDate: stillOut ? value.returnDate : null });
-  }
-
-  return (
-    <>
-      <ThemedText type="smallBold">Working type</ThemedText>
-      <ChoiceChips options={WORKING_TYPES} value={value.workingType} onChange={setType} disabled={disabled} />
-
-      {!needsRoute ? (
-        <ThemedText type="small" themeColor="textSecondary">
-          Routes and “Work with” are only picked for Field Work and Doctor Campaign days.
-        </ThemedText>
-      ) : null}
-
-      {needsRoute ? (
-        <>
-          <ThemedText type="small" themeColor="textSecondary">
-            {`Choose carefully: only ${forOther ? 'their' : 'your'} doctors on these routes can be planned that day.${
-              value.workingType === 'DOCTOR_CAMPAIGN' ? ' A campaign day pays DA at the highest route type and no TA.' : ''
-            }`}
-          </ThemedText>
-          {routes.length === 0 ? (
-            <ThemedText type="small" themeColor="textSecondary">
-              {!routesLoaded
-                ? forOther ? 'Loading their routes…' : 'Loading your routes…'
-                : forOther ? 'No routes are assigned to them. Admin assigns routes.' : 'No routes are assigned to you yet. Ask your Admin to assign one.'}
-            </ThemedText>
-          ) : (
-            <View style={errors?.routes ? [styles.marked, { borderColor: theme.danger }] : styles.routeList}>
-              {/* One dropdown, several routes: tick the routes in the sheet and tap Done. */}
-              <OutletPicker
-                label="Routes"
-                multiple
-                searchable
-                values={value.routeIds}
-                onChangeValues={setRoutes}
-                options={routes.map((r) => ({ id: r.id, name: r.name, subtitle: r.detail }))}
-                disabled={disabled}
-                emptyText={forOther ? 'No routes are assigned to them.' : 'No routes are assigned to you yet.'}
-              />
-              {value.routeIds.length > 0 ? (
+  const chosenTags =
+    value.routeIds.length > 0 ? (
                 <View style={styles.tags}>
                   {value.routeIds.map((id) => {
                     const r = routes.find((x) => x.id === id);
@@ -129,7 +97,68 @@ export function PlanDayForm({ value, onChange, disabled, date, errors, lockedDat
                     );
                   })}
                 </View>
+    ) : null;
+
+  function setType(workingType: WorkingType) {
+    // Only Field Work and Doctor Campaign take routes (the server refuses them on the other three).
+    const field = isFieldDay(workingType);
+    onChange({ ...value, workingType, routeIds: field ? value.routeIds : [], workWith: [], returnDate: field ? value.returnDate : null });
+  }
+
+  function setRoutes(routeIds: string[]) {
+    // Without an out-station route there is no trip, so the return day goes.
+    const stillOut = routes.some((r) => r.routeType === 'OUT_STATION' && routeIds.includes(r.id));
+    onChange({ ...value, routeIds, returnDate: stillOut ? value.returnDate : null });
+  }
+
+  return (
+    <>
+      <ThemedText type="smallBold">Working type</ThemedText>
+      <ChoiceChips options={WORKING_TYPES} value={value.workingType} onChange={setType} disabled={disabled} />
+
+      {!needsRoute ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          Routes are only picked for Field Work and Doctor Campaign days. Who you work with is chosen on the day itself.
+        </ThemedText>
+      ) : null}
+
+      {needsRoute ? (
+        <>
+          <ThemedText type="small" themeColor="textSecondary">
+            {`Choose carefully: only ${forOther ? 'their' : teamPick ? 'your team’s' : 'your'} doctors on these routes can be planned that day.${
+              value.workingType === 'DOCTOR_CAMPAIGN' ? ' A campaign day pays DA at the highest route type and no TA.' : ''
+            }`}
+          </ThemedText>
+          {teamPick ? (
+            <View style={errors?.routes ? [styles.marked, { borderColor: theme.danger }] : styles.routeList}>
+              <TeamRoutesField value={value.routeIds} onChange={setRoutes} disabled={disabled} known={teamKnown} onKnown={rememberFound} />
+              {chosenTags}
+              {errors?.routes ? (
+                <ThemedText type="small" themeColor="danger">
+                  {errors.routes}
+                </ThemedText>
               ) : null}
+            </View>
+          ) : routes.length === 0 ? (
+            <ThemedText type="small" themeColor="textSecondary">
+              {!routesLoaded
+                ? forOther ? 'Loading their routes…' : 'Loading your routes…'
+                : forOther ? 'No routes are assigned to them. Admin assigns routes.' : 'No routes are assigned to you yet. Ask your Admin to assign one.'}
+            </ThemedText>
+          ) : (
+            <View style={errors?.routes ? [styles.marked, { borderColor: theme.danger }] : styles.routeList}>
+              {/* One dropdown, several routes: tick the routes in the sheet and tap Done. */}
+              <OutletPicker
+                label="Routes"
+                multiple
+                searchable
+                values={value.routeIds}
+                onChangeValues={setRoutes}
+                options={routes.map((r) => ({ id: r.id, name: r.name, subtitle: r.detail }))}
+                disabled={disabled}
+                emptyText={forOther ? 'No routes are assigned to them.' : 'No routes are assigned to you yet.'}
+              />
+              {chosenTags}
               {errors?.routes ? (
                 <ThemedText type="small" themeColor="danger">
                   {errors.routes}
@@ -145,25 +174,31 @@ export function PlanDayForm({ value, onChange, disabled, date, errors, lockedDat
           <ThemedText type="smallBold">Out-station trip</ThemedText>
           {value.returnDate ? (
             <>
-              <DateStepper
-                label="Return date"
-                value={value.returnDate}
-                min={earliest}
-                disabled={disabled}
-                onChange={(d) => onChange({ ...value, returnDate: d < earliest ? earliest : d > latest ? latest : d })}
-              />
+              {onMoveStart && date ? (
+                <>
+                  <ThemedText type="small" themeColor="textSecondary">Leaves on</ThemedText>
+                  <DayPicker value={date} min={monthDays[0]} max={monthDays.at(-1)} onChange={(d) => !disabled && onMoveStart(d)} />
+                  {errors?.start ? (
+                    <ThemedText type="small" themeColor="danger">
+                      {errors.start}
+                    </ThemedText>
+                  ) : null}
+                </>
+              ) : null}
+              <ThemedText type="small" themeColor="textSecondary">Return date</ThemedText>
+              <DayPicker value={value.returnDate} min={earliest} max={latest} onChange={(d) => !disabled && onChange({ ...value, returnDate: d < earliest ? earliest : d > latest ? latest : d })} />
               {errors?.returnDate ? (
                 <ThemedText type="small" themeColor="danger">
                   {errors.returnDate}
                 </ThemedText>
               ) : null}
-              {nextLocked && latest && latest < (nextMonthEnd ?? latest) ? (
+              {offOnTrip.length > 0 ? (
                 <ThemedText type="small" themeColor="textSecondary">
-                  A trip can’t run over a weekly off or a holiday, so the latest return is the day before it.
+                  {`${offOnTrip.length === 1 ? 'A weekly off or holiday falls' : `${offOnTrip.length} weekly offs or holidays fall`} inside the trip. ${offOnTrip.length === 1 ? 'It stays' : 'They stay'} as ${offOnTrip.length === 1 ? 'it is' : 'they are'}: no daily plan, report or DA${value.returnDate && offOnTrip.includes(value.returnDate) ? ', and no TA on the return day because you come back on one' : ''}.`}
                 </ThemedText>
               ) : null}
               <ThemedText type="small" themeColor="textSecondary">
-                The days in between are stay days (out-station DA, no TA). The return day earns TA and ex-station DA. Each is a working day: it needs its own Daily Plan and report.
+                The days in between are stay days (out-station DA, no TA). The return day earns TA and ex-station DA. Each is a working day: it needs its own Daily Plan and report. A weekly off or holiday inside the trip earns nothing.
               </ThemedText>
               {/* The server writes a trip's days in the next month into that month's plan (monthlyplan.md rule 16), which still needs its own submit. */}
               {date && value.returnDate.slice(0, 7) > date.slice(0, 7) ? (
@@ -180,18 +215,10 @@ export function PlanDayForm({ value, onChange, disabled, date, errors, lockedDat
               </ThemedText>
               {tripPossible ? (
                 <PrimaryButton label="+ Add a return date" variant="text" disabled={disabled} onPress={() => onChange({ ...value, returnDate: earliest })} />
-              ) : (
-                <ThemedText type="small" themeColor="textSecondary">
-                  The next day is a weekly off or a holiday, so a trip can’t start today.
-                </ThemedText>
-              )}
+              ) : null}
             </>
           )}
         </ThemedView>
-      ) : null}
-
-      {needsRoute ? (
-        <WorkWithPicker value={value.workWith} onChange={(workWith) => onChange({ ...value, workWith })} disabled={disabled} people={forOther?.people} />
       ) : null}
 
       <TextField

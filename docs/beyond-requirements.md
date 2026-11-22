@@ -42,7 +42,7 @@ Items marked **(verify)** are from the docs' wording and not re-checked in code.
 - **Attendance module** (absent days cost salary) and the full **Reports module**: Sales primary vs secondary, Stock, TA/DA, DCR, Salary, and the employee's own reports.
 - **CSV downloads** everywhere, named after the person, designation and period.
 - **Doctor extras:** profile photo, clinic name, phone, birthday and anniversary, a minimum gap between visits, "Not in plan" flags, and missed-call stages. **Visuals** are a standing per-doctor list (images only) with a full-screen viewer.
-- **Employee extras:** profile photo, EH001-style ids for everyone, ADMIN01-style Admin codes, EPF number, guided onboarding wizard with drafts.
+- **Employee extras:** profile photo, GHC001-style ids for everyone, ADMIN01-style Admin codes, EPF number, guided onboarding wizard with drafts.
 - **Plan extras:** locked weekly offs and holidays on the Monthly Plan, out-station stay and transit days, holiday date ranges (e.g. Durga Puja) stored as one grouped entry.
 - **Config registry:** every Admin-editable setting is defined in one registry.
 - **Soft-delete exceptions:** TECH NOTES says "Don't hard delete business data". We added permanent delete **with an archive** for doctors, Zones/HQs/Routes, visuals, and an Admin-only hard delete for distributors.

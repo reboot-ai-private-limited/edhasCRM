@@ -2,6 +2,7 @@ import { expandRouteIds } from './distributorCoverage.js';
 import type { FieldMasterDataSnapshot } from '@edhas/contracts';
 import type { SyncSourceDefinition } from '@/modules/sync/sync.public.js';
 import type { ChemistRepositoryPort } from '../domain/chemist.repository.port.js';
+import type { ChemistAssignmentRepositoryPort } from '../domain/chemistAssignment.repository.port.js';
 import type { DistributorRepositoryPort } from '../domain/distributor.repository.port.js';
 import type { DoctorRepositoryPort } from '../domain/doctor.repository.port.js';
 import type { SpecialtyRepositoryPort } from '../domain/specialty.repository.port.js';
@@ -23,7 +24,7 @@ export const FIELD_MASTER_DATA_SYNC_SOURCE = 'fieldMasterData';
  * - `chemists` — active, on the Routes the MR currently has.
  * - `distributors` — active ones handed to the MR (assigned). Route coverage alone no longer shows a distributor.
  * - `products` — the active catalog.
- * - `sampleAllocations` — what's left to give, for exactly those Doctors.
+ * - `sampleAllocations` — always empty since 2026-11 (samples are the employee's own credit); kept so older builds parse.
  *
  * Only what the app needs: nothing about who else was assigned, the phone's original capture point, or
  * approval internals. Every list is sorted by a stable key so an unchanged world gives the same version.
@@ -31,6 +32,7 @@ export const FIELD_MASTER_DATA_SYNC_SOURCE = 'fieldMasterData';
 export function makeFieldMasterDataSource(deps: {
   doctors: DoctorRepositoryPort;
   chemists: ChemistRepositoryPort;
+  chemistAssignments: ChemistAssignmentRepositoryPort;
   products: ProductRepositoryPort;
   specialties: SpecialtyRepositoryPort;
   distributors: DistributorRepositoryPort;
@@ -47,12 +49,11 @@ export function makeFieldMasterDataSource(deps: {
       const [{ items: mine }, pending, chemists, distributors, products, specialties] = await Promise.all([
         deps.doctors.listAssigned(scopes, {}, null),
         deps.doctors.listPendingAdded(userId),
-        deps.chemists.listActiveOnRoutes(routeIds),
+        deps.chemistAssignments.listActiveForUsers([userId]).then((rows) => deps.chemists.listActiveAmong(rows.map((r) => r.chemistId), {}, { page: 1, pageSize: 100_000 }).then((r) => r.items)),
         deps.distributors.listActiveForUser(userId),
         deps.products.listActive(),
         deps.specialties.listActive(),
       ]);
-      const allocations = await deps.allocations.listForDoctors(mine.map((d) => d.id));
       return {
         doctors: byId(mine).map((d) => ({
           id: d.id,
@@ -85,7 +86,8 @@ export function makeFieldMasterDataSource(deps: {
         }))),
         specialties: specialties.map((s) => s.name),
         products: byId(products).map((p) => ({ id: p.id, name: p.name, sku: p.sku, category: p.category, composition: p.composition, type: p.type, packSize: p.packSize, ptsPaise: p.ptsPaise, ptrPaise: p.ptrPaise, mrpPaise: p.mrpPaise, gstPercent: p.gstPercent, division: p.division })),
-        sampleAllocations: byId(allocations).map((a) => ({ id: a.id, doctorId: a.doctorId, productId: a.productId, quantityAllocated: a.quantityAllocated, quantityRemaining: a.quantityRemaining })),
+        // Samples are the employee's own credit now (2026-11): no per-doctor allocation goes to the phone. The key stays (empty) so an older build still parses the snapshot.
+        sampleAllocations: [],
       };
     },
   };

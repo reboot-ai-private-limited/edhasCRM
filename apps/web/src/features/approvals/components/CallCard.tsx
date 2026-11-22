@@ -40,10 +40,6 @@ export function CallCard({
           </p>
         </div>
         <div className="flex items-center gap-2">
-          {'doctorName' in call && call.notInPlan ? (
-            <Badge tone="warning">Not in plan</Badge>
-          ) : null}
-          {call.routeNotInPlan ? <Badge tone="warning">Route not in plan</Badge> : null}
           <Badge tone={GEOFENCE_TONE[call.geofence.status]}>
             {GEOFENCE_LABEL[call.geofence.status]}
           </Badge>
@@ -59,6 +55,12 @@ export function CallCard({
         <p className="mt-2 text-sm text-text">
           <span className="text-text-subtle">Samples: </span>
           {samples.map((s) => `${s.productName || 'Product'} × ${s.quantity}`).join(', ')}
+        </p>
+      ) : null}
+      {'lbl' in call && call.lbl && call.lbl.length > 0 ? (
+        <p className="mt-1 text-sm text-text">
+          <span className="text-text-subtle">LBL: </span>
+          {call.lbl.map((l) => l.productName || 'Product').join(', ')}
         </p>
       ) : null}
       {'workWith' in call && call.workWith.length > 0 ? (

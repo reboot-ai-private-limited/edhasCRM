@@ -59,7 +59,7 @@ export type UpdatePayBandDto = Partial<CreatePayBandDto>;
 /** Body of `POST /identity/users`. Admin may create any role; HR only FIELD. Everything else is set later by the onboarding PATCH. */
 export interface CreateUserDto {
   role: UserListItemDto['role'];
-  /** Left out for office staff: the next EH code is generated. */
+  /** Left out for office staff: the next GHC code is generated. */
   employeeCode?: string;
   name: string;
   password: string;
@@ -166,6 +166,8 @@ export interface UserDetailDto {
 
 /** Body of `PATCH /identity/users/:id` — every section optional; an address or bank object is sent whole. */
 export interface UpdateUserDto {
+  /** The address password reset codes go to; `null` clears it. */
+  email?: string | null;
   basicDetails?: {
     name?: string;
     mobileNumber?: string;

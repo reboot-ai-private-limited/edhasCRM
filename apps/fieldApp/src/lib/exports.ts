@@ -1,37 +1,13 @@
-import { datesInMonth, weekdayName } from '@/offline/day';
 
 import { rupeesCell, toCsv } from './csv';
 import { STATUS_TEXT, type ExpenseStatement } from './expense-months';
-import { routeNamesText, workingTypeLabel, type MonthlyPlanEntry, type NamedRoute } from './planning';
-import { fromToOf } from './route-ends';
+import { workingTypeLabel } from './planning';
 import { slug } from './slug';
 
 /**
  * The CSV layouts the app downloads, shared by the employee's own screens and a manager's view of someone in their team, so both
  * files read the same.
  */
-
-type PlanNames = {
-  /** "Weekly off" / "Holiday · Diwali" for a locked day, null for a working day. */
-  offLabel: (date: string) => string | null;
-  routes: NamedRoute[] | undefined;
-  personName: (userId: string) => string | null;
-};
-
-/** A month's Tour Plan, one row per day: off days and days left unplanned included, so it reads down the calendar. */
-export function tourPlanCsv(month: string, entries: MonthlyPlanEntry[], names: PlanNames): string {
-  const byDate = new Map(entries.map((e) => [e.planDate, e]));
-  const rows = datesInMonth(month).map((d) => {
-    const e = byDate.get(d);
-    if (!e) return [d, weekdayName(d), names.offLabel(d) ?? 'Not planned', '', '', '', '', '', ''];
-    const trip = e.dayKind === 'STAY' ? 'Stay day' : e.dayKind === 'TRANSIT' ? 'Return day' : '';
-    const routes = e.routeIds.length > 0 ? routeNamesText(e.routeIds, names.routes) : '';
-    const { from, to } = fromToOf(e.routeIds, names.routes);
-    const people = e.workWith.map((id) => names.personName(id) ?? 'Colleague').join('; ');
-    return [d, weekdayName(d), workingTypeLabel(e.workingType), trip, routes, from, to, people, e.remarks];
-  });
-  return toCsv(['Date', 'Day', 'Work type', 'Trip', 'Routes', 'From', 'To', 'Work with', 'Remarks'], rows);
-}
 
 /** A month's expense statement, one row per date, then a total row carrying the month's status. */
 export function expensesCsv(statement: ExpenseStatement): string {
@@ -55,7 +31,7 @@ export function expensesCsv(statement: ExpenseStatement): string {
  * code instead (`emp03-tour-plan-2026-11.csv`); the designation is left out when there is none.
  */
 export const exportFileName = (
-  what: 'tour-plan' | 'expenses',
+  what: 'tour-plan' | 'expenses' | 'daily-plans',
   person: { name?: string | null; designation?: string | null; employeeCode?: string | null },
   month: string,
 ) => {
@@ -64,3 +40,24 @@ export const exportFileName = (
   if (!name) return `${[code, what, month].filter(Boolean).join('-')}.csv`;
   return `${[name, slug(person.designation), what, month, code].filter(Boolean).join('-')}.csv`;
 };
+
+/** A team file's name: `team-expenses-2026-11.csv`. */
+export const teamFileName = (what: 'expenses' | 'secondary', month: string) => `team-${what}-${month}.csv`;
+
+/** A person's month of Daily Plans, one row per day (oldest first), with the day's report status, for a manager's download. */
+export function dailyPlansCsv(
+  days: { date: string; plan: { status: string; workingType: string; routes: { name: string }[]; workWith: { label: string }[]; remarks: string | null } | null; doctors: { planned: { name: string }[]; alsoVisited: { name: string }[] }; report: { status: string } | null }[],
+): string {
+  const rows = [...days].sort((a, b) => a.date.localeCompare(b.date)).map((d) => [
+    d.date,
+    d.plan ? workingTypeLabel(d.plan.workingType as never) : '',
+    d.plan?.routes.map((r) => r.name).join('; ') ?? '',
+    d.plan?.workWith.map((p) => p.label).join('; ') ?? '',
+    d.doctors.planned.map((x) => x.name).join('; '),
+    d.doctors.alsoVisited.map((x) => x.name).join('; '),
+    d.plan ? (d.plan.status === 'DRAFT' ? 'Not sent' : d.plan.status) : '',
+    d.report ? d.report.status : 'No report',
+    d.plan?.remarks ?? '',
+  ]);
+  return toCsv(['Date', 'Working type', 'Routes', 'Works with', 'Doctors planned', 'Also visited', 'Daily plan', 'Daily report', 'Remarks'], rows);
+}

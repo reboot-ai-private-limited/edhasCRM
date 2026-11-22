@@ -1,8 +1,11 @@
 import type { Paise } from '@/shared/money/paise.js';
 
-/** What a Doctor Service can be (sign-off H4, working assumption while C8 is open). */
-export const DOCTOR_SERVICE_TYPES = ['TOUR_PACKAGE', 'GIFT', 'ONLINE_PROMOTION', 'OTHERS'] as const;
-export type DoctorServiceType = (typeof DOCTOR_SERVICE_TYPES)[number];
+/** What a new Doctor Service can be (decision-log 2026-11-19; first set in sign-off H4). */
+export const DOCTOR_SERVICE_TYPES = ['HONORARIUM', 'CME', 'TRAINING', 'ONLINE_PROMOTION', 'OTHERS'] as const;
+/** The types before 2026-11-19: still on old rows and still accepted from a phone that queued one, never offered for a new request. */
+export const LEGACY_DOCTOR_SERVICE_TYPES = ['TOUR_PACKAGE', 'GIFT'] as const;
+export const ALL_DOCTOR_SERVICE_TYPES = [...DOCTOR_SERVICE_TYPES, ...LEGACY_DOCTOR_SERVICE_TYPES] as const;
+export type DoctorServiceType = (typeof ALL_DOCTOR_SERVICE_TYPES)[number];
 
 /**
  * A service for a Doctor — a bigger-ticket spend, approved before it counts. Its status is not stored: an
@@ -27,21 +30,36 @@ export interface DoctorService {
   doneAt: Date | null;
 }
 
-/** Admin's allocation of a gift to a Doctor; the assigned MR's only action is marking it done. No approval. */
+/**
+ * A gift for a Doctor. Admin allocates one (`origin: 'ADMIN'`, `PENDING` at once) or the employee asks for one (`origin: 'EMPLOYEE'`, `REQUESTED` until Admin or
+ * Accounts accept it with an amount, which makes it `PENDING`, or reject it). The assigned MR marks a `PENDING` gift `DONE` once handed over, in a doctor call
+ * or from the Gifts screen. No manager approval.
+ */
+export const GIFT_STATUSES = ['REQUESTED', 'PENDING', 'DONE', 'REJECTED'] as const;
+export type GiftStatus = (typeof GIFT_STATUSES)[number];
 export interface DoctorGift {
   id: string;
   doctorId: string;
+  /** Admin: who allocated it. Employee request: who accepted it (`requestedBy` until then). */
   allocatedBy: string;
   productName: string;
+  /** Whole paise; 0 on a request nobody has accepted yet. */
   amountPaise: Paise;
-  status: 'PENDING' | 'DONE';
+  status: GiftStatus;
+  origin: 'ADMIN' | 'EMPLOYEE';
+  /** The employee who asked for it; `null` for an Admin allocation. */
+  requestedBy: string | null;
+  requestNote: string | null;
+  /** Why a request was rejected. */
+  rejectReason: string | null;
   completedBy: string | null;
   completedAt: Date | null;
   allocatedAt: Date;
 }
 
-/** A service type as a row title: `TOUR_PACKAGE` → `Tour package`. */
+/** A service type as a row title: `ONLINE_PROMOTION` → `Online promotion`, `CME` → `CME`. */
 export function serviceTypeTitle(type: DoctorServiceType): string {
+  if (type === 'CME') return 'CME';
   const words = type.toLowerCase().replace(/_/g, ' ');
   return words.charAt(0).toUpperCase() + words.slice(1);
 }

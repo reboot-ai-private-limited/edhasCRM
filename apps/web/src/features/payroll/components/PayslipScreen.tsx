@@ -96,15 +96,15 @@ export function PayslipScreen({ id }: { id: string }) {
           <article className="mx-auto max-w-4xl space-y-8 rounded-lg border border-border bg-surface p-6 text-sm text-text sm:p-8 print:border-0 print:p-0">
             <header className="grid items-center gap-4 rounded-xl bg-surface-hover px-6 py-5 sm:grid-cols-[1fr_auto_1fr]">
               <Image
-                src="/brand/logo-mark.png"
-                alt="Edhas Pharma"
-                width={512}
-                height={512}
+                src="/brand/logo.png"
+                alt="Edhas Healthcare"
+                width={702}
+                height={523}
                 priority
                 className="h-20 w-auto object-contain sm:justify-self-start print:[print-color-adjust:exact]"
               />
               <div className="text-center">
-                <h1 className="text-2xl font-bold leading-tight">Edhas Pharma</h1>
+                <h1 className="text-2xl font-bold leading-tight">Edhas Health Care</h1>
                 <p className="mt-2 inline-block rounded-full bg-accent px-3 py-0.5 text-xs font-semibold text-white">ISO 9001:2015 Certified Company</p>
               </div>
               <div className="sm:text-right">
@@ -146,7 +146,7 @@ export function PayslipScreen({ id }: { id: string }) {
 
             <footer className="flex flex-wrap items-end justify-between gap-4">
               <p className="max-w-md text-xs text-text-subtle">
-                This is a computer generated salary slip from Edhas Pharma TA, DA and reimbursements are paid separately and are not part of this slip.
+                This is a computer generated salary slip from Edhas Health Care TA, DA and reimbursements are paid separately and are not part of this slip.
               </p>
               <div className="text-right">
                 <p className="text-lg font-semibold">Net Salary</p>

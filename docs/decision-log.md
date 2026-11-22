@@ -2201,11 +2201,11 @@ an unpaid leave stuck at the manager is neither deducted nor absent; the first p
 
 ## 2026-10-13 — Public account-deletion page and the first rate limit
 
-**Decision:** Google Play needs a public deletion URL, so the company website gets a form (employee code + password) that calls a new unauthenticated route, `POST /api/identity/auth/delete-account-public`. It runs the same deletion as the in-app route, so the account is closed and cannot sign in again. A wrong code and a wrong password give the same `401` in the same time. Only field accounts; office roles are refused. The route is limited to 5 tries per 15 minutes per address and per employee code (`express-rate-limit`), because it checks passwords and then destroys data. `https://www.edhashealth.com` is added to the production `CORS_ORIGINS`.
+**Decision:** Google Play needs a public deletion URL, so the company website gets a form (employee code + password) that calls a new unauthenticated route, `POST /api/identity/auth/delete-account-public`. It runs the same deletion as the in-app route, so the account is closed and cannot sign in again. A wrong code and a wrong password give the same `401` in the same time. Only field accounts; office roles are refused. The route is limited to 5 tries per 15 minutes per address and per employee code (`express-rate-limit`), because it checks passwords and then destroys data. `https://www.edhas.co.in` is added to the production `CORS_ORIGINS`.
 
 **Cost:** this is the API's first rate limit; sign-in has none (follow-up). The limiter is in memory per process, so it is per server instance.
 
-**Open:** the apex domain `edhashealth.com` if used; a support email on the page for office roles, which this route refuses.
+**Open:** the apex domain `edhas.co.in` if used; a support email on the page for office roles, which this route refuses.
 
 **Refs:** [`LLD/identity.md`](LLD/identity.md), [`mobile/account.md`](mobile/account.md), `apps/api/src/modules/identity/interface/auth.route.ts`.
 
@@ -2437,9 +2437,9 @@ an unpaid leave stuck at the manager is neither deducted nor absent; the first p
 
 **Open:** the phone app (token registration, tap routes, foreground banner); a Firebase key on the server; browser/phone check; Admin screen shows the new settings only after the seed is re-run.
 
-## 2026-10-15 — Employee ids are EH001, EH002 … for everyone; existing ones renumbered; DEMO accounts removed
+## 2026-10-15 — Employee ids are GHC001, GHC002 … for everyone; existing ones renumbered; DEMO accounts removed
 
-**Decision:** one shared counter hands out `EH` + three digits (EH001 … EH999, then EH1000) to field employees (wizard) and office staff (`/employees/new/staff`, no code field any more; `CreateUser` generates it). Supersedes 2026-10-13. Existing employees, the Admin included, are renumbered once by `migrate:employee-codes` (dry run, then `--apply`): oldest `dateOfJoining` first, then creation time; anyone already on a EH code keeps it, so it can be re-run; the counter is set to the last number. The old-to-new list is printed. The DEMO accounts (DEMOMGR, DEMOMR1-3, their zone, HQ, route and doctors) are deleted with `seed:demo-manager -- --remove` and no longer created by `seed-production`.
+**Decision:** one shared counter hands out `GHC` + three digits (GHC001 … GHC999, then GHC1000) to field employees (wizard) and office staff (`/employees/new/staff`, no code field any more; `CreateUser` generates it). Supersedes 2026-10-13. Existing employees, the Admin included, are renumbered once by `migrate:employee-codes` (dry run, then `--apply`): oldest `dateOfJoining` first, then creation time; anyone already on a GHC code keeps it, so it can be re-run; the counter is set to the last number. The old-to-new list is printed. The DEMO accounts (DEMOMGR, DEMOMR1-3, their zone, HQ, route and doctors) are deleted with `seed:demo-manager -- --remove` and no longer created by `seed-production`.
 
 **Consequences:** everyone signs in with the new code (the phone app caches the old one until re-login); the Google Play reviewer's DEMOMR logins stop working; the public delete-account page also asks for the new code.
 
@@ -2548,9 +2548,9 @@ Only Admin accounts; the one-time code is emailed to a single owner address, not
 
 ## 2026-10-25: Admins have their own codes, ADMIN01, ADMIN02 …
 
-**Decision:** a new Admin gets `ADMIN` + two digits from its own counter (`adminCode`); everyone else stays on the `EH` counter. `migrate:admin-codes` (dry run, then `--apply`) renames existing Admins oldest first; `migrate:employee-codes` leaves ADMIN codes alone. Supersedes the "Admin included" part of 2026-10-15.
+**Decision:** a new Admin gets `ADMIN` + two digits from its own counter (`adminCode`); everyone else stays on the `GHC` counter. `migrate:admin-codes` (dry run, then `--apply`) renames existing Admins oldest first; `migrate:employee-codes` leaves ADMIN codes alone. Supersedes the "Admin included" part of 2026-10-15.
 
-**Consequences:** the Admin signs in with the new code (EH015 becomes ADMIN01).
+**Consequences:** the Admin signs in with the new code (GHC015 becomes ADMIN01).
 
 **Open:** the migration has been dry-run but not yet applied to the database.
 
@@ -2761,3 +2761,256 @@ Only Admin accounts; the one-time code is emailed to a single owner address, not
 
 **Consequences:** only missing rows are inserted, a stored value (an Admin's edit) is never written, and the Admin account, roles, pay components and leave types stay operator-run (`pnpm seed`), as decided before; this is the one narrow exception, for SystemConfig. `upsertSeed` now returns the keys it added. A test keeps the seed list equal to the defined settings. No migration; an old database gets its missing rows on the next start (or `pnpm seed`, as before, which `manual_deploy.md` still describes).
 
+## 2026-11-16 — A manager sees what their team holds, computed on read; chemists are held by assignment; routes are no longer copied onto managers
+
+**Decision (owner):** a manager's doctor list on the phone did not show their MRs' doctors, and an upper manager (ZSM, NSM) could not see the team's territory. Copying items onto each manager above an MR (doctors, routes) goes stale and needs reference-counting when two MRs hold the same thing. Instead a manager's view is the **union of what the people in their team hold, worked out at read time**; nothing is stored per manager. An MR leaving or moving takes their items with them; an item another MR still holds stays; an item nobody holds shows as unassigned for Admin. The doctor stays one MR per doctor. A manager's territory is the team's main HQs plus what they **own** (their coverage; for a ZSM the whole Zone; for the NSM, with none named, all Zones). Routes load per HQ, paged and searched, never all at once. A **chemist** is now held by assignment, many MRs each, like a distributor (the Route no longer grants it).
+
+**Consequences:** new `ChemistAssignment` (unique active row per chemist and MR), assign/unassign/list for Admin, `GET /chemists/team`, `GET /distributors/team`, `GET /territory/team` and `/territory/team/hqs/:hqId/routes`. The doctors team list no longer hides a doctor whose MR lost the route (it adds `routeNotHeld`); `canView` and visuals follow. The phone's chemist snapshot, call and order checks use the assignment (`CHEMIST_ROUTE_NOT_ASSIGNED` keeps its name). A chemist's adder is assigned on approval, and offboarding ends a leaver's chemist rows. `ExtendManagerTerritoryUseCase` stops assigning routes and the team-gaps report stops listing them. The call check for a team doctor walks up the assigned MR's manager chain instead of loading the whole downline. Not built yet: doctors-list filters by HQ and status, unassigned rows, duplicate-doctor warning and merge, a stored manager chain for very large teams (see `docs/mobile/team-visibility.md` §6). Mobile contract: `docs/mobile/team-visibility.md`.
+
+**Needs a migration:** yes, by hand, with a mongodump first. **Before deploying:** `pnpm --filter @edhas/api backfill:chemist-assignments` (dry run, then `-- --apply --confirm-db=<name>`) so no MR loses a chemist. **After:** `pnpm --filter @edhas/api cleanup:manager-routes` ends the route rows copied onto managers (only where someone below holds the route and the manager has no doctor of their own there; the rest is listed). `reset:field-data` now clears `chemistassignments` too.
+
+## 2026-11-17 — Managers plan route first: Tour Plan routes come from the team, Work With moves to the Daily Plan
+
+**Decision (owner):** routes belong to MRs, so a manager's Tour Plan routes are the routes held by **anyone below them** (plus their own), computed, never copied onto them. The Tour Plan **no longer has Work With**. On the Daily Plan a manager is **route first**: they choose the route(s) among the approved ones, then "Works with" lists only the people below them who hold those routes (and the managers above those holders, with the route in brackets) and the doctor list only the doctors on those routes assigned to someone below them. If nobody or no doctor is on the route, the manager asks their manager or Admin to change the plan (the existing amend of the Tour Plan day or the daily plan). Choosing Works with no longer counts as "changed from monthly".
+
+**Consequences:** `PlanSubmitter.validateDays` now takes the manager's allowed routes from one batch query (`listRoutesForUsers` on the territory contract and the planning route port) instead of the routes held by the manager; it applies to monthly submit and amend as well as daily save, submit and amend. `POST /planning/daily/plan` gains `routeIds` (a manager's subset of the approved routes) and a manager's routes are no longer recomputed from the people named (M3/M4 are superseded; `team-suggest` stays for older phones). A manager's planning doctors are limited to the day's routes (this narrows 2026-11-03 for planning only; logging a call on any downline doctor is unchanged). The monthly writer drops `workWith`, and a Daily Plan is created from a Tour Plan day without it. New `GET /planning/team-routes` and `GET /planning/daily/route-options` (manager only). This makes `cleanup:manager-routes` safe for plans: managers no longer need to hold copied routes. Mobile contract: `docs/mobile/dailyplan.md` §1b, `docs/mobile/monthlyplan.md`, `docs/mobile/team-visibility.md` §2a.
+
+**Needs a migration:** none. Plans approved earlier keep their stored Work With as history and nothing reads it for the rules above. Deploy this release before running `cleanup:manager-routes`.
+
+
+
+## 2026-11-17: Dr Call is today's plan only; "not in plan" removed; missed doctors derived
+
+- **Dr Call** offers only the day's planned doctors plus doctors still owed from earlier days; **Follow-up** offers any doctor held (a manager: any downline doctor). The route is the doctor's own and is never chosen.
+- **"Not in plan" / "Route not in plan" are gone** from the phone, the web DCR screens and the report tiles; the server stops setting them (fields kept, false). An out-of-date phone's call is still saved, never refused.
+- **Owed doctors are derived** into `planning.owedDoctors` at every sync pull (from `CarryOver.pending`) instead of only being written into a plan when it is saved: a plan approved before the miss still shows them. Tomorrow's routes are not rewritten.
+- **"Missed Calls" is now "Visit targets"** (monthly frequency, made, remaining) and shows the team as a tree with roll-ups; the daily "missed" is a separate idea.
+
+
+## 2026-11-18: One list per page (Orders, Gifts, Services, Leave)
+
+- Each page is **one list, newest first, All by default**, with one compact filter row instead of tab sets (Orders: All / Placed / Done / Cancelled; Gifts: All / Not done / Done; Services: All / Waiting / Approved / Done / Rejected; Leave: All / Pending / Approved / Rejected). The Orders "Waiting" tab and the My/Team switch are gone: unsent orders sit in the list tagged "Waiting to send"; a manager's list is their own and the team's, own rows marked "(Own)".
+- Gifts lists done gifts too (history). Gifts and Services get a manager's team view on the server (`scope=team`, derived from the downline). Leave stays the employee's own.
+- Lists show 20 at a time (infinite scroll over the loaded list), with search, serial numbers and a total.
+
+## 2026-11-18: A re-edited Tour Plan can't rewrite days already worked or sent
+
+- **One locked-day rule** for every way of changing an approved month (employee save, manager edit of a waiting plan, Admin/HR): the day is today or earlier, or its Daily Plan is waiting or approved. `409 PLAN_DAY_LOCKED`. Trips follow from it (the stay and transit days are ordinary entries).
+- **Approval restores, it doesn't refuse:** days that became locked between sending and approving are put back to the Daily Plan, else the last approved version (`approvedEntries`), and noted in `amendments`.
+- **The Tour Plan mirrors the approved Daily Plan** (working type, routes, remarks), never on trip days.
+- A late exception only moves the deadline. Not changed: deadlines, resubmit windows, who approves.
+
+
+## 2026-11-18: Targets shows only what is approved up the chain, and what is waiting
+
+- Achievement stays **final only when approved all the way up** (MR by their manager, a manager's team report by their own manager, the top by Admin); a live sum would let a manager show a figure their own manager never signed off. The server's final numbers are unchanged.
+- The Targets screen now says so: the old "distributors' stock" text and the Done-orders-as-primary block are corrected; a manager sees **what is waiting** (approved MR reports below, live) with the team-report status and the next action; the team is a tree whose lines load when shown.
+- `employee-sales` gains `team.approvedMrCount`, `waitingPaise`, `waitingPrimaryPaise`, `reportStatus` (additive). The web Sales dashboard and breakdown are unchanged.
+
+
+## 2026-11-18: First test round fixes (Demo RSM)
+
+- A manager above the MR can read the doctor service (Approvals review and Services Details were "No such doctor service"); a manager can read a pending or team chemist's record to decide it (address, phone, location, Open in Maps); the other roles' rules are unchanged.
+- Services has **My requests / Team requests** tabs for a manager (supersedes the merged list for this page only).
+- The Approvals date filter is on the main row with custom From / To dates.
+
+
+## 2026-11-18: Team tab phase 1: no "Not started"; the board; the person page as tabs
+
+- "Not started" removed: it was a clock rule (no call by 11:00) shown next to an approved plan. The plan chip, route names, doctors visited and the report chip replace it.
+- Today's board and the person page's Plans and Reports tabs read two new team endpoints (`/team/day`, `/team/members/:id/days`); `/team/plans` gains doctor names and remarks. Contracts gained `getDoctorNames`, `getDayActivity`, `getActivityRange` and richer `listDailyPlanDays`.
+
+
+## 2026-11-18: Team tab phase 2: the person's Expenses, Leave and attendance calendar, Doctors and Orders tabs; the doctor page
+
+- Services are the doctor's "how much service": asked services with ₹ and stage (rejected not summed). Field Activity's contract gained `listServicesForDoctors`; Team gained attendance, doctors and doctor reads (downline only).
+- The web Doctors list column for services is not built yet.
+
+## 2026-11-18: Team home is the board; drafts are not a status; Tour Plan visible; holdings of a manager's team
+
+- One Team screen (the board with the list's actions). "Plan not sent" removed: a draft Daily Plan is the Tour Plan's day, shown as "Tour Plan: route"; "Daily plan not submitted" only after the submit time. Wording: Tour Plan (month) / Daily plan (day).
+- The person's Plans tab shows the Tour Plan and its download; Doctors, Chemists and Distributors are separate tabs and, for a manager, cover the people below them.
+
+
+## 2026-11-18: Team board controls, gifts on doctors, secondary on the person page
+
+- Board: one day picker, two dropdown filters and one expand/collapse toggle; tiles show done/total (`plansSubmitted`). Plans tab drops the "not sent" list.
+- Gifts are read per doctor for managers (Field Activity `listGiftsForDoctors`); secondary sales on the person page reuse the existing stock read instead of a new team route.
+- Managers land on Team requests in Services.
+
+
+## 2026-11-18: Team → Reports cut to six rows
+
+- Today board, Plans and Daily reports removed from Team → Reports because the Team board and the person page cover them. The rest stays; the rarely used four sit behind "More". Server routes unchanged.
+
+
+## 2026-11-18: Team → Reports reduced to Expenses, Secondary sales, Leave requests; one Download on the person page
+
+- Team overview, Sales & compliance and Team orders removed (repeat the board and the person page). New team Expenses read; `secondaryUnits` added to team stock rows; Field Activity's contract gained `listExpenseMonthSummaries`.
+- Person page: day picker for the header, Plans tab as day blocks, one Download (Tour Plan, Daily plans, Expenses).
+
+
+## 2026-11-18: Secondary Sales sheet (Excel), one employee at a time
+
+- One sheet in the company's format per employee and financial year (an MR's own figures, a manager's sum of their MRs), products down the side, targets (units) and approved secondary by month, quarters, halves, the year, N.S.R. = PTS, grand total in ₹ lakh, % GR. against the year before. `GET /reports/secondary-sheet?userId=[&year=]`, built with `exceljs`; `year` defaults to the current financial year (the first version failed with a validation error when the apps sent none).
+- Downloaded from the employee page on the web and from a person's page / secondary stock on the phone. No whole-company or team workbook, and no CSV for this report (an earlier version had both).
+- Local demo data: `seed:secondary-demo` (rows written directly as approved; no Cloudinary locally).
+
+
+## 2026-11-18: Monthly Work report (Excel) per employee per month; doctors this month in the app; downloads save to the phone
+
+- One report instead of two (Daily Work + Expense): a row for every day of the month with kind of day (weekly off, holiday, paid / unpaid leave, worked, absent), plans, DCR, doctors, calls, orders and TA / DA / other, plus Overview and Doctors sheets. With the Secondary Sales sheet these are the reports. Month only; a financial-year version is later.
+- Carried, not called and missed are defined once (docs/mobile/team.md) and shown in the app (person Overview card, Doctors filter, Visit targets) and in the report.
+- Planning's contract gained `listMonthlyPlanDays`; Field Activity's `getExpenseStatement`; HR's `listLeaveDays` is read by Reports; Team's doctors read `carriedSince` and `totals`.
+- Phone downloads save to a remembered folder (picked the first time) instead of opening the share sheet; Open and Share are offered after saving.
+- Local demo data: `seed:work-demo` (written directly as approved).
+
+
+## 2026-11-18: The day in doctors (carried in, missed, carried on) for the manager's daily report view
+
+- The carry-over loop is one shared pure function used by the Monthly Work report and the new team day read, so the two always agree. A manager sees it on the daily report (Approvals) and in each day of a person's Reports tab; today's carry-on is "so far".
+
+
+## 2026-11-18: Team polish: Doctors this month page, Monthly work report row, Unblock only blocked people, Distributors, Territory routes in place
+
+- Phone-only changes; the numbers come from the doctors read already added. The team CSV of the expense list is gone (the report is one Excel per person).
+
+
+## 2026-11-18: Forgot password with an emailed code, for everyone
+
+- The Admin-only reset became general: the code goes to the email in the employee's own details; no email = "contact your Admin" with an Admin's contact; per-person limits (once a minute, five a day) replace the system-wide daily cap. Phone: Login and Change password link to the new screen; the web page uses the same endpoints.
+
+
+## 2026-11-18: An employee's email can be added and changed on the web
+
+- Reset codes go to the email in the employee's details, but it could only be set at creation. Now Admin/HR edit it on the employee page (unique, logged), with a No email filter on the list.
+
+
+## 2026-11-19: A manager's change to an approved Tour Plan is a change request; a Daily Plan's routes are the Tour Plan's
+
+- **Context.** Only Admin/HR could change a Tour Plan after approval, and a manager could narrow a Daily Plan to fewer routes than the Tour Plan, so the two could differ.
+- **Decision.** (1) A manager above the employee, at any level, can edit the **approved** month from the phone (days after today only; never a day whose Daily Plan is sent or approved). It does not apply at once: it is kept on the plan as `pendingChange` and put in front of the **editor's own manager, else Admin** as a `MONTHLY_PLAN_CHANGE` approval (`recordId` = `<plan id>:<change id>`, so a rejected change can be sent again by anyone). Admin/HR edits stay immediate. Approving applies it: the past-day and sent-day rules and the plan's revision are **checked again at that moment**, nothing is written if one fails (the approver is told to reject it and ask for a new one), the untouched Daily Plans follow, the old days stay in `amendments`, and the employee is told. One change waits at a time; no new collection (Atlas collection limit). A trip that runs into next month can't be changed this way (Admin does it). (2) A Daily Plan's routes always equal its Tour Plan day (field days; a meeting or strike has none): the manager's route narrowing is gone, a Daily Plan amend can't change routes, and **submit and approve of a day whose routes differ are refused** (`PLAN_ROUTE_MISMATCH`: change the Tour Plan first). TA/DA already comes only after the report is approved, from the Daily Plan's routes.
+- **Consequences.** A route change for one day is a Tour Plan change through approval. Before deploy, check future Daily Plans whose routes still differ (narrowed earlier): they would be stuck until the Tour Plan day is changed to match.
+
+
+## 2026-11-19: A trip may run over weekly offs and holidays and come back on one; the start of a trip can be moved
+
+- **Context.** A trip could not cross a weekly off or holiday (so none could return after the next Sunday, or from the 27th to the 8th of next month) and the phone had only a ‹ › stepper; the start day could not be changed.
+- **Decision.** The server writes no stay or return entry on an off day (`expandTrips`/`carriedInto` take the off days); the trip's `returnDate` still says where it ends. Those days stay Weekly off / Holiday: no Daily Plan, report or DA, and a return on one earns no TA. The first day of a trip still cannot be an off day. The phone uses the month calendar for the return date and a "Leaves on" calendar to move the start (the trip moves with it); the same applies to a manager's or Admin's edit of an approved month (days after today, locks unchanged).
+
+
+## 2026-11-19: Only the doctor's MR (and Admin) adds visuals; a manager takes them off
+
+- **Decision.** Adding visuals to a doctor is the doctor's own MR's job (and Admin's, on the web); a manager, including one who holds the doctor themselves, cannot add (`403 ONLY_MR_ADDS`). A manager above the doctor's MR, and Admin, take visuals off; the MR cannot. The list answers with `canAdd` and `canRemove`. On the phone a manager sees the doctor's chosen visuals with Remove and no tick boxes or Submit.
+
+
+## 2026-11-19: Doctor service types, totals, per-doctor rows and a download
+
+- **Types.** A new request is Honorarium, CME, Training, Online promotion or Others. Tour package and Gift stay on the rows that have them (read and approved as before, labelled) and an older phone's queued request of either still syncs; nothing is migrated.
+- **Totals.** "Gone to the doctor" is what is **approved**; what still waits is shown apart; rejected, withdrawn and unsent count for nothing; "carried out" is the approved part marked done. The phone and the web Services page show Approved / Waiting (and Carried out on the web) for the list on screen, with a **By doctor** view (one row per doctor).
+- **Download.** `GET /field-activity/doctor-services/report` (and `/summary` for the figures) gives an Excel workbook: **By doctor** (a column per type, approved total, waiting, carried out, a grand-total row) and **Requests** (every request, with its total). Scope follows the list: an MR's own, a manager's team (`?scope=team`), Admin and Accounts everyone; optional `from`/`to` (business dates), `doctorId`.
+
+
+## 2026-11-19: Secondary sales reports show amounts (units × PTS)
+
+- **Decision.** The web Secondary report and the Secondary Sales performance Excel show rupees instead of units; entry stays in units and the phone screens keep units. A product with no PTS cannot be priced: "—" on the web (and left out of the totals, which say how many), 0 in the Excel. The Excel's % GR. compares this year's amount with the year before at the same N.S.R.
+
+
+## 2026-11-19: An MR Distributors screen; both lists are searchable
+
+- **Decision.** Home → Marketing gets **Distributors** for everyone: the distributors handed to the signed-in person, from the last pull (works offline), with name, place, contact person, mobile (tap to call), GST and the routes they serve, and a search over all of those. A manager sees the same for their own and a "Team distributors" button to the server-searched team list (Team → Reports → Distributors, which already searched by name, GST and contact). No server change: the snapshot already carried the contact fields.
+
+
+## 2026-11-19: Reopen replaces the manager change request for an approved Tour Plan
+
+- **Decision.** Supersedes "A manager's change to an approved Tour Plan is a change request" of the same day (that code is removed). A manager above the employee, or Admin/HR, **reopens** an approved Tour Plan with a reason (`POST /approvals/:id/reopen`, now open to a field manager for a `managerReopen` kind, only for someone below them); the employee changes days after today under the existing locks and **sends it again even in the running month** (a `REOPENED` plan skips the submit deadline); the employee's manager or Admin approves again. While it is reopened or waiting again a month that was approved before stays open for calls and Daily Plans (`isMonthlyPlanApproved`, and `wasApproved` in the sync snapshot so the phone agrees); a rejection or withdrawal closes it. The employee gets a push on reopen (`approval.reopened`).
+- The route rule (a Daily Plan's routes equal its Tour Plan's) stands.
+
+
+## 2026-11-19: Late exceptions last 30 minutes, 1 hour or 12 hours; a past financial year is view-only on the phone
+
+- **Late exceptions.** Plan, expense and unified grants take `duration`: `30m`, `1h` (default) or `12h`, from the moment it is granted (a daily plan's is still cut at the end of its day). The free end time is gone from the API, the phone screen (30 minutes / 1 hour / 12 hours) and the web dialog (a Length select). An older client's `expiresAt` is ignored (it gets 1 hour). `LATE_*_GRANT_VALID_HOURS` and `*_MAX_HOURS` no longer set the length.
+- **Past financial year.** Picking a past year makes the phone view-only: any non-GET call is refused client-side with one message (sign-in/out, refresh and the background sync/backup stay open), uploads too, and saving, editing or removing a call, follow-up, expense, doctor, chemist, service, gift or order is refused at the outbox. The entry-only Home tiles (Daily Plan, Tour Plan, Dr/Chemist Call and Follow-up, Summary & Submit) are locked with the same message; mixed screens stay open to read history. The web was already read-only.
+
+## 2026-11-19: HR approves every kind like Admin; only Admin reopens or deletes
+
+- **HR approves anything.** HR is now a final approver and an override role (may decide at any stage, ahead of the manager) on every approval kind: DCR, Doctor Service, Expense month, Secondary sales, new Doctor and new Chemist, besides the Plans and Leave it already had. HR sees them in its queue, All and detail. The web says "HR or Admin" and warns HR, as it does Admin, when approving skips the manager.
+- **Not for HR.** Reopening an approved request is Admin only (plus a field manager for the Tour Plan, `managerReopen`); HR is no longer an `overrideRoles` shortcut to it, so HR cannot reopen the Plans it could before. Delete month stays Admin only. `POST /approvals/:id/reopen` no longer lists HR.
+
+## 2026-11-19: An order keeps every office change; the phone shows who changed what, and the final bill
+
+- Until now an order kept only the employee's original lines and the *last* editor. `Order.editHistory` now keeps one entry per change (who, their name then, when, the lines and total it left) while the order is Placed; older orders simply have none. Optional on the wire, so phones already in the field keep working. The change is written in the same update as the edit.
+- The phone's order detail has a "What the office changed" card (each change line by line, with the total before and after) and, for a Done distributor order, a "Final billing" card: what you ordered, after the office's changes, delivered, GST and the invoice total with its number. Contract: `docs/mobile/orders-and-stock.md` row 10.
+- Also on the web the same day: Visuals has a doctor search (server-side) to manage one doctor's visuals; a Monthly work report page (employee and month, Excel); the invoice text is a step bigger. Doctor Services already showed the investment total and a per-doctor view.
+
+## 2026-11-19: A reopen carries a deadline; withdraw gets a resubmit window; days that are over stay locked
+
+- **Reopen asks for a time.** Reopening a Daily or Tour Plan takes `duration` (30m, 1h, 12h; 1h when omitted, so phones already in the field keep working). It becomes an ordinary late-submission exception for that plan (a Daily Plan's cut to the end of its business day) and is used up by the resubmit. This replaces "a reopened Tour Plan skips the deadline". Only Admin reopens a Daily Plan; a field manager reopens only a Tour Plan of someone below them. HR reopens neither.
+- **Today's sent plan can change.** The employee withdraws it (it cannot be approved meanwhile), edits and submits again. A withdraw now opens the same short resubmit window as a rejection, capped at 11:30 for a Daily Plan, so it no longer ends in `PLAN_SUBMIT_LATE`.
+- **Days that are over are locked for every Tour Plan**, approved or not. A never-approved plan can still plan today and later. The phone opens the day a running trip began on so its return date can move.
+
+## 2026-11-19 (later): today is open until its Daily Plan is approved
+
+- **Today's lock.** Today locks only when its own Daily Plan is **approved**; while it is draft, waiting, withdrawn or reopened, today can change, so a trip that began today can change route. Days before today stay locked, and a later day locks as soon as its Daily Plan is sent.
+- **Old daily plan vs new Tour Plan.** If the Tour Plan's routes change after today's Daily Plan was sent, approving that Daily Plan is refused (`PLAN_ROUTE_MISMATCH`) with a message saying to reject it or have the employee withdraw it and send it again. The phone shows the same warning on that Daily Plan with a Withdraw button. When the re-sent Tour Plan is approved and today's Daily Plan got approved meanwhile, approval keeps today as it was (as it already does for locked days).
+
+## 2026-11-19 (later): one Tour Plan Excel from the server, on the phone and the web
+
+- **Why.** The phone's Tour Plan CSV showed `####` in the date column when opened in Excel (a CSV can't set column widths), and the web's CSV had different columns from the phone's.
+- **What.** The server builds one workbook, `GET /api/reports/tour-plan`, in the phone's layout (Date, Day, Work type, Trip, Routes, From, To, Work with, Remarks, a row for every day); the date is a real date in a wide column. The phone and the web only download it, so they match. Only an approved plan can be downloaded, on both. The employee can also download their own from Reports → TP Report; a manager from Team; Admin from the web (Employees, and the approval page). The phone's and the web's own CSV builders for the Tour Plan are removed.
+
+## 2026-11-19 (later): a past financial year locks Team too, and Team's "today" is the year's last day
+
+- Team showed the real today (and failed with `OUTSIDE_FINANCIAL_YEAR` on the approvals presets) and left Unblock, Reopen Tour Plan and Late exceptions looking usable in a past year. They are now switched off with the banner, and Team's day, date pickers and presets use the year's last day (`useFinancialYear().effectiveToday`). Team downloads start on the year's last month.
+- Reports has the financial-year chips at the top, so a past year and its last month are one tap away. The server is unchanged.
+
+## 2026-11-19: reset codes go only to the person's own email
+
+`PASSWORD_RESET_OWNER_EMAIL` is gone. An Admin with no email on their record is answered `NO_EMAIL` (with another Admin to contact) like everyone else; nothing is sent to an address from the environment. The `SMTP_*` settings stay: they only say which mailbox sends. Before deploying, give every Admin an email, or they lose self-service reset.
+
+## 2026-11-19: Excel and settings tidy-ups
+
+- Monthly Work Report, Daily tab: the "Visited (names)" and "Missed (names)" columns are gone (the counts stay; the Doctors tab stays).
+- Tour Plan Excel: a **Manager** column (the employee's direct manager, on every row) and a **Route type** column; the Routes column is gone. From, To and Route type hold one line per route, in plan order, so line 1 of each belongs together.
+- System settings (web): each module is a collapsible section with its own fixed deep colour (Payroll red); open or shut is remembered in the browser.
+
+## 2026-11-19 (later): the web follows "a manager holds what their team holds"
+
+- **Lists.** On the web, the Doctors, Chemists and Distributors lists treat the "Anyone assigned" employee filter, and the search box (which already matched an MR's name or code for doctors, and now does for chemists and distributors too), as the person **and everyone below them at any depth**, the rule the phone's Team already used. `directOnly=true` (the "Only direct" button) keeps the old strict view. Nothing is copied onto the manager; it is worked out per request (`assigneeScope` in field-master-data).
+- **Who holds it.** The chemist and distributor admin lists now return `assignedTo` (the holders' names), and each list has a "Held by" column, so a manager's view shows the downline employee a record really belongs to.
+- **Employee page.** The Assigned card shows the first 5 doctors, chemists and distributors the employee and their team hold, each with who holds it, then "+N more · View all" linking to the list filtered to that employee. Remove on a row takes it off the holder, after a confirmation that names the holder and says it leaves the manager's list too; a chemist or distributor with several holders links to its own page to choose.
+- **Routes** on the employee page are unchanged (own routes, with the existing "routes the team holds" offer).
+
+## 2026-11-19 (later): assign doctors, chemists and distributors from the employee page, several at once
+
+- **Assign button** on each block of the employee page's Assigned card (Admin, an active field employee, not while a past year is on view). It opens one modal: **search** by name, tick several (across pages), **review** the names about to be assigned with what each does to who holds it now (a doctor "moves from X"; a chemist or distributor "adds to X, who keep it"), then a result listing what went through and what was skipped with the reason.
+- **List filter `eligibleFor=<userId>`** on the Doctors, Chemists and Distributors lists: active doctors and chemists on the routes the employee holds, distributors that cover where they work. For doctors it is the only list offered, because a doctor can only go to an employee who holds its route. For chemists and distributors "Only on their routes" can be switched off.
+- **Bulk assign**: `POST /api/field-master-data/assignments/{doctors|chemists|distributors}` with `{ userId, ids[] }` (up to 200), one result per id (`ASSIGNED`, `MOVED` with `from`, `ALREADY`, `SKIPPED` with the reason). Each id goes through the single-record rules (route held, one doctor holder replaced, the replaced MR loses it from editable plans); one failure never stops the rest. Admin; the Accountant too for distributors, as they edit those.
+
+## 2026-11-19 (later): the assign modal also takes things off (tick = held, untick = remove)
+
+- The picker now lists what the employee holds too, **ticked**. Unticking a held one takes it off that employee; ticking others assigns them. The review step lists "will be assigned" and "will be taken off" separately (a doctor taken off is left with nobody until assigned again; a chemist or distributor stays with its other holders). The earlier idea of hiding what is already held is dropped.
+- `POST /api/field-master-data/assignments/{doctors|chemists|distributors}` takes `removeIds[]` next to `ids[]` (at least one of the two); results gain `REMOVED`. Removal runs the single-record unassign (a doctor released from the MR's editable plans); one failure never stops the rest.
+
+## 2026-11-19 (later): System settings in a light tint, sections open by default
+
+- The deep solid section headers (white text on `-700` colours) are replaced by a pale header with a coloured left edge, and the setting rows under it carry a faint tint of the same colour, so the section reads as one block. Every module has its own light colour (Salary and payouts, which holds the expense deadlines, is red). The "invalid" chip stays solid red.
+- Sections now start open; a fold the person chose is still remembered. Web only; no setting or rule changed.
+
+## Secondary sheet counts rupee targets (2026-11-20)
+
+The Secondary sales sheet dropped targets set in rupees (all products, or a product with no quantity), so an employee whose target was set that way (e.g. a ₹38,10,000 target) showed 0 target and the Sales report disagreed with the file. They now have one row of their own in the file ("TARGET SET IN ₹ (not by product)") and are counted in the grand total and % ACH. `GET /reports/secondary-sheet` is unchanged apart from that row.
+
+## Targets are set per product, by a percentage split (2026-11-20)
+
+The client chose product-only targets. A rupee total is only a way to enter them: the web's *Set target* takes the months and a total and shares it across the products by percentage (the percentages must come to exactly 100, to two decimals; products at 0 get none), or takes an amount per product. Each product with a share becomes one target (`POST /marketing/targets/bulk`, all or nothing). Amounts are split in whole paise by largest remainder so they add up to the total exactly. Targets over different or overlapping months all count and add up per month (each spread evenly over its months), as before. A target without a product is no longer accepted; old ones keep counting and are split by hand with *Split by product* (or removed), so the Sales report, dashboard and Excel agree again. Only an MR holds targets: a manager's page shows their MRs' total, read-only. The targets table (month by month, and as they were set) is on the sales dashboard's employee page and on the employee page's new Targets tab (Admin and HR). Supersedes the 2026-10-10 note that all-products targets are counted beside product ones, and the stale line that a manager sets targets.
+
+Existing all-products targets are turned into product targets by `pnpm --filter @edhas/api migrate:split-targets` (dry run by default, `-- --apply` writes): each one of the current financial year is divided **equally** across the active products that have a PTS, in whole paise that add up to it (the extra paise go to the first products by id), then removed. A person who already has a target for a product over exactly those months gets the share added to it. Past years, campaign targets and anyone who is not an active MR are left alone. Run once, after the API that refuses all-products targets is deployed.
+
+## Route form shows what the route pays, per pay grade (2026-11-22)
+
+New route and a route's Details now carry a live **What this route pays** card: the formula `TA = min(distance, TA_MAX_KM) × rate per km` with the typed numbers, a note when the distance is over the cap, "an HQ route earns no TA", whether the route's own rate or each grade's rate is used, and a table of every pay grade with its TA for this route, the DA for the route's type, and the day total. It updates as the form is filled in. Web only: it reads `TA_MAX_KM` from the settings and the grades from Pay grades, and uses the same arithmetic as the server (km never doubled, half a paisa rounds up, once). The rule itself is unchanged: if the MR is paid for the way back, the full there-and-back km is entered.
+
+## Secondary sheet shows units; the grand total stays in rupees (2026-11-22)
+
+The Secondary Sales performance sheet (Excel, shown on the web's Secondary sales page and downloaded from the phone) went back to **units** for TGT and SEC, because secondary is entered in units and a rupee figure could not be matched to what the MR sent. Every product row, month, quarter, half and the year is in units; the headers say `(units)`; % ACH and % GR. are unchanged in value. The **GRAND TOTAL** row is still in rupees lakh, now worked as `SUMPRODUCT(units, N.S.R.) / 1,00,000` per block, since units of different products cannot be added; a product with no N.S.R. shows its units but adds nothing to the total. The row of old rupee targets (not by product) stays as the last row, in rupees with N.S.R. 1, and goes once `migrate:split-targets` has been run. This replaces the TGT/SEC part of 2026-11-19 for this sheet only; the Sales report, dashboard and the web's other Secondary reports stay in rupees. Server only: the file is built by the API, so neither the web nor the phone app changes.

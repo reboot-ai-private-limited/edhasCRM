@@ -5,6 +5,9 @@ import type { SyncPublicContract } from '@/modules/sync/sync.public.js';
 import { MongooseTransactionRunner } from '@/shared/db/mongooseTransactionRunner.js';
 import { monthRange } from '@/shared/time/businessTime.js';
 import { PlanDeadlines } from './application/planDeadlines.js';
+import { makeReopenGrantHandler } from './application/reopenGrantHandler.js';
+import { makeDailyPlanMirrorHandler, mirrorDayIntoMonth } from './application/dailyToMonthMirror.js';
+import { PlanDayLocks } from './application/dayLocks.js';
 import { PlanSubmitter } from './application/planSubmitter.js';
 import { PlanViews } from './application/planViews.js';
 import { makePlanningSource } from './application/syncSnapshot.js';
@@ -21,6 +24,7 @@ import { OffDays } from './application/offDays.js';
 import type { PlanOffDaysSource } from './domain/offDays.js';
 import { ManagerScope } from './application/managerScope.js';
 import { SetDailyPlanUseCase } from './application/usecases/setDailyPlan.usecase.js';
+import { ListTeamRoutesUseCase, RouteOptionsUseCase } from './application/usecases/teamRoutes.usecase.js';
 import { SuggestFromTeamUseCase } from './application/usecases/suggestFromTeam.usecase.js';
 import { SetDailyPlanDoctorsUseCase } from './application/usecases/setDailyPlanDoctors.usecase.js';
 import type { CalledDoctorsPort, DoctorDirectoryPort } from './domain/doctorDirectory.port.js';
@@ -38,6 +42,7 @@ import { SubmitMonthlyPlanUseCase } from './application/usecases/submitMonthlyPl
 import type { ApprovalsPort } from './domain/approvals.port.js';
 import { dayTitle, describeEach, monthTitle } from '@/modules/approval/approval.public.js';
 import type { ConfigProviderPort } from './domain/configProvider.port.js';
+import type { PlanKind } from './domain/plan.js';
 import type { RouteDirectoryPort } from './domain/routeDirectory.port.js';
 import type { UserDirectoryPort } from './domain/userDirectory.port.js';
 import { MongoDailyPlanAdapter } from './infrastructure/mongoDailyPlan.adapter.js';
@@ -82,21 +87,25 @@ export function buildPlanningContainer(
   // 2. Use cases
   const deadlines = new PlanDeadlines(config);
   const offDays = new OffDays();
+  const dayLocks = new PlanDayLocks(dailyPlans, approvals, deadlines);
+  const reopenGrant = (kind: PlanKind) => makeReopenGrantHandler(kind, dailyPlans, monthlyPlans, grants, config, deadlines.now);
   // Plans are approved once, by the submitter's manager or by Admin, whoever acts first (managerOnly). A Daily Plan's
   // status lives in the approval module; an approved Monthly Plan writes its days into Daily Plans (see below).
-  approvals.registerKind({ kind: 'DAILY_PLAN', finalApproverRoles: ['HR', 'ADMIN'], overrideRoles: ['HR', 'ADMIN'], managerOnly: true, describeRecords: describeEach((id) => dailyPlans.findById(id), (plan) => ({ title: dayTitle(plan.planDate), subtitle: null })) });
-  approvals.registerKind({ kind: 'MONTHLY_PLAN', finalApproverRoles: ['HR', 'ADMIN'], overrideRoles: ['HR', 'ADMIN'], managerOnly: true, describeRecords: describeEach((id) => monthlyPlans.findById(id), (plan) => ({ title: monthTitle(plan.planMonth), subtitle: null })), onStatusChange: makeMonthlyPlanInheritHandler(monthlyPlans, dailyPlans, approvals, deadlines, offDays) });
-  const views = new PlanViews(approvals, grants, deadlines, offDays);
-  const submitter = new PlanSubmitter(users, routes, approvals, grants, transactions, deadlines.now);
+  approvals.registerKind({ kind: 'DAILY_PLAN', finalApproverRoles: ['HR', 'ADMIN'], overrideRoles: ['HR', 'ADMIN'], managerOnly: true, onStatusChange: async (change, ctx) => { await makeDailyPlanMirrorHandler(dailyPlans, monthlyPlans, deadlines)(change, ctx); await reopenGrant('DAILY_PLAN')(change); }, describeRecords: describeEach((id) => dailyPlans.findById(id), (plan) => ({ title: dayTitle(plan.planDate), subtitle: null })) });
+  approvals.registerKind({ kind: 'MONTHLY_PLAN', finalApproverRoles: ['HR', 'ADMIN'], overrideRoles: ['HR', 'ADMIN'], managerOnly: true, managerReopen: true, describeRecords: describeEach((id) => monthlyPlans.findById(id), (plan) => ({ title: monthTitle(plan.planMonth), subtitle: null })), onStatusChange: async (change, ctx) => { await makeMonthlyPlanInheritHandler(monthlyPlans, dailyPlans, approvals, deadlines, offDays, dayLocks)(change, ctx); await reopenGrant('MONTHLY_PLAN')(change); } });
+  const views = new PlanViews(approvals, grants, deadlines, offDays, dayLocks);
+  const scope = new ManagerScope(users, config, routes);
+  const submitter = new PlanSubmitter(users, routes, approvals, grants, transactions, deadlines.now, scope);
   const carryOver = new CarryOver(dailyPlans, approvals, config);
-  const scope = new ManagerScope(users, config);
-  const submitDaily = new SubmitDailyPlanUseCase(dailyPlans, deadlines, submitter, approvals, carryOver, (u, m) => status.isMonthlyPlanApproved(u, m), scope);
+  const submitDaily = new SubmitDailyPlanUseCase(dailyPlans, deadlines, submitter, approvals, carryOver, (u, m) => status.isMonthlyPlanApproved(u, m), scope, monthlyPlans);
   const setDoctors = new SetDailyPlanDoctorsUseCase(dailyPlans, approvals, carryOver, views, scope);
+  const teamRoutes = new ListTeamRoutesUseCase(users, routes, scope, carryOver);
+  const routeOptions = new RouteOptionsUseCase(users, routes, scope, carryOver);
   const teamSuggest = new SuggestFromTeamUseCase(dailyPlans, monthlyPlans, approvals, users, carryOver, scope);
-  const setDay = new SetDailyPlanUseCase(dailyPlans, approvals, users, submitter, carryOver, scope, teamSuggest, views);
-  const getDaily = new GetDailyPlanUseCase(dailyPlans, users, views, routes);
+  const setDay = new SetDailyPlanUseCase(dailyPlans, approvals, users, submitter, carryOver, scope, views);
+  const getDaily = new GetDailyPlanUseCase(dailyPlans, users, views, routes, () => carryOver.directory());
   const listDaily = new ListDailyPlansUseCase(dailyPlans, views);
-  const saveMonthly = new SaveMonthlyPlanUseCase(monthlyPlans, approvals, views, offDays);
+  const saveMonthly = new SaveMonthlyPlanUseCase(monthlyPlans, approvals, views, offDays, dayLocks);
   const submitMonthly = new SubmitMonthlyPlanUseCase(monthlyPlans, deadlines, submitter, offDays);
   const getMonthly = new GetMonthlyPlanUseCase(monthlyPlans, users, views, routes);
   const listMonthly = new ListMonthlyPlansUseCase(monthlyPlans, views);
@@ -108,14 +117,29 @@ export function buildPlanningContainer(
   const leaverPlans = new LeaverPlans(dailyPlans, monthlyPlans, approvals);
 
   // What the phone caches of Planning: the MR's own Plans, with their status for the day's gate.
-  sync.registerSource(makePlanningSource({ deadlines, daily: listDaily, monthly: listMonthly, offDays, users }));
+  sync.registerSource(
+    makePlanningSource({
+      deadlines,
+      daily: listDaily,
+      monthly: listMonthly,
+      offDays,
+      users,
+      // Doctors still owed from earlier days, derived at every pull (a manager's include the downline's); never copied into a plan.
+      owed: async (userId, today) => {
+        const { people } = await scope.doctorScope(userId, []);
+        return (await carryOver.pending(userId, today, people)).map((d) => ({ doctorId: d.doctorId, carriedFrom: d.carriedFrom ?? today }));
+      },
+    }),
+  );
   let dayReported: DayReportedCheck = async () => {
     throw new Error('Planning: the day-reported check was never bound.');
   };
-  const amendDaily = new AmendDailyPlanUseCase(dailyPlans, users, submitter, deadlines, views, () => dayReported, scope, approvals);
+  const amendDaily = new AmendDailyPlanUseCase(dailyPlans, users, submitter, deadlines, views, () => dayReported, scope, approvals, async (plan, by) => {
+    await mirrorDayIntoMonth(plan, by, monthlyPlans, deadlines.now());
+  }, monthlyPlans);
 
-  const planOwnerRoutes = new ListPlanOwnerRoutesUseCase(monthlyPlans, users, routes);
-  const amendMonthly = new AmendMonthlyPlanUseCase(monthlyPlans, users, approvals, submitter, views, offDays, deadlines.now, { deadlines, daily: dailyPlans, transactions });
+  const planOwnerRoutes = new ListPlanOwnerRoutesUseCase(monthlyPlans, users, routes, scope);
+  const amendMonthly = new AmendMonthlyPlanUseCase(monthlyPlans, users, approvals, submitter, views, offDays, deadlines.now, { deadlines, daily: dailyPlans, transactions }, dayLocks);
 
   const deleteMonthly = new DeleteMonthlyPlanUseCase(monthlyPlans, dailyPlans, approvals, deadlines, transactions);
 
@@ -138,6 +162,16 @@ export function buildPlanningContainer(
         const to = range.to < yesterday ? range.to : yesterday;
         return range.from > to ? [] : carryOver.monthSummary(userId, range.from, to);
       },
+      listMonthlyPlanDays: async (userId, planMonth) => ((await monthlyPlans.findByUserAndMonth(userId, planMonth))?.entries ?? []).map((e) => ({ date: e.planDate, workingType: e.workingType, dayKind: e.dayKind, routeIds: e.routeIds })),
+      readTourPlanForExport: async (userId, planMonth) => {
+        const plan = await monthlyPlans.findByUserAndMonth(userId, planMonth);
+        if (!plan) return null;
+        return {
+          status: (await status.monthly(userId, planMonth)) ?? 'DRAFT',
+          entries: plan.entries.map((e) => ({ date: e.planDate, workingType: e.workingType, dayKind: e.dayKind, routeIds: e.routeIds, workWith: e.workWith, remarks: e.remarks, returnDate: e.returnDate })),
+          offDays: await offDays.forMonth(userId, planMonth),
+        };
+      },
       getDailyPlanStatus: (userId, planDate) => status.daily(userId, planDate),
       getMonthlyPlanStatus: (userId, planMonth) => status.monthly(userId, planMonth),
     },
@@ -153,6 +187,8 @@ export function buildPlanningContainer(
           setDoctors,
           setDay,
           teamSuggest,
+          teamRoutes,
+          routeOptions,
           carryOver,
           listDaily,
           getDaily,

@@ -8,8 +8,13 @@
     "scheme": "edhasapp",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true,
-      "icon": "./assets/expo.icon"
+      "bundleIdentifier": "in.co.edhas.app",
+      "buildNumber": "1",
+      "supportsTablet": false,
+      "icon": "./assets/expo.icon",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "in.co.edhas.app",
@@ -39,7 +44,9 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "My Edhas uses your location to confirm where a doctor or chemist call took place."
+          "locationWhenInUsePermission": "My Edhas uses your location to confirm where a doctor or chemist call took place.",
+          "locationAlwaysPermission": false,
+          "locationAlwaysAndWhenInUsePermission": false
         }
       ],
       [
@@ -64,7 +71,17 @@
         }
       ],
       "expo-sqlite",
-      "expo-sharing"
+      "expo-sharing",
+      [
+        "expo-build-properties",
+        {
+          "ios": {
+            "useFrameworks": "static"
+          }
+        }
+      ],
+      "@react-native-firebase/app",
+      "@react-native-firebase/messaging"
     ],
     "experiments": {
       "typedRoutes": true,

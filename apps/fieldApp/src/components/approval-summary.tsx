@@ -6,6 +6,7 @@ import { Spacing } from '@/constants/theme';
 import { ApiError, NetworkError } from '@/lib/api';
 import {
   getDailyPlanRecord,
+  getChemistReview,
   getDoctorRecord,
   getDoctorServiceRecord,
   getLeaveRecord,
@@ -20,9 +21,8 @@ import {
 import { getStatementById } from '@/lib/expense-months';
 import { formatRupees } from '@/lib/money';
 import { getMonthlyPlanById, isFieldDay, routeNamesText, workingTypeLabel, type NamedRoute } from '@/lib/planning';
-import { SECONDARY_STATUS_TEXT, getEmployeeSales } from '@/lib/sales';
 import { useSessionUser } from '@/lib/session';
-import { getStockCounts } from '@/lib/stock-counts';
+import { getSecondaryRollup, getStockCounts } from '@/lib/stock-counts';
 import { useCachedSource } from '@/offline/cache';
 import { useColleagues } from '@/offline/colleagues';
 import { formatWhen, nowMs, prettyDay, prettyMonth } from '@/offline/day';
@@ -36,6 +36,7 @@ import { PrimaryButton } from './primary-button';
 import { SkeletonLines } from './skeleton';
 import { StockCountCorrect } from './stock-count-correct';
 import { StockCountsCard } from './stock-counts-card';
+import { TeamReportFigures } from './team-report-card';
 import { ThemedText } from './themed-text';
 import { ThemedView } from './themed-view';
 
@@ -103,16 +104,23 @@ function DailyPlanSummary({ recordId }: { recordId: string }) {
         <>
           {dayLines(data, data.routes)}
           {isFieldDay(data.workingType) && data.doctors ? (
-            <Line
-              label="Doctors"
-              value={
-                data.doctors.length === 0
-                  ? 'None chosen'
-                  : `${data.doctors.length} doctor${data.doctors.length === 1 ? '' : 's'}${
-                      data.doctors.some((d) => d.carriedFrom) ? ` (${data.doctors.filter((d) => d.carriedFrom).length} missed earlier)` : ''
-                    }`
-              }
-            />
+            <>
+              <Line
+                label="Doctors to call"
+                value={
+                  data.doctors.length === 0
+                    ? 'No doctors were chosen for this plan'
+                    : `${data.doctors.length} doctor${data.doctors.length === 1 ? '' : 's'}${
+                        data.doctors.some((d) => d.carriedFrom) ? ` (${data.doctors.filter((d) => d.carriedFrom).length} missed earlier)` : ''
+                      }`
+                }
+              />
+              {data.doctors.map((d, i) => (
+                <ThemedText key={d.doctorId} type="small">
+                  {`${i + 1}. ${d.name ?? 'Doctor'}${d.carriedFrom ? ` — missed since ${prettyDay(d.carriedFrom)}` : ''}`}
+                </ThemedText>
+              ))}
+            </>
           ) : null}
           {data.source === 'MONTHLY' ?<ThemedText type="small" themeColor="textSecondary">From the approved Tour Plan.</ThemedText> : null}
         </>
@@ -202,11 +210,11 @@ function NewDoctorSummary({ recordId, canCorrect, who }: { recordId: string; can
 }
 
 /**
- * A new chemist waiting for a decision. The server lets a manager read only the request's subject (the chemist's name and its
- * "HQ · Route"), not the chemist record itself (`GET /field-master-data/chemists/:id` is Admin and Accountant only), so the
- * address and the location the phone captured cannot be shown here yet.
+ * A new chemist waiting for a decision: name, HQ · Route, address, phone, who added it and the location the phone captured, with Open in Maps,
+ * like the doctor review. A manager reads it through `GET /chemists/:id/review` (added by, or held by, someone below them).
  */
 function NewChemistSummary({ request }: { request: ApprovalDetail }) {
+  const { data, error } = useRecord(() => getChemistReview(request.recordId), 0);
   // The server names the chemist on the list rows but not on the single request, so look it up on the lists when it is missing.
   const [found, setFound] = useState<ApprovalItem['subject']>(null);
   useEffect(() => {
@@ -228,15 +236,25 @@ function NewChemistSummary({ request }: { request: ApprovalDetail }) {
   }, [request.id, request.subject]);
   const subject = request.subject ?? found;
   const who = request.submitter ? `${request.submitter.name} (${request.submitter.employeeCode})` : null;
+  const where = data?.capturedLocation ?? data?.location ?? null;
   return (
     <Frame title="New chemist" error={null} loading={false}>
-      <Line label="Name" value={subject?.title ?? '—'} />
+      <Line label="Name" value={data?.name ?? subject?.title ?? '—'} />
       {subject?.subtitle ? <Line label="HQ · Route" value={subject.subtitle} /> : null}
+      {data?.address ? <Line label="Address" value={data.address} /> : null}
+      {data?.phone ? <Line label="Phone" value={data.phone} /> : null}
       {who ? <Line label="Added by" value={who} /> : null}
       <Line label="Sent" value={formatWhen(request.submittedAt)} />
-      <Notice tone="info">
-        The address and the location the phone captured aren’t available in the app yet. To check them on a map before deciding, open this request in the web portal.
-      </Notice>
+      {data ? (
+        <>
+          <Line label="Location" value={where ? `${where.latitude.toFixed(5)}, ${where.longitude.toFixed(5)} (where the phone was)` : 'Not captured'} />
+          {where ? (
+            <PrimaryButton label="Open in Maps" variant="text" onPress={() => void Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${where.latitude},${where.longitude}`)} />
+          ) : null}
+        </>
+      ) : error ? (
+        <Notice tone="info">The address and location couldn’t be loaded here. To check them on a map before deciding, open this request in the web portal.</Notice>
+      ) : null}
     </Frame>
   );
 }
@@ -248,6 +266,7 @@ function DoctorServiceSummary({ recordId }: { recordId: string }) {
       {data ? (
         <>
           <Line label="Doctor" value={data.doctorName} />
+          {data.userName ? <Line label="Asked by" value={data.userName} /> : null}
           <Line label="Service" value={data.serviceType.replace(/_/g, ' ').toLowerCase()} />
           <Line label="Amount" value={formatRupees(data.amountPaise)} />
           {data.remarks ? <Line label="Remarks" value={data.remarks} /> : null}
@@ -259,52 +278,7 @@ function DoctorServiceSummary({ recordId }: { recordId: string }) {
 
 /* ───────────────────────────── secondary sales ───────────────────────────── */
 
-/** A secondary-sales request's record id is `userId:YYYY-MM`. */
-function SecondarySummary({ recordId, who }: { recordId: string; who?: string }) {
-  const cut = recordId.lastIndexOf(':');
-  const userId = recordId.slice(0, cut);
-  const month = recordId.slice(cut + 1);
-  const { data, error } = useRecord(() => getEmployeeSales(userId, month), 0);
-  const entered = (data?.lines ?? []).filter((l) => l.secondaryQty !== null && l.secondaryQty > 0);
-  const totalQty = entered.reduce((n, l) => n + (l.secondaryQty ?? 0), 0);
-  const totalPaise = entered.reduce((n, l) => n + (l.secondaryAmountPaise ?? 0), 0);
-  const files = data?.attachments ?? [];
-  return (
-    <Frame title={`Secondary sales · ${prettyMonth(month)}`} error={error} loading={!data}>
-      {data ? (
-        <>
-          {who ? <Line label="Employee" value={who} /> : null}
-          {data.secondaryStatus ? <Line label="Status" value={SECONDARY_STATUS_TEXT[data.secondaryStatus]} /> : null}
-          <Line label="Products" value={String(entered.length)} />
-          <Line label="Units sold" value={String(totalQty)} />
-          <Line label="Value at PTS" value={formatRupees(totalPaise)} />
-          {entered.length === 0 ? <Notice tone="info">No figures were entered for this month.</Notice> : null}
-          {entered.map((l) => (
-            <View key={l.product.id} style={styles.tableRow}>
-              <View style={styles.tableMain}>
-                <ThemedText type="small">{l.product.name}</ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">
-                  {`${l.secondaryQty} unit${l.secondaryQty === 1 ? '' : 's'}${l.ptsPaise ? ` · PTS ${formatRupees(l.ptsPaise)}` : ' · no PTS'} · Primary ${l.primaryQty}`}
-                </ThemedText>
-              </View>
-              <ThemedText type="small" style={styles.amount}>
-                {l.secondaryAmountPaise === null ? '—' : formatRupees(l.secondaryAmountPaise)}
-              </ThemedText>
-            </View>
-          ))}
-          {files.length > 0 ? <ThemedText type="smallBold">{`Files (${files.length})`}</ThemedText> : null}
-          {files.map((a) => (
-            <PrimaryButton key={a.id} label={a.fileName} variant="text" onPress={() => void Linking.openURL(a.url)} />
-          ))}
-        </>
-      ) : null}
-    </Frame>
-  );
-}
-
-/* ───────────────────────────── distributor stock counts ───────────────────────────── */
-
-/** A stock-count request's record id is `userId:YYYY-MM`. Approving it is what makes the counts feed achievement. */
+/** A secondary-sales request's record id is `mrUserId:YYYY-MM` (an MR's month). Approving it is what makes the figures feed achievement. */
 function StockCountSummary({ recordId, who }: { recordId: string; who?: string }) {
   const cut = recordId.lastIndexOf(':');
   const month = recordId.slice(cut + 1);
@@ -330,6 +304,24 @@ function StockCountSummary({ recordId, who }: { recordId: string; who?: string }
         <>
           <StockCountsCard data={data} />
           {canCorrect ? <PrimaryButton label="Correct figures" variant="text" onPress={() => setCorrecting(true)} /> : null}
+        </>
+      ) : null}
+    </Frame>
+  );
+}
+
+/** A manager's team report: record id `managerUserId:YYYY-MM:team`. Read-only; the upper manager decides it below. */
+function TeamReportSummary({ recordId, who }: { recordId: string; who?: string }) {
+  const [userId, month] = recordId.split(':');
+  const { data, error } = useRecord(() => getSecondaryRollup(userId, month), 0);
+  return (
+    <Frame title={`Team secondary report · ${prettyMonth(month)}`} error={error} loading={!data}>
+      {who ? <Line label="Manager" value={who} /> : null}
+      {data ? (
+        <>
+          {data.designation?.name ? <Line label="Designation" value={data.designation.name} /> : null}
+          {data.outOfDate ? <Notice tone="warning">An MR report changed after this was sent, so the figures may be out of date.</Notice> : null}
+          <TeamReportFigures data={data} />
         </>
       ) : null}
     </Frame>
@@ -391,7 +383,7 @@ export { DcrSummary };
  * tablet; every other kind shows it under the record. An unknown kind still shows the history.
  */
 export function ApprovalSummary({ request, aside }: { request: ApprovalDetail; aside?: React.ReactNode }) {
-  if (request.kind === 'DCR') return <DcrSummary recordId={request.recordId} canAct={request.canAct} aside={aside} />;
+  if (request.kind === 'DCR') return <DcrSummary recordId={request.recordId} canAct={request.canAct} aside={aside} submitterId={request.submitter?.id} />;
   let record: React.ReactNode;
   switch (request.kind) {
     case 'DAILY_PLAN':
@@ -416,16 +408,25 @@ export function ApprovalSummary({ request, aside }: { request: ApprovalDetail; a
       record = <ExpenseMonthSummaryCard recordId={request.recordId} />;
       break;
     case 'SECONDARY_SALES':
-      record = <SecondarySummary recordId={request.recordId} who={request.submitter?.name} />;
-      break;
-    case 'STOCK_COUNT':
-      record = <StockCountSummary recordId={request.recordId} who={request.submitter?.name} />;
+      // `managerUserId:month:team` is a manager's team report (read-only for the upper manager); `mrUserId:month` is an MR's month.
+      record = request.recordId.endsWith(':team') ? (
+        <TeamReportSummary recordId={request.recordId} who={request.submitter?.name} />
+      ) : (
+        <StockCountSummary recordId={request.recordId} who={request.submitter?.name} />
+      );
       break;
     default:
       record = <Notice tone="info">No preview for this kind of request. Its history is below.</Notice>;
   }
+  // Plans, leave, services and monthly expenses show no sender of their own: say who sent it and when, so the manager decides with the whole picture.
+  const sender = ['DAILY_PLAN', 'MONTHLY_PLAN', 'LEAVE', 'DOCTOR_SERVICE', 'EXPENSE_MONTH'].includes(request.kind) && request.submitter ? request.submitter : null;
   return (
     <View style={styles.stack}>
+      {sender ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          {`Sent by ${sender.name} (${sender.employeeCode}) · ${formatWhen(request.submittedAt)}`}
+        </ThemedText>
+      ) : null}
       {record}
       {aside}
     </View>

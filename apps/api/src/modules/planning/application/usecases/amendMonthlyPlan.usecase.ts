@@ -7,6 +7,7 @@ import type { MonthlyPlanEntry } from '../../domain/monthlyPlan.entity.js';
 import type { MonthlyPlanRepositoryPort } from '../../domain/monthlyPlan.repository.port.js';
 import type { UserDirectoryPort } from '../../domain/userDirectory.port.js';
 import { applyDailySync, assertOnlyFutureChanged, changedDays, planDailySync, type DailySync } from '../approvedMonthEdit.js';
+import type { PlanDayLocks } from '../dayLocks.js';
 import { MonthlyPlanWriter } from '../monthlyPlanWriter.js';
 import type { OffDays } from '../offDays.js';
 import type { Actor } from '../planAccess.js';
@@ -22,6 +23,8 @@ import type { MonthlyPlanView, PlanViews } from '../planViews.js';
  * HR and Admin may also change a month that is already past its manager or fully approved, for days after today only (see
  * `approvedMonthEdit`): the approval stays as it is, and the Daily Plans written from the month follow the change — unless the
  * employee has changed or sent one of those days, which refuses the edit. The reason is optional.
+ *
+ * A manager changes an approved month by **reopening** it (the MR then edits and resubmits, decision-log 2026-11-19); only Admin/HR amend one directly.
  *
  * The days are checked like the employee's own save and submit — off days, trips, and the employee's own active routes and
  * colleagues. The approval is untouched: the plan keeps waiting and the manager decides it as usual (the amender's authority is
@@ -40,6 +43,8 @@ export class AmendMonthlyPlanUseCase {
     private readonly now: () => Date,
     /** What editing an approved month needs; without it, an approved month stays frozen. */
     private readonly approvedEdit?: { deadlines: PlanDeadlines; daily: DailyPlanRepositoryPort; transactions: TransactionRunnerPort },
+    /** Locked days (decision-log 2026-11-18): worked or sent days of a month that was approved can't be changed, even while it waits. */
+    private readonly locks?: PlanDayLocks,
   ) {
     this.writer = new MonthlyPlanWriter(plans, approvals, offDays);
   }
@@ -58,9 +63,8 @@ export class AmendMonthlyPlanUseCase {
     const prepared = await this.writer.prepare(plan.userId, plan.planMonth, entries, async () => {
       const status = (await this.approvals.getForRecord('MONTHLY_PLAN', plan.id))?.status;
       if (status === 'MANAGER_APPROVED' || status === 'APPROVED') {
-        if (!privileged || !this.approvedEdit) {
-          throw AppError.conflict('This plan is already approved and can’t be amended. Ask Admin to reopen it.');
-        }
+        if (!this.approvedEdit) throw AppError.conflict('This plan is already approved and can’t be amended. Ask Admin to reopen it.');
+        if (!privileged) throw AppError.conflict('This plan is already approved. Reopen it so the employee can change it.');
         afterApproval = true;
         return;
       }
@@ -71,6 +75,7 @@ export class AmendMonthlyPlanUseCase {
       }
     });
 
+    if (!afterApproval) await this.locks?.assertUnchanged(plan, prepared.entries);
     const changes = changedDays(plan.entries, prepared.entries);
     let sync: DailySync | null = null;
     if (afterApproval && this.approvedEdit) {

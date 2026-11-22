@@ -178,7 +178,7 @@ export interface DoctorServiceRepositoryPort {
   create(input: Omit<DoctorService, 'id'>, ctx?: TransactionContext): Promise<DoctorService>;
   findById(id: string): Promise<DoctorService | null>;
   /** Newest first, at most `limit`; every filter is optional. */
-  list(filter: { userId?: string; doctorId?: string }, limit: number): Promise<DoctorService[]>;
+  list(filter: { userId?: string; userIds?: string[]; doctorId?: string; doctorIds?: string[] }, limit: number): Promise<DoctorService[]>;
   /** One conditional update (only while not done); false if it was already done or is gone. */
   markDone(id: string, by: string, at: Date): Promise<boolean>;
 }
@@ -187,7 +187,11 @@ export interface DoctorGiftRepositoryPort {
   create(input: Omit<DoctorGift, 'id'>): Promise<DoctorGift>;
   findById(id: string): Promise<DoctorGift | null>;
   /** Newest first, at most `limit`; `doctorIds` narrows to those Doctors (an MR's own). */
-  list(filter: { doctorIds?: string[]; status?: DoctorGift['status'] }, limit: number): Promise<DoctorGift[]>;
+  list(filter: { doctorIds?: string[]; status?: DoctorGift['status']; statuses?: DoctorGift['status'][] }, limit: number): Promise<DoctorGift[]>;
+  /** One conditional update: only a still-`REQUESTED` gift becomes `PENDING`, with its amount and who accepted it. False if it no longer is. */
+  accept(id: string, by: string, amountPaise: number, at: Date): Promise<boolean>;
+  /** One conditional update: only a still-`REQUESTED` gift becomes `REJECTED`, with the reason. False if it no longer is. */
+  reject(id: string, by: string, reason: string): Promise<boolean>;
   /** One conditional update: only a still-`PENDING` gift becomes `DONE`. False if it no longer is. */
   markDone(id: string, by: string, at: Date, ctx: TransactionContext): Promise<boolean>;
 }

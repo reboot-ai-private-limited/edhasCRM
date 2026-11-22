@@ -1,6 +1,6 @@
 # Client Sign-off: Open Business Rules
 
-Questions for Edhas Pharma to answer before the phases that depend on them are built
+Questions for Edhas Healthcare to answer before the phases that depend on them are built
 (see the sign-off gate in [`roadmap.md`](roadmap.md)). They come from the client's own
 `RULES BY EDHAS.docx` §31 ("rules that cannot be changed casually after development"), where
 most answers are still blank, plus gaps found while comparing that document with what's built.

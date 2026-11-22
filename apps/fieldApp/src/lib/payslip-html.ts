@@ -6,7 +6,7 @@ import { slug } from './slug';
 
 /**
  * The payslip page, laid out like the web's salary slip when it is printed or saved as a PDF (apps/web PayslipScreen, with the
- * colours of styles/theme.css): the Edhas mark on the left, the company name and ISO line in the middle, "Salary Slip for the month of
+ * colours of styles/theme.css): the Edhas logo on the left, the company name and ISO line in the middle, "Salary Slip for the month of
  * …" on the right, the employee, Earnings and Deductions side by side with their totals, then the footer with the net salary. The server
  * does the sums; the phone only prints them.
  *
@@ -18,7 +18,7 @@ import { slug } from './slug';
 /** A4 portrait in points (72 to the inch). */
 export const PAYSLIP_PAGE = { width: 595, height: 842 } as const;
 
-const COMPANY_NAME = 'Edhas Pharma';
+const COMPANY_NAME = 'Edhas Health Care';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -91,7 +91,7 @@ export function payslipHtml(slip: MyPayslip, person: { name: string; employeeCod
 <body>
 <article>
   <header>
-    ${logo ? `<img src="${logo}" alt="Edhas Pharma">` : '<div class="brand">EDHAS</div>'}
+    ${logo ? `<img src="${logo}" alt="Edhas Healthcare">` : '<div class="brand">EDHAS</div>'}
     <div class="company">
       <h1>${esc(COMPANY_NAME)}</h1>
       <span class="iso">ISO 9001:2015 Certified Company</span>

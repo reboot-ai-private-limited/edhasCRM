@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert } from '@/lib/alert';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ChoiceChips } from '@/components/choice-chips';
@@ -21,8 +22,7 @@ import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useDayGate } from '@/hooks/use-day-gate';
 import { useResponsive } from '@/hooks/use-responsive';
 import { useTheme } from '@/hooks/use-theme';
-import { deliverCsv } from '@/lib/csv';
-import { exportFileName, tourPlanCsv } from '@/lib/exports';
+import { downloadTourPlan } from '@/lib/work-reports';
 import {
   EDITABLE,
   EMPTY_DAY,
@@ -31,6 +31,7 @@ import {
   placePlanDay,
   getMonthlyPlanDetail,
   getRejectionReason,
+  getReopenReason,
   isFieldDay,
   isTripDay,
   offDayLabel,
@@ -39,16 +40,23 @@ import {
   submitMonthlyPlan,
   withdrawPlan,
   workingTypeLabel,
+  allKnownTeamRoutes,
+  knownTeamRoute,
+  listTeamRoutes,
+  rememberTeamRoutes,
+  useTeamRouteVersion,
   type MonthlyPlanDetail,
   type PlanDay,
   type WorkingType,
 } from '@/lib/planning';
+import { useCurrentUser } from '@/hooks/use-current-user';
 import { useSessionUser } from '@/lib/session';
 import { refreshNow, useColleagues, useOnline } from '@/offline';
 import { useCachedSource } from '@/offline/cache';
 import {
   addMonths,
   formatWhen,
+  addDays,
   datesInMonth,
   monthOf,
   nowMs,
@@ -64,7 +72,8 @@ import type { ConfigSnapshot, HrSnapshot, PlanOffDay, PlanningSnapshot, Territor
 type Msg = { tone: 'info' | 'warning' | 'danger' | 'success'; text: string };
 type Entries = Record<string, PlanDay>;
 /** The day being edited in the sheet; `ALL` fills every working day at once. */
-type Editing = { date: string } | 'ALL' | null;
+/** `from` is the day the sheet was opened on, set once the trip's start is moved to another day ("Leaves on"). */
+type Editing = { date: string; from?: string } | 'ALL' | null;
 /** Which days the day-wise list shows. */
 type Filter = 'ALL' | WorkingType | 'OFF' | 'UNPLANNED';
 
@@ -91,6 +100,8 @@ export default function MonthlyPlanScreen() {
   const config = useCachedSource<ConfigSnapshot>('config');
   const hr = useCachedSource<HrSnapshot>('hr');
   const territory = useCachedSource<TerritorySnapshot>('territory');
+  const teamRoutesSeen = useTeamRouteVersion();
+  const { isManager } = useCurrentUser();
   const { today } = useDayGate();
   const online = useOnline();
   const { colleagues } = useColleagues();
@@ -110,18 +121,29 @@ export default function MonthlyPlanScreen() {
   const [msg, setMsg] = useState<Msg | null>(null);
   // What the server said, kept with the plan it belongs to: another month or plan reads as "not loaded yet".
   const [rejectionState, setRejectionState] = useState<{ key: string; text: string | null } | null>(null);
+  const [reopenState, setReopenState] = useState<{ key: string; text: string | null } | null>(null);
   const [detailState, setDetailState] = useState<{ key: string; detail: MonthlyPlanDetail | null } | null>(null);
 
   const existing = planning.data?.monthlyPlans.find((p) => p.planMonth === month) ?? null;
+  // Days nobody can change any more: over, or their Daily Plan has gone to approval (decision-log 2026-11-18). The server refuses them too.
+  const workedDays = useMemo(() => new Set(existing?.lockedDays ?? []), [existing]);
+  // The one worked day that still opens: the day a trip that is still running began on. Its return date can be moved later (decision-log 2026-11-19); the server refuses anything else.
+  // A day that is over, or whose own Daily Plan is approved (today), shows a lock; the server's list only names days that have an entry, so a past day is also locked by date.
+  // Today's lock comes from the phone's own Daily Plan (approved or not), not from the saved `lockedDays`, which can be older than the last change.
+  const todayApproved = (planning.data?.dailyPlans ?? []).some((p) => p.planDate === today && (p.status === 'APPROVED' || p.status === 'MANAGER_APPROVED'));
+  const dayLocked = (d: string) => d < today || (d === today ? todayApproved : workedDays.has(d));
+  const stillOpens = (d: string) => !dayLocked(d) || Boolean(entries[d]?.returnDate && entries[d]!.returnDate! >= today);
   const status = existing?.status ?? null;
   const editable = EDITABLE.includes(status);
   const days = useMemo(() => datesInMonth(month), [month]);
   const names = useMemo(
     () => ({
-      routes: new Map((territory.data?.routes ?? []).map((r) => [r.id, r.name])),
+      // The phone's own routes, plus the team routes a manager's plan names (docs/mobile/team-visibility.md §2a).
+      routes: new Map<string, string>([...allKnownTeamRoutes().map((r): [string, string] => [r.id, r.name]), ...(territory.data?.routes ?? []).map((r): [string, string] => [r.id, r.name])]),
       colleagues: new Map(colleagues.map((c) => [c.id, c])),
     }),
-    [territory.data, colleagues],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `teamRoutesSeen` says the team-route memory grew
+    [territory.data, colleagues, teamRoutesSeen],
   );
   const timeZone = config.data?.settings.BUSINESS_TIMEZONE;
 
@@ -150,6 +172,10 @@ export default function MonthlyPlanScreen() {
   const lockedPlanned = editable ? Object.keys(entries).filter((d) => offByDate.has(d)).sort() : [];
   const rejectionKey = status === 'REJECTED' ? (existing?.approvalRequestId ?? null) : null;
   const rejection = rejectionKey !== null && rejectionState?.key === rejectionKey ? rejectionState.text : null;
+  // Reopened by the manager or Admin: the plan comes back to the employee, who changes the days after today and sends it again (decision-log 2026-11-19).
+  const reopened = status === 'REOPENED';
+  const reopenKey = reopened ? (existing?.approvalRequestId ?? null) : null;
+  const reopenReason = reopenKey !== null && reopenState?.key === reopenKey ? reopenState.text : null;
 
   /** Asks the server for the full plan; `null` offline or on a failure. */
   const fetchDetail = useCallback(async () => {
@@ -161,6 +187,12 @@ export default function MonthlyPlanScreen() {
     }
   }, [month, online, detailKey]);
   const loadDetail = () => fetchDetail().then((r) => { if (r) setDetailState(r); });
+
+  // A manager's saved plan names routes held by their team: fetch the first page of names once, so the list reads "Naxalbari" and not "Route".
+  useEffect(() => {
+    if (!isManager || !online) return;
+    listTeamRoutes({ pageSize: 100 }).then((res) => rememberTeamRoutes(res.items)).catch(() => undefined);
+  }, [isManager, online]);
 
   useEffect(() => {
     let alive = true;
@@ -198,7 +230,10 @@ export default function MonthlyPlanScreen() {
     if (rejectionKey && online) {
       getRejectionReason(rejectionKey).then((text) => setRejectionState({ key: rejectionKey, text })).catch(() => undefined);
     }
-  }, [rejectionKey, online]);
+    if (reopenKey && online) {
+      getReopenReason(reopenKey).then((text) => setReopenState({ key: reopenKey, text })).catch(() => undefined);
+    }
+  }, [rejectionKey, reopenKey, online]);
 
   // The server's deadline only — never worked out on the phone (it ends with the business day, which follows DAY_START_TIME).
   // Before the first save there is none to show; the server still judges the submit.
@@ -206,13 +241,14 @@ export default function MonthlyPlanScreen() {
   const deadlinePassed = deadlineIso !== null && nowMs() > Date.parse(deadlineIso);
   const resubmitUntil = detail?.resubmitAllowedUntil ?? null;
   const lateUntil = detail?.lateSubmitAllowedUntil ?? null;
+  // A reopened plan can be sent again until the deadline the reopen set (it comes as a late-submission exception, decision-log 2026-11-19).
   const lateButAllowed = editable && deadlinePassed && (resubmitUntil !== null || lateUntil !== null);
   const lateAndRefused = editable && deadlinePassed && !lateButAllowed;
   const planned = Object.keys(entries).filter((d) => !offByDate.has(d)).length;
 
   // A stay or return day belongs to the trip on an earlier day: it can't be edited on its own.
   const tripOf =
-    editing && editing !== 'ALL' && isTripDay(entries[editing.date]?.dayKind)
+    editing && editing !== 'ALL' && !editing.from && isTripDay(entries[editing.date]?.dayKind)
       ? {
           date: editing.date,
           start:
@@ -230,27 +266,39 @@ export default function MonthlyPlanScreen() {
   }
 
   /** What is wrong with the day being edited, and which field it belongs to (null when it is fine). */
-  function validDay(day: PlanDay, date?: string): { field: 'routes' | 'returnDate'; text: string } | null {
+  function validDay(day: PlanDay, date?: string, from?: string): { field: 'routes' | 'returnDate' | 'start'; text: string } | null {
     if (isFieldDay(day.workingType) && day.routeIds.length === 0) return { field: 'routes', text: `Pick at least one route for a ${workingTypeLabel(day.workingType)} day.` };
     if (day.returnDate && date) {
-      const hasOut = (territory.data?.routes ?? []).some((r) => r.routeType === 'OUT_STATION' && day.routeIds.includes(r.id));
+      const hasOut =
+        (territory.data?.routes ?? []).some((r) => r.routeType === 'OUT_STATION' && day.routeIds.includes(r.id)) ||
+        day.routeIds.some((id) => knownTeamRoute(id)?.routeType === 'OUT_STATION'); // a manager's team routes
       if (!hasOut) return { field: 'routes', text: 'A trip needs at least one out-station route. Add one, or clear the return date.' };
       if (day.returnDate <= date) return { field: 'returnDate', text: 'The return date must be after the day you leave.' };
       if (day.returnDate.slice(0, 7) > addMonths(date.slice(0, 7), 1)) return { field: 'returnDate', text: 'A trip can’t return later than next month.' };
-      // A trip can't run over another planned day of this month.
-      // Only this trip's own stay and return days may be run over (they move with it); any other planned day, or another trip's day, may not.
-      const ownEnd = entries[date]?.returnDate ?? null;
-      const clash = Object.keys(entries).find((d) => d > date && d <= day.returnDate! && !(isTripDay(entries[d]?.dayKind) && ownEnd !== null && d <= ownEnd) && !offByDate.has(d));
+      // A trip can't run over another planned day of this month. Only this trip's own stay and return days may be run over (they move with it);
+      // any other planned day, or another trip's day, may not. A weekly off or holiday it runs over is fine: it stays what it is (decision-log 2026-11-19).
+      const origin = from ?? date;
+      const ownEnd = entries[origin]?.returnDate ?? null;
+      const clash = Object.keys(entries).find((d) => d > date && d <= day.returnDate! && !(isTripDay(entries[d]?.dayKind) && ownEnd !== null && d > origin && d <= ownEnd) && !offByDate.has(d) && d !== origin);
       if (clash) return { field: 'returnDate', text: `${prettyDay(clash)} is already planned. Clear it, or choose an earlier return date.` };
-      // A trip can't run over a weekly off or a holiday (stay and return days are planned days).
-      const locked = lockedDates.filter((d) => d > date && d <= day.returnDate!).sort()[0];
-      if (locked) return { field: 'returnDate', text: `${prettyDay(locked)} is ${offLabelOf(locked).toLowerCase()}, so a trip can’t run over it. Choose an earlier return date.` };
+    }
+    if (date && from && from !== date) {
+      if (isOff(date)) return { field: 'start', text: `${prettyDay(date)} is ${offLabelOf(date).toLowerCase()}, so a trip can’t leave that day.` };
+      if (entries[date]) return { field: 'start', text: `${prettyDay(date)} is already planned. Clear it first, or leave on another day.` };
     }
     return null;
   }
 
   function applySheet() {
-    const p = validDay(sheet, editing && editing !== 'ALL' ? editing.date : undefined);
+    // A worked day that still opens (the day a running trip began, whose own Daily Plan is approved) lets only the return date move.
+    if (editing && editing !== 'ALL' && dayLocked(editing.date)) {
+      const was = entries[editing.date];
+      if (was && (was.workingType !== sheet.workingType || [...was.routeIds].sort().join() !== [...sheet.routeIds].sort().join())) {
+        setSheetErrors({ routes: editing.date < today ? `${prettyDay(editing.date)} is over, so its routes can’t change. Only the return date can.` : `${prettyDay(editing.date)}’s daily plan is already approved, so its routes can’t change. Only the return date can; change the routes from tomorrow.` });
+        return;
+      }
+    }
+    const p = validDay(sheet, editing && editing !== 'ALL' ? editing.date : undefined, editing && editing !== 'ALL' ? editing.from : undefined);
     if (p) {
       setSheetErrors({ [p.field]: p.text });
       return;
@@ -262,16 +310,17 @@ export default function MonthlyPlanScreen() {
       setEntries((e) => ({ ...Object.fromEntries(days.filter((d) => !isOff(d) && !isTripDay(e[d]?.dayKind) && !e[d]?.returnDate).map((d) => [d, plain])), ...Object.fromEntries(Object.entries(e).filter(([, v]) => isTripDay(v.dayKind) || v.returnDate)) }));
     } else if (editing) {
       // A trip's stay and return days are filled in at once, as the server will write them, so they don't read as days to plan.
-      const { date } = editing;
-      setEntries((e) => placePlanDay(e, month, date, sheet));
+      const { date, from } = editing;
+      const off = new Set(lockedDates);
+      setEntries((e) => placePlanDay(from && from !== date ? clearPlanDay(e, from) : e, month, date, sheet, off));
     }
     setEditing(null);
   }
 
   function clearDay() {
     if (editing && editing !== 'ALL') {
-      const { date } = editing;
-      setEntries((e) => clearPlanDay(e, date)); // a trip's stay and return days go with it
+      const { date, from } = editing;
+      setEntries((e) => clearPlanDay(e, from ?? date)); // a trip's stay and return days go with it
     }
     setEditing(null);
   }
@@ -391,8 +440,13 @@ export default function MonthlyPlanScreen() {
     <PrimaryButton label="Withdraw plan" variant="text" loading={busy} onPress={withdraw} />
   ) : null;
 
+  const tapDay = (d: string) =>
+    stillOpens(d)
+      ? openDay(d)
+      : setMsg({ tone: 'info', text: d < today ? `${prettyDay(d)} is over, so it can’t be changed.` : `${prettyDay(d)} is already worked or sent for approval, so it can’t be changed.` });
+
   const calendar = (
-    <PlanCalendar month={month} days={days} entries={entries} isOff={isOff} today={today} onPressDay={editable ? openDay : undefined} />
+    <PlanCalendar month={month} days={days} entries={entries} isOff={isOff} today={today} isLocked={editable ? dayLocked : undefined} onPressDay={editable ? tapDay : undefined} />
   );
   const summary = <PlanSummaryCard counts={counts} />;
 
@@ -400,15 +454,10 @@ export default function MonthlyPlanScreen() {
   const me = useSessionUser();
   const [downloading, setDownloading] = useState(false);
   const downloadPlan = async () => {
-    if (!existing) return;
-    const csv = tourPlanCsv(month, existing.entries, {
-      offLabel: (d) => (isOff(d) ? offLabelOf(d) : null),
-      routes: territory.data?.routes,
-      personName: (id) => names.colleagues.get(id)?.name ?? null,
-    });
+    if (!existing || !me) return;
     setDownloading(true);
     try {
-      const done = await deliverCsv(exportFileName('tour-plan', { name: me?.name, employeeCode: me?.employeeCode }, month), csv, `Tour Plan · ${prettyMonth(month)}`);
+      const done = await downloadTourPlan({ id: me.id, name: me.name ?? 'Me' }, month, prettyMonth(month));
       if (done) setMsg({ tone: 'success', text: done });
     } catch (err) {
       setMsg({ tone: 'danger', text: err instanceof Error ? err.message : 'Couldn’t make the file. Please try again.' });
@@ -416,7 +465,13 @@ export default function MonthlyPlanScreen() {
       setDownloading(false);
     }
   };
-  const download = existing ? <PrimaryButton label="Open, share or download Tour Plan (CSV)" variant="text" loading={downloading} onPress={downloadPlan} /> : null;
+  const planApproved = status === 'APPROVED' || status === 'MANAGER_APPROVED';
+  const download = existing ? (
+    <>
+      <PrimaryButton label="Download Tour Plan (Excel)" variant="text" loading={downloading} disabled={!planApproved} onPress={downloadPlan} />
+      {!planApproved ? <ThemedText type="small" themeColor="textSecondary">You can download it once it is approved.</ThemedText> : null}
+    </>
+  ) : null;
   const approval = <PlanApprovalSteps status={status} rejection={rejection} approval={detail?.approval ?? null} timeZone={timeZone} />;
   const dayWise = (
     <View style={styles.dayWise}>
@@ -435,7 +490,7 @@ export default function MonthlyPlanScreen() {
         </ThemedText>
       ) : (
         shownDays.map((d) => (
-          <PlanDayCard key={d} date={d} entry={entries[d]} off={isOff(d)} offLabel={offLabelOf(d)} editable={editable} names={names} onPress={() => openDay(d)} />
+          <PlanDayCard key={d} date={d} entry={entries[d]} off={isOff(d)} offLabel={offLabelOf(d)} editable={editable && !dayLocked(d)} locked={editable && dayLocked(d)} names={names} onPress={() => tapDay(d)} />
         ))
       )}
     </View>
@@ -453,6 +508,11 @@ export default function MonthlyPlanScreen() {
         deadlineText={editable && !deadlinePassed && deadlineIso ? `Submit by ${formatWhen(deadlineIso, timeZone)}` : null}
         daysLeft={daysLeft}
       />
+      {reopened ? (
+        <Notice tone="info" title="Reopened for changes">
+          {`${reopenReason ? `${reopenReason}. ` : ''}Change the days after today and send it again${lateUntil ? ` by ${formatWhen(lateUntil, timeZone)}` : ''}. Days that are over, or whose daily plan was sent, can’t change. You can keep working the days already approved.`}
+        </Notice>
+      ) : null}
       {lateAndRefused ? (
         <Notice tone="warning" title="Deadline passed">
           {deadlineIso ? `${LATE_TEXT} (It was due by ${formatWhen(deadlineIso, timeZone)}.)` : LATE_TEXT}
@@ -541,9 +601,20 @@ export default function MonthlyPlanScreen() {
                     errors={sheetErrors}
                     date={editing && editing !== 'ALL' ? editing.date : undefined}
                     lockedDates={lockedDates}
+                    onMoveStart={
+                      editing && editing !== 'ALL'
+                        ? (to) => {
+                            const origin = editing.from ?? editing.date;
+                            setEditing({ date: to, from: origin });
+                            // Leaving on or after the return day: the return moves to the next day, so the trip stays a trip.
+                            if (sheet.returnDate && sheet.returnDate <= to) setSheet({ ...sheet, returnDate: addDays(to, 1) });
+                            setSheetErrors({});
+                          }
+                        : undefined
+                    }
                   />
                   <PrimaryButton label="Done" onPress={applySheet} />
-                  {editing && editing !== 'ALL' && entries[editing.date] ? (
+                  {editing && editing !== 'ALL' && entries[editing.from ?? editing.date] ? (
                     <PrimaryButton label="Clear this day" variant="text" onPress={clearDay} />
                   ) : null}
                 </>

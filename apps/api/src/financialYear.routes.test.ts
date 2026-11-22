@@ -101,10 +101,15 @@ const BY_ID = [
 const TIMELESS = [
   '/api/planning/daily/carry-over',
   '/api/planning/daily/team-suggest', // one named day's suggestion for a manager; the day is chosen by the caller
+  '/api/planning/daily/route-options', // one named day's people and doctors for the chosen routes
+  '/api/planning/team-routes', // who holds which route now, not a dated record
   '/api/field-activity/expense-months/history', // the last twelve months, across a year end
   '/api/config', // system settings: global, not a dated record
   '/api/config/public',
   '/api/field-activity/expense-grants', // standing late-expense exceptions, not dated records
+  '/api/field-activity/sample-requests/mine', // an account, not a dated report: what was asked for, credited and given, all time
+  '/api/field-activity/sample-requests',
+  '/api/field-activity/sample-account',
   '/api/documents', // a library, not a dated record: the same whichever year is being looked at
   '/api/config/financial-year', // closing a year is an Admin action on the system, not a dated report
   // Operational and master data — the same whichever year is being looked at.
@@ -145,11 +150,17 @@ const TIMELESS = [
   '/api/territory/routes/:id/delete-impact',
   '/api/territory/manager-candidates',
   '/api/territory/team-gaps',
+  '/api/territory/team', // the manager's territory as it is now
+  '/api/territory/team/hqs/:hqId/routes',
   '/api/territory/users/:userId/team-gaps',
   '/api/field-master-data/doctors/mine',
   '/api/field-master-data/doctors/assigned',
   '/api/field-master-data/doctors/team',
   '/api/field-master-data/chemists/added', // the chemists I added, whatever the year in view
+  '/api/field-master-data/chemists/team', // who holds what now, not a dated record
+  '/api/field-master-data/distributors/team',
+  '/api/field-master-data/chemists/:id/assignments',
+  '/api/field-master-data/chemists/:id/review', // one chemist a manager decides on: not a dated record
   '/api/field-master-data/doctors/added',
   '/api/field-master-data/doctors',
   '/api/field-master-data/doctors/:id',
@@ -184,8 +195,18 @@ const TIMELESS = [
   '/api/team/members/:id/summary', // one person of my team, today and the month asked for
   '/api/team/today', // takes its own day (today or earlier), read live from the daily records
   '/api/team/plans', // takes its own day, including tomorrow: a planning view, not a year's report
+  '/api/team/day', // the board for one day, any day incl. tomorrow
+  '/api/team/members/:id/days', // one person's month, which the phone's month stepper already bounds
+  '/api/team/members/:id/days/:date', // one day of one person
+  '/api/team/members/:id/attendance', // one person's month, bounded by the month stepper
+  '/api/team/members/:id/doctors', // one person's doctors for a month
+  '/api/team/doctors/:id', // one doctor held below the manager
   '/api/team/orders', // a short window the phone chooses (at most 93 days)
   '/api/team/stock', // takes its own month
+  '/api/team/expenses', // takes its own month
+  '/api/reports/secondary-sheet', // takes its own year (and defaults to the current one)
+  '/api/reports/employee-monthly-work', // takes its own month (the current one when left out)
+  '/api/reports/tour-plan', // takes its own month
   '/api/team/leaves', // a short window the phone chooses (at most 93 days)
   '/api/inbox/messages',
   // Background sync: the phone never sends the year header on it (decision-log 2026-09-30).
@@ -198,6 +219,9 @@ const TIMELESS = [
   '/api/sales/monthly-stock',
   '/api/sales/monthly-stock/missing',
   '/api/field-activity/doctor-services',
+  // The totals and the download take their own from/to dates (decision-log 2026-11-19).
+  '/api/field-activity/doctor-services/summary',
+  '/api/field-activity/doctor-services/report',
   '/api/field-activity/doctor-gifts',
   '/api/planning/late-grants',
   // The unified late-grant list, like the plan list it replaces, is filtered by the screen's own month and status.

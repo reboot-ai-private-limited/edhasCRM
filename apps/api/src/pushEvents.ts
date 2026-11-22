@@ -44,6 +44,16 @@ export function registerPushEvents(inbox: InboxPublicContract, config: ConfigRea
     });
   });
 
+  appEvents.on('approval.reopened', async (e) => {
+    const kind = KINDS[e.kind] ?? { label: 'request', route: '/inbox' };
+    const plan = e.kind === 'MONTHLY_PLAN';
+    await send(e.submitterId, `Your ${kind.label} was reopened`, `${e.comment ? `${e.comment}. ` : ''}${plan ? 'Change the days after today and send it again; days already worked stay as they are.' : 'Change it and send it again.'}`, {
+      type: `REOPENED_${e.kind}`,
+      route: kind.route,
+      recordId: e.recordId,
+    });
+  });
+
   appEvents.on('submit.exception.granted', async (e) => {
     const { timeZone } = await readBusinessDay(config);
     const until = new Intl.DateTimeFormat('en-GB', { timeZone, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(e.expiresAt);
@@ -60,6 +70,23 @@ export function registerPushEvents(inbox: InboxPublicContract, config: ConfigRea
       route: KINDS.MONTHLY_PLAN?.route ?? '/inbox',
       recordId: e.planId,
       period: e.planMonth,
+    });
+  });
+
+  appEvents.on('sample.request.done', async (e) => {
+    const what = e.kind === 'SAMPLE' ? 'samples' : 'LBL';
+    await send(e.userId, `Your ${what} request is done`, `You were credited ${e.lines.map((l) => `${l.productName} × ${l.credited}`).join(', ')}.`, {
+      type: 'SAMPLE_REQUEST_DONE',
+      route: '/sample-requests',
+      recordId: e.requestId,
+    });
+  });
+
+  appEvents.on('gift.request.reviewed', async (e) => {
+    await send(e.userId, e.accepted ? 'Your gift request was accepted' : 'Your gift request was rejected', e.accepted ? `${e.giftName}: give it at your next call to that doctor.` : `${e.giftName}${e.reason ? `: ${e.reason}` : '.'}`, {
+      type: e.accepted ? 'GIFT_REQUEST_ACCEPTED' : 'GIFT_REQUEST_REJECTED',
+      route: '/gifts',
+      recordId: e.giftId,
     });
   });
 

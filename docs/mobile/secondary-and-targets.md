@@ -121,10 +121,34 @@ Phone screen: on the month's secondary screen show the thumbnails (a PDF as an i
 
 The web employee report lists an employee's Done orders **by distributor** (`GET /api/reports/employee-sales` → `distributors[]`: `distributor`, `orderQty`, `orderPaise`), adding up to the order part of their primary. Secondary is still one figure per product, not per distributor. A manager sees this for their downline through the same endpoint; the phone may show it on the employee's sales screen (📱).
 
-## 2c. Achievement now comes from the distributors (2026-10-14)
+## 2d. What the Targets screen shows (2026-11-18, current rule)
+
+Achievement counts **only the approved monthly Secondary Sales report** (issued units at PTS; primary = the received units of the same report), **approved up the chain**: an MR's report by their manager, a manager's team report (the sum of their approved MRs) by their own manager, the top by Admin. Until that approval it reads 0. **This replaces §2c below**, which is kept only as history: distributor stock and Done orders do not count.
+
+`GET /reports/employee-sales` for a manager additionally returns `team.approvedMrCount`, `team.waitingPaise` and `team.waitingPrimaryPaise` (the approved MR reports below them, added up live: approved by their managers, not yet signed off above) and `team.reportStatus` (the manager's own team report for the month). `totals` and `products` are unchanged. The phone shows the final figure, then "Approved MR reports below you: ₹Y · 4 of 7 MRs approved", the report chip (Not sent / Waiting for your manager / Approved / Rejected) and the button (Send the team report, or See the team's Secondary sales). The team is a tree: direct reports first, a tap opens a level down, each line loading its own figures when shown; a manager's line shows their approved team report and what is waiting. The "Done orders by distributor" block is information only and not part of Achieved.
+
+## 2c. Achievement now comes from the distributors (2026-10-14) — superseded by §2d
 
 An employee's **achievement per product is the sum, over the distributors handed to them, of that product's secondary** (opening + units delivered, free included, − closing, from the distributor's stock statement or count), valued at **PTS**. The secondary the employee enters on the phone (and its approval) is kept as a record but **no longer counts** toward targets: label it informational, or hide it (📱). `primary` is now **supplied × price** (see [`orders-and-stock.md`](orders-and-stock.md)); units include free goods. Targets are still set by Admin or a manager (Sales dashboard > employee > Set a target on the web; the field app's targets screen for a manager).
 
 ## 3. Refs
 
 [`LLD/sales-and-orders.md`](../LLD/sales-and-orders.md), [`LLD/marketing.md`](../LLD/marketing.md), [`orders-and-stock.md`](orders-and-stock.md), sign-off E1.
+
+## 2e. The Secondary Sales sheet (Excel), per employee, 2026-11-18
+
+The company's own format (`EDHAS H C SECONDARY SALES FORMAT 2022-2023`, one employee's sheet) as a download for **any financial year** (the one the app's selector shows). `GET /reports/secondary-sheet?userId=[&year=]` returns an `.xlsx` with **one sheet**: that employee's performance sheet. `year` is the year the financial year starts in; left out, it is the financial year that holds today. The sheet's **TGT and SEC are in units** (as entered); only the **GRAND TOTAL** row is in rupees lakh (units × N.S.R.). The phone only downloads and shares the file, so nothing in the app changes with this.
+
+- Products down the side with **N.S.R.** (the product's PTS), the year's target and achievement, % ACH and **% GR.** (against the year before); across, each month's **TGT / SEC / % ACH**, with **QTR 1-4**, **1ST HALF / 2ND HALF** and **ANNUAL** blocks in between; a **GRAND TOTAL in ₹ lakh** (units x N.S.R. / 1,00,000). Quarters, halves, the year, percentages and totals are real Excel formulas with their values saved.
+- **TGT** is the product targets in units, each spread evenly over the months it covers; a target set **in rupees** (for all products, or for a product with no quantity) cannot sit on a product row, so since 2026-11-20 it has **one extra row at the bottom of the products**, "TARGET SET IN ₹ (not by product)" (TGT per month in rupees, SEC 0, no N.S.R.), and the grand total and % ACH count it, as the Sales report does. Nothing else in the file moved; a person with no such target has no extra row. **SEC** is **approved** secondary only (units issued onward): a draft or waiting month shows 0. Every product the person has a target for or sold has its row, so what they sold outside their targets is in the total.
+- An MR's sheet is their own figures; a manager's is **the sum of the MRs below them** ("No. of BEs" = their MRs). Same rule as the employee report: the office any employee, the employee themselves, a manager their downline (403 otherwise).
+- **Where:** Admin web, Reports → Sales dashboard → open an employee → *Download Excel*; the phone, a person's page → Download → *Secondary sales (Excel)*, and Team → Reports → Secondary sales → a person → *Download Excel*. No CSV for this report.
+
+
+## Reports show amounts (2026-11-19)
+
+Entry is still in units (nobody types an amount). The **web Secondary report** (Reports → Secondary) now shows **Opening, Primary, Secondary and Closing in rupees** (units × the product's PTS; hover a figure for its units) with a PTS column and rupee totals per distributor; a product with no PTS shows "—" and is not counted in the totals. The **Secondary Sales performance Excel** shows every TGT / SEC cell in rupees (units × N.S.R., the product's PTS, in whole paise), so the quarters, halves and the year, % ACH, % GR. (both years at the same N.S.R.) and the grand total (₹ lakh = sum / 1,00,000) all work in money; the N.S.R. column stays so the units can be worked out, and a product with no N.S.R. shows 0. The phone's own screens keep units.
+
+### Targets are per product (2026-11-20)
+
+A target is always **one product** over a run of months. The web sets them in bulk: `POST /marketing/targets/bulk` (Admin, HR) takes a run of months and several products, each with an amount or units, all or nothing, `409 TARGET_CLASH` naming a product that already has a target over exactly those months. `POST /marketing/targets` with no product is now refused (`400 PRODUCT_REQUIRED`); the phone never creates targets, so it is not affected. An old all-products target keeps counting until Admin or HR splits it across products with `POST /marketing/targets/:id/split` (the amounts must add up to it). Targets over different or overlapping months still add up per month (each spread evenly over its months). The report DTOs are unchanged; `product: null` appears only for an old target not yet split. The Excel's "TARGET SET IN ₹ (not by product)" row therefore only shows for an old target still waiting.

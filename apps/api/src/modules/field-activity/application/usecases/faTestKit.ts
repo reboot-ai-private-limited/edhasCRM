@@ -220,7 +220,7 @@ const CLINIC = { latitude: 26.7271, longitude: 88.3953 };
 export class FakeFmd implements FieldMasterDataPort {
   doctors = new Map<string, { id: string; name: string; status: 'active' | 'inactive'; routeId: string }>([['d1', { id: 'd1', name: 'Dr Rao', status: 'active', routeId: 'route-1' }]]);
   chemists = new Map<string, { id: string; name: string; status: 'active' | 'inactive'; routeId: string }>([['c1', { id: 'c1', name: 'Sai Pharmacy', status: 'active', routeId: 'route-1' }]]);
-  products = new Map([['p1', { id: 'p1', name: 'Cough Syrup', sku: 'CS' }], ['p2', { id: 'p2', name: 'Vitamin', sku: 'VT' }]]);
+  products = new Map([['p1', { id: 'p1', name: 'Cough Syrup', sku: 'CS', status: 'active' }], ['p2', { id: 'p2', name: 'Vitamin', sku: 'VT', status: 'active' }], ['p3', { id: 'p3', name: 'Retired Tonic', sku: 'RT', status: 'inactive' }]]);
   assigned = new Set(['mr1:d1']);
   doctorLocation: Record<string, { latitude: number; longitude: number } | null> = { d1: CLINIC };
   chemistLocation: Record<string, { latitude: number; longitude: number } | null> = { c1: CLINIC };
@@ -249,6 +249,11 @@ export class FakeFmd implements FieldMasterDataPort {
   }
   async listAssignedDoctors(userId: string) {
     return [...this.doctors.values()].filter((d) => this.assigned.has(`${userId}:${d.id}`)) as never;
+  }
+  /** Chemists each MR holds, as `userId:chemistId` — the assignment now decides, not the Route. */
+  chemistHolders = new Set<string>(['mr1:c1']);
+  async isAssignedToChemist(userId: string, chemistId: string) {
+    return this.chemistHolders.has(`${userId}:${chemistId}`);
   }
   async isAssignedToDoctor(userId: string, doctorId: string) {
     return this.assigned.has(`${userId}:${doctorId}`);
@@ -536,8 +541,8 @@ export class FakeServices implements DoctorServiceRepositoryPort {
   async findById(id: string) {
     return this.rows.find((r) => r.id === id) ?? null;
   }
-  async list(filter: { userId?: string; doctorId?: string }, limit: number) {
-    return this.rows.filter((r) => (!filter.userId || r.userId === filter.userId) && (!filter.doctorId || r.doctorId === filter.doctorId)).slice(0, limit);
+  async list(filter: { userId?: string; userIds?: string[]; doctorId?: string; doctorIds?: string[] }, limit: number) {
+    return this.rows.filter((r) => (!filter.userId || r.userId === filter.userId) && (!filter.userIds || filter.userIds.includes(r.userId)) && (!filter.doctorId || r.doctorId === filter.doctorId) && (!filter.doctorIds || filter.doctorIds.includes(r.doctorId))).slice(0, limit);
   }
   async markDone(id: string, by: string, at: Date) {
     const r = this.rows.find((x) => x.id === id);
@@ -557,8 +562,20 @@ export class FakeGifts implements DoctorGiftRepositoryPort {
   async findById(id: string) {
     return this.rows.find((r) => r.id === id) ?? null;
   }
-  async list(filter: { doctorIds?: string[]; status?: DoctorGift['status'] }, limit: number) {
-    return this.rows.filter((r) => (!filter.doctorIds || filter.doctorIds.includes(r.doctorId)) && (!filter.status || r.status === filter.status)).slice(0, limit);
+  async list(filter: { doctorIds?: string[]; status?: DoctorGift['status']; statuses?: DoctorGift['status'][] }, limit: number) {
+    return this.rows.filter((r) => (!filter.doctorIds || filter.doctorIds.includes(r.doctorId)) && (!filter.status || r.status === filter.status) && (!filter.statuses || filter.statuses.includes(r.status))).slice(0, limit);
+  }
+  async accept(id: string, by: string, amountPaise: number, at: Date) {
+    const g = this.rows.find((r) => r.id === id);
+    if (!g || g.status !== 'REQUESTED') return false;
+    Object.assign(g, { status: 'PENDING', amountPaise, allocatedBy: by, allocatedAt: at });
+    return true;
+  }
+  async reject(id: string, by: string, reason: string) {
+    const g = this.rows.find((r) => r.id === id);
+    if (!g || g.status !== 'REQUESTED') return false;
+    Object.assign(g, { status: 'REJECTED', allocatedBy: by, rejectReason: reason });
+    return true;
   }
   async markDone(id: string, by: string, at: Date, ctx: unknown) {
     const g = this.rows.find((r) => r.id === id);
@@ -628,7 +645,7 @@ export function faKit(nowIso = '2026-10-05T06:30:00Z') {
   const adminService = new CreateAdminDoctorServiceUseCase(fmd, services, () => new Date(clock.current));
   const allocateGift = new AllocateGiftUseCase(fmd, gifts, () => new Date(clock.current));
   const markGiftDone = new MarkGiftDoneUseCase(users, checks, gifts);
-  return { users, planning, approvals, dcrs, config, clock, gate, submit, views, fmd, territory, doctorCalls, chemistCalls, followups, expenses, logDoctorCall, logChemistCall, logFollowup, logExpense, taDa, leave, missedCheck, listExpenses, markPaid, paidTaDa, dcrSummary, services, gifts, submitService, adminService, allocateGift, markGiftDone };
+  return { checks, users, planning, approvals, dcrs, config, clock, gate, submit, views, fmd, territory, doctorCalls, chemistCalls, followups, expenses, logDoctorCall, logChemistCall, logFollowup, logExpense, taDa, leave, missedCheck, listExpenses, markPaid, paidTaDa, dcrSummary, services, gifts, submitService, adminService, allocateGift, markGiftDone };
 }
 
 /** The month records, shared by the tests that need them. */

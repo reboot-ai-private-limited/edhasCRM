@@ -16,6 +16,8 @@ export interface AppEvents {
     actorId: string;
     auto: boolean;
   };
+  /** An approved request was reopened so its owner can change it and send it again (the Tour Plan: by their manager or Admin). */
+  'approval.reopened': { kind: string; recordId: string; submitterId: string; actorId: string; comment: string | null };
   /** An exception that lets the employee submit after the deadline was given. */
   'submit.exception.granted': {
     userId: string;
@@ -29,6 +31,10 @@ export interface AppEvents {
   'monthly.plan.amended': { userId: string; planId: string; planMonth: string; by: string; byName: string; reason: string };
   /** An employee's month was settled downstream — a salary run finalized, or expenses finalized for payout — so late entries for it must stop. */
   'period.settled': { userId: string; month: string; source: 'PAYROLL' | 'EXPENSES' };
+  /** Admin, Accounts or HR marked a sample or LBL request done: the employee is credited. */
+  'sample.request.done': { userId: string; requestId: string; kind: 'SAMPLE' | 'LBL'; lines: Array<{ productName: string; credited: number }> };
+  /** Admin or Accounts accepted or rejected an employee's gift request. */
+  'gift.request.reviewed': { userId: string; giftId: string; giftName: string; accepted: boolean; reason: string | null };
   /** A compliance block was cleared. */
   'user.unblocked': { userId: string; by: string };
 }

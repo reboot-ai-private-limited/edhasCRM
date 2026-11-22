@@ -88,6 +88,10 @@ export const keys = {
     detail: (id: string) => [...keys.doctorServices.all(), 'detail', id] as const,
     list: (query: object) => [...keys.doctorServices.all(), 'list', query] as const,
   },
+  sampleRequests: {
+    all: () => ['sample-requests'] as const,
+    list: (query: object) => [...keys.sampleRequests.all(), 'list', query] as const,
+  },
   doctorGifts: {
     all: () => ['doctor-gifts', fy()] as const,
     list: (query: object) => [...keys.doctorGifts.all(), 'list', query] as const,
@@ -109,6 +113,8 @@ export const keys = {
     salesStatement: (query: object) => [...keys.reports.all(), 'salesStatement', query] as const,
     stock: (month: string) => [...keys.reports.all(), 'stock', month] as const,
     secondary: (month: string) => [...keys.reports.all(), 'secondary', month] as const,
+    monthlyWork: (userId: string, month: string) => [...keys.reports.all(), 'monthlyWork', userId, month] as const,
+    secondarySheet: (userId: string, year: number) => [...keys.reports.all(), 'secondarySheet', userId, year] as const,
     salesDashboard: (query: object) => [...keys.reports.all(), 'salesDashboard', query] as const,
     employeeSales: (query: object) => [...keys.reports.all(), 'employeeSales', query] as const,
     salaryYear: (year: number) => [...keys.reports.all(), 'salaryYear', year] as const,
@@ -156,6 +162,7 @@ export const keys = {
     all: () => ['chemists', fy()] as const,
     list: (query?: object) => [...keys.chemists.all(), 'list', query ?? {}] as const,
     detail: (id: string) => [...keys.chemists.all(), 'detail', id] as const,
+    assignments: (id: string) => [...keys.chemists.all(), 'assignments', id] as const,
   },
   distributorStatement: {
     all: () => ['distributorStatement', fy()] as const,

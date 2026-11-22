@@ -34,23 +34,23 @@ describe('requestTitle and requestDetail', () => {
   const doctor = {
     kind: 'NEW_DOCTOR',
     subject: { title: 'Dr Jayanta Ishore', subtitle: 'Naxalbari · SLG-1' },
-    submitter: { id: 'u1', name: 'Asha', employeeCode: 'EH006' },
+    submitter: { id: 'u1', name: 'Asha', employeeCode: 'GHC006' },
     cycle: 2,
   };
   it('names a doctor by their name, with the place and sender underneath', () => {
     expect(requestTitle(doctor)).toBe('Dr Jayanta Ishore');
-    expect(requestDetail(doctor)).toBe('New doctor · Naxalbari · SLG-1 · Asha · EH006 · resubmitted (round 2)');
+    expect(requestDetail(doctor)).toBe('New doctor · Naxalbari · SLG-1 · Asha · GHC006 · resubmitted (round 2)');
   });
   it('leads a plan, report or month with who it is from', () => {
     const plan = { ...doctor, kind: 'MONTHLY_PLAN', subject: { title: 'Nov 2026', subtitle: null }, cycle: 2 };
     expect(requestTitle(plan)).toBe('Asha - Nov 2026');
-    expect(requestDetail(plan)).toBe('Monthly plan · EH006 · resubmitted (round 2)');
+    expect(requestDetail(plan)).toBe('Monthly plan · GHC006 · resubmitted (round 2)');
     expect(requestTitle({ ...plan, subject: null })).toBe('Monthly plan');
   });
   it('falls back to the kind for a request that says nothing about itself', () => {
     const leave = { ...doctor, kind: 'LEAVE', subject: null, cycle: 1 };
     expect(requestTitle(leave)).toBe('Leave');
-    expect(requestDetail(leave)).toBe('Asha · EH006');
+    expect(requestDetail(leave)).toBe('Asha · GHC006');
   });
 });
 
@@ -70,11 +70,11 @@ describe('stageLabel', () => {
   });
   it('says who a request is waiting on', () => {
     expect(stageLabel(item('SUBMITTED'))).toBe('Waiting on the manager');
-    expect(stageLabel(item('MANAGER_APPROVED'))).toBe('Waiting on Admin');
+    expect(stageLabel(item('MANAGER_APPROVED'))).toBe('Waiting on HR or Admin');
     expect(stageLabel(item('MANAGER_APPROVED', 'LEAVE'))).toBe('Waiting on HR or Admin');
   });
   it('says either approver can decide a one-approval request', () => {
-    expect(stageLabel({ kind: 'MONTHLY_PLAN', status: 'SUBMITTED', workflow: 'MANAGER_ONLY' })).toBe('Waiting on the manager or Admin');
+    expect(stageLabel({ kind: 'MONTHLY_PLAN', status: 'SUBMITTED', workflow: 'MANAGER_ONLY' })).toBe('Waiting on the manager, HR or Admin');
   });
   it('says how a decided one ended', () => {
     expect(stageLabel(item('APPROVED'))).toBe('Approved');
@@ -86,7 +86,7 @@ describe('skipsManager', () => {
   it('warns only when Admin approves a request still waiting on the manager', () => {
     expect(skipsManager({ status: 'SUBMITTED', workflow: 'MANAGER_THEN_FINAL' }, 'ADMIN')).toBe(true);
     expect(skipsManager({ status: 'MANAGER_APPROVED', workflow: 'MANAGER_THEN_FINAL' }, 'ADMIN')).toBe(false);
-    expect(skipsManager({ status: 'SUBMITTED', workflow: 'MANAGER_THEN_FINAL' }, 'HR')).toBe(false);
+    expect(skipsManager({ status: 'SUBMITTED', workflow: 'MANAGER_THEN_FINAL' }, 'HR')).toBe(true);
   });
   it('does not warn for a one-approval request: Admin deciding first is the ordinary path', () => {
     expect(skipsManager({ status: 'SUBMITTED', workflow: 'MANAGER_ONLY' }, 'ADMIN')).toBe(false);

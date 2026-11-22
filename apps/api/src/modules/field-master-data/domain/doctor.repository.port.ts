@@ -14,6 +14,10 @@ export interface DoctorFilter extends PageQuery {
   /** With `search`, for an assigned-Doctors read: also every Doctor assigned to these employees. */
   alsoUserIds?: string[] | undefined;
   routeId?: string | undefined;
+  /** Only Doctors on any of these Routes (the Routes an employee holds); an empty list matches nothing. */
+  routeIds?: string[] | undefined;
+  /** Not these Doctors (the ones an employee already holds, for the assign picker). */
+  excludeDoctorIds?: string[] | undefined;
   status?: DoctorStatus | undefined;
 }
 
@@ -31,10 +35,14 @@ export type AssignedDoctor = Doctor & { assignedUserId: string };
 export interface DoctorRepositoryPort {
   list(filter: DoctorFilter): Promise<PaginatedResult<Doctor>>;
   findById(id: string): Promise<Doctor | null>;
+  /** Several at once; an id that is not there is left out. */
+  findByIds(ids: string[]): Promise<Doctor[]>;
   create(input: Omit<Doctor, 'id'>): Promise<Doctor>;
   /** An MR-added Doctor. Throws `DuplicateRecordError` if this MR already created one with the same `clientRequestId`. */
   createProposed(input: Omit<Doctor, 'id'>, ctx: TransactionContext): Promise<Doctor>;
   findByClientRequest(addedBy: string, clientRequestId: string): Promise<Doctor | null>;
+  /** A pending or active Doctor with this phone number (any spelling of it), leaving out `excludeId`; `null` when the number is free. */
+  findByPhone(phone: string, excludeId?: string): Promise<Doctor | null>;
   update(id: string, change: Partial<Omit<Doctor, 'id'>>, ctx?: TransactionContext): Promise<Doctor | null>;
   /** Renames a speciality on every Doctor that carries it (the name compared ignoring case); returns how many. */
   renameSpecialty(from: string, to: string): Promise<number>;

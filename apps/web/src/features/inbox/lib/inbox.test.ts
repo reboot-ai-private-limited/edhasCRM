@@ -30,7 +30,7 @@ describe('buildMessage', () => {
   });
 
   it('sends to named people, alone or with other parts', () => {
-    const people = [{ id: 'u1', label: 'Asha (EH001)' }, { id: 'u2', label: 'Ravi (EH002)' }];
+    const people = [{ id: 'u1', label: 'Asha (GHC001)' }, { id: 'u2', label: 'Ravi (GHC002)' }];
     const built = buildMessage({ ...ok, everyone: false, people, roles: ['HR'] }, NOW);
     expect(built.ok && built.body.audience).toEqual({ everyone: false, roles: ['HR'], zoneIds: [], hqIds: [], userIds: ['u1', 'u2'] });
     expect(buildMessage({ ...ok, everyone: false, people: [people[0]!] }, NOW).ok).toBe(true);

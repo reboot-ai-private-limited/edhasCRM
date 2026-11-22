@@ -36,7 +36,7 @@ Errors: `403` the current password is wrong (nothing changed); `400` the new pas
 
 ## Public deletion page (Google Play URL)
 
-`https://www.edhashealth.com/delete-account` — a form on the company website: employee code + password, then the same deletion via `POST /api/identity/auth/delete-account-public` (no sign-in). The website origin must be in the API's `CORS_ORIGINS`. Five tries per 15 minutes per address and per code (`429`). Field accounts only; a deleted account can no longer sign in to the app.
+`https://www.edhas.co.in/delete-account` — a form on the company website: employee code + password, then the same deletion via `POST /api/identity/auth/delete-account-public` (no sign-in). The website origin must be in the API's `CORS_ORIGINS`. Five tries per 15 minutes per address and per code (`429`). Field accounts only; a deleted account can no longer sign in to the app.
 
 ## When Admin deactivates an employee (2026-10-22)
 
@@ -50,3 +50,12 @@ Deactivation is done by Admin on the web (nothing in the app). What the phone se
 - Optional: when the app signs someone out because the refresh was refused, say so ("You've been signed out") instead of only showing Login;
   they see "This account has been deactivated" when they try to sign in.
 - If Admin later **reactivates** the account (a rehire), login works again. Deactivation ends the sessions but leaves the phones registered, so a phone they used before signs in without a new approval.
+
+## Forgot password, for everyone (2026-11-18)
+
+- **Login → "Forgot password?"** and **Change password → "Forgot your current password? Send a code"** open `forgot-password`: enter the employee ID, a **6-digit code is emailed to the address in the employee's details** (it works once, for 10 minutes, 5 wrong tries), then the code and a new password twice. The server signs the person out everywhere; they log in with the new password and get a short email saying it changed.
+- **No email on the account:** the screen says so and names an **Admin to contact** (an active Admin's name and email). This holds for an Admin too: the code only ever goes to the address in the person's own details, never one from the server environment. An unknown or inactive ID gets the same "code sent" answer and nothing is sent.
+- A person may ask once a minute and five times a day. `POST /identity/auth/forgot-password` and `POST /identity/auth/reset-password` (`/reset-admin-password` is the same endpoint, for the web's old name).
+- Local development with no mail server: the code is written to the API log (never in production).
+
+**Adding the email (web, 2026-11-18):** Employees → an employee has an **Email** card (every account, field or office): edit, or clear it with an empty value. The address is trimmed and lower-cased and must be unique ("That email is already in use."); a change is logged, because it decides where reset codes go. With none saved the page says so, the create form says the same, and the Employees list has a **No email** filter to find and fill them. `PATCH /identity/users/:id` takes `email` (a valid address or `null`); `GET /identity/users?noEmail=true`.

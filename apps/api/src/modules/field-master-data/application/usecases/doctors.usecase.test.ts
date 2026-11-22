@@ -1,3 +1,4 @@
+import { BulkAssignDoctorsUseCase } from './bulkAssign.usecase.js';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { AppError } from '@/shared/errors/AppError.js';
 import { DoctorViews } from '../doctorViews.js';
@@ -100,7 +101,9 @@ describe('Doctors', () => {
       const list = new ListDoctorsUseCase(doctors, views, users, assignments);
       expect((await list.execute({ ...page, assignedUserId: 'mr1' })).items.map((d) => d.name)).toEqual(['Dr Rao']);
       expect((await list.execute({ ...page, assignedUserId: 'mr2' })).items.map((d) => d.name)).toEqual(['Dr Sen']);
-      expect(await list.execute({ ...page, assignedUserId: 'asm' })).toMatchObject({ items: [], total: 0 }); // an employee with none
+      expect(await list.execute({ ...page, assignedUserId: 'asm', directOnly: true })).toMatchObject({ items: [], total: 0 }); // held by nobody personally
+      expect((await list.execute({ ...page, assignedUserId: 'asm' })).items.map((d) => d.name).sort()).toEqual(['Dr Rao', 'Dr Sen']); // a manager holds what the team holds (2026-11-19)
+      expect(await list.execute({ ...page, assignedUserId: 'stranger' })).toMatchObject({ items: [], total: 0 }); // someone with no team and nothing
       expect((await list.execute({ ...page, unassigned: true })).items.map((d) => d.id)).toEqual([c.id]);
       // It combines with the other filters.
       expect((await list.execute({ ...page, assignedUserId: 'mr1', search: 'sen' })).total).toBe(0);
@@ -108,6 +111,46 @@ describe('Doctors', () => {
       await new UnassignDoctorUseCase(assignments, retirementKit(doctors, assignments, users).retirement).execute(a.id, 'mr1', 'admin');
       expect((await list.execute({ ...page, unassigned: true })).items.map((d) => d.name).sort()).toEqual(['Dr Das', 'Dr Rao']); // once unassigned, it shows here
       await expectStatus(list.execute({ ...page, assignedUserId: 'mr1', unassigned: true }), 400);
+    });
+
+    it('searching a manager finds what their team holds, and a manager row says who holds it (2026-11-19)', async () => {
+      const a = await create({ name: 'Dr Rao' });
+      await assign(a.id, 'mr1');
+      const list = new ListDoctorsUseCase(doctors, views, users, assignments);
+      const found = await list.execute({ ...page, search: 'Chitra' });
+      expect(found.items.map((d) => d.name)).toEqual(['Dr Rao']);
+      expect(found.items[0]?.assignedTo).toMatchObject({ userId: 'mr1', name: 'Asha MR' });
+      expect((await list.execute({ ...page, search: 'Chitra', directOnly: true })).total).toBe(0);
+    });
+
+    it('the assign picker and bulk assign (2026-11-19)', async () => {
+      const a = await create({ name: 'Dr Rao' }); // route-1
+      const b = await create({ name: 'Dr Sen', routeId: 'route-2' });
+      const c = await create({ name: 'Dr Das' }); // route-1, held by mr1 already
+      await assign(c.id, 'mr1');
+      territory.userRoutes.set('asm2', ['route-1']);
+      users.rows.push({ id: 'asm2', name: 'Dev MR', employeeCode: 'E9', role: 'FIELD', status: 'active' });
+      const list = new ListDoctorsUseCase(doctors, views, users, assignments, territory);
+      // Only doctors on routes asm2 holds.
+      expect((await list.execute({ ...page, eligibleFor: 'asm2' })).items.map((d) => d.name).sort()).toEqual(['Dr Das', 'Dr Rao']);
+      expect((await list.execute({ ...page, eligibleFor: 'asm2', search: 'rao' })).items.map((d) => d.name)).toEqual(['Dr Rao']);
+      expect((await list.execute({ ...page, eligibleFor: 'nobody-with-routes' })).total).toBe(0);
+      // Bulk assign: free -> ASSIGNED, held by another -> MOVED with who, other route -> SKIPPED, again -> ALREADY.
+      const assignUse = new AssignDoctorUseCase(doctors, assignments, users, territory, new FakeTransactions(), retirementKit(doctors, assignments, users).retirement);
+      const unassignUse = new UnassignDoctorUseCase(assignments, retirementKit(doctors, assignments, users).retirement);
+      const bulk = new BulkAssignDoctorsUseCase(doctors, assignments, users, assignUse, unassignUse);
+      const first = await bulk.execute('asm2', [a.id, b.id, c.id, 'nope'], 'admin');
+      expect(first.map((r) => [r.name, r.outcome])).toEqual([['Dr Rao', 'ASSIGNED'], ['Dr Sen', 'SKIPPED'], ['Dr Das', 'MOVED'], ['Unknown doctor', 'SKIPPED']]);
+      expect(first[1]?.reason).toContain('route');
+      expect(first[2]?.from).toBe('Asha MR');
+      expect((await bulk.execute('asm2', [a.id], 'admin'))[0]?.outcome).toBe('ALREADY');
+      // What asm2 holds stays in the picker, with its holder, so it can be unticked.
+      const now = await list.execute({ ...page, eligibleFor: 'asm2' });
+      expect(now.items.map((d) => [d.name, d.assignedTo?.userId]).sort()).toEqual([['Dr Das', 'asm2'], ['Dr Rao', 'asm2']]);
+      // Unticking takes it off asm2 only; a doctor not held by asm2 is skipped.
+      const out = await bulk.execute('asm2', [], 'admin', [a.id, b.id]);
+      expect(out.map((r) => [r.name, r.outcome])).toEqual([['Dr Rao', 'REMOVED'], ['Dr Sen', 'SKIPPED']]);
+      expect((await list.execute({ ...page, unassigned: true })).items.map((d) => d.name)).toContain('Dr Rao');
     });
 
     it('the search box also finds a Doctor by the name or code of the MR it is assigned to (2026-11-02)', async () => {
@@ -192,20 +235,22 @@ describe('Doctors', () => {
       await expectStatus(get(field('mr1'), 'nope'), 404);
     });
 
-    it('losing the route hides the Doctor (switch on), but a returned route brings it back and Admin still sees it', async () => {
+    it('losing the route hides the Doctor from its MR (switch on) but not from the manager, who sees it flagged; a returned route brings it back for the MR', async () => {
       const d = await create();
       await assign(d.id, 'mr1');
       territory.userRoutes.set('mr1', ['route-2']); // route-1 taken away
       const list = listed.run();
       expect((await list.mine(field('mr1'), page)).total).toBe(0);
-      expect((await list.team(field('asm'), page)).total).toBe(0);
+      const team = await list.team(field('asm'), page);
+      expect(team.items.map((x) => [x.id, x.routeNotHeld])).toEqual([[d.id, true]]); // never vanishes for the manager
       await expectStatus(get(field('mr1'), d.id), 404);
-      await expectStatus(get(field('asm'), d.id), 404);
+      expect((await get(field('asm'), d.id)).id).toBe(d.id);
       expect((await get(admin, d.id)).assignedTo?.userId).toBe('mr1');
       expect(await visibility.isVisibleToAssignee('mr1', (await doctors.findById(d.id))!)).toBe(false);
       expect(assignments.rows[0]!.status).toBe('active'); // hidden when read, never rewritten
       territory.userRoutes.set('mr1', ['route-1']);
       expect((await list.mine(field('mr1'), page)).total).toBe(1);
+      expect((await list.team(field('asm'), page)).items[0]!.routeNotHeld).toBe(false);
       expect(await visibility.isVisibleToAssignee('mr1', (await doctors.findById(d.id))!)).toBe(true);
     });
 

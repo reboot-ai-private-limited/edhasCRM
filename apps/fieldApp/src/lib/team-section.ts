@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 
+import type { Accent } from '@/constants/theme';
 import { useOnline } from '@/offline';
 
 import { apiGet } from './api';
@@ -112,6 +113,157 @@ async function allPages<T, P extends Paged<T>>(read: (page: number) => Promise<P
 
 export const getAllTeamToday = (p: { date?: string; scope?: TeamScopeFilter } = {}) => allPages((page) => getTeamToday({ ...p, page }));
 
+/* ── the board for a day, and one person's month ── */
+
+export type DoctorLine = { id: string; name: string; visited: boolean; visitedAt: string | null; remarks: string | null; geofence: string | null; /** What the call gave. Absent from older servers. */ samples?: { productName: string; quantity: number }[]; lbl?: string[] };
+export type PlanPerson = { id: string; name: string; designation: string | null; label: string };
+
+/** One person on a day: where they go, which doctors by name and which were called, what else they did, where the report stands. */
+export type BoardRow = {
+  user: TeamUser;
+  plan: { status: string; workingType: string; routes: NamedRoute[]; workWith: PlanPerson[]; remarks: string | null; fromTourPlan?: boolean; deadlinePassed?: boolean } | null;
+  doctors: { planned: DoctorLine[]; alsoVisited: DoctorLine[] };
+  chemistCalls: number;
+  followups: number;
+  orders: { count: number; amountPaise: number };
+  report: { status: string } | null;
+  onLeave: boolean;
+  summary: { planned: number; visited: number; missed: number };
+};
+export type TeamBoard = Paged<BoardRow> & {
+  date: string;
+  past: boolean;
+  totals: { people: number; plannedDoctors: number; visitedDoctors: number; plansWaiting?: number; plansSubmitted?: number; planNotApproved: number; reportsIn: number; onLeave: number };
+};
+export type DayFilter = 'PLAN_NOT_APPROVED' | 'NO_CALLS' | 'REPORT_NOT_SENT';
+
+export const getTeamDay = (p: { date: string; scope?: TeamScopeFilter; userId?: string; filter?: DayFilter; page?: number }) =>
+  apiGet<TeamBoard>(`/team/day${query({ pageSize: 100, ...p })}`, { auth: true, fy: true });
+export const getAllTeamDay = (p: { date: string; scope?: TeamScopeFilter; filter?: DayFilter }) => allPages((page) => getTeamDay({ ...p, page }));
+
+export type TeamMemberDay = {
+  date: string;
+  plan: { status: string; workingType: string; routes: NamedRoute[]; workWith: PlanPerson[]; remarks: string | null; changedFromMonthly: boolean } | null;
+  doctors: { planned: DoctorLine[]; alsoVisited: DoctorLine[] };
+  report: { status: string; doctorCalls: number; chemistCalls: number; followups: number } | null;
+  summary: { planned: number; visited: number; missed: number };
+  /** Doctors carried in, missed that day and carried on; `null` for a day after today. Absent from older servers. */
+  carry?: { carriedIn: number; missed: number; carriedOn: number; final: boolean } | null;
+};
+export type TeamMemberDays = { month: string; monthlyPlanStatus: string | null; items: TeamMemberDay[] };
+/** One day of one person in doctors: planned, visited, missed, carried in (since when) and carried on, and the month so far. */
+export type TeamMemberDayDetail = {
+  date: string;
+  final: boolean;
+  report: { status: string } | null;
+  planned: DoctorLine[];
+  alsoVisited: DoctorLine[];
+  missedToday: { id: string; name: string }[];
+  carriedIn: { id: string; name: string; since: string }[];
+  carriedOn: { id: string; name: string; since: string }[];
+  month: { doctorCalls: number; missedDays: number; carriedNow: number };
+};
+export const getTeamMemberDay = (userId: string, date: string) => apiGet<TeamMemberDayDetail>(`/team/members/${userId}/days/${date}`, { auth: true, fy: true });
+
+export const getTeamMemberDays = (userId: string, month: string) => apiGet<TeamMemberDays>(`/team/members/${userId}/days${query({ month })}`, { auth: true, fy: true });
+
+/* ── one person's attendance, doctors; one doctor ── */
+
+export type AttendanceStatus = 'NOT_YET' | 'BEFORE_JOINING' | 'NOT_EMPLOYED' | 'HOLIDAY' | 'WEEKLY_OFF' | 'LEAVE' | 'STRIKE' | 'PRESENT' | 'ABSENT' | 'UNKNOWN';
+export type AttendanceMonth = { userId: string; month: string; days: { date: string; status: AttendanceStatus }[]; counts: Record<string, number> };
+export const getMemberAttendance = (userId: string, month: string) => apiGet<AttendanceMonth>(`/team/members/${userId}/attendance${query({ month })}`, { auth: true, fy: true });
+
+export type ServiceTotals = { count: number; totalPaise: number; waiting: number; toDo: number; done: number; rejected: number };
+export type GiftTotals = { count: number; pending: number; done: number; totalPaise: number };
+export type MemberDoctor = {
+  id: string;
+  name: string;
+  specialty: string;
+  clinicName: string | null;
+  routeName: string | null;
+  visitFrequency: number | null;
+  /** The MR who holds the doctor (on a manager's page, whose team's doctor it is). Absent from older servers. */
+  heldBy?: { id: string; name: string };
+  visitsThisMonth: number;
+  lastVisit: string | null;
+  services: ServiceTotals;
+  /** Gifts set aside for the doctor and how many are handed over. Absent from older servers. */
+  gifts?: GiftTotals;
+  /** The day he was first planned, if still owed since. Absent from older servers. */
+  carriedSince?: string | null;
+};
+export type DoctorMonthTotals = { withTarget: number; quota: number; made: number; missed: number; notCalled: number; carried: number };
+export type MemberDoctors = { month: string; items: MemberDoctor[]; totals?: DoctorMonthTotals };
+export const getMemberDoctors = (userId: string, month: string) => apiGet<MemberDoctors>(`/team/members/${userId}/doctors${query({ month })}`, { auth: true, fy: true });
+
+/** The doctors list's filters, which the person's Overview card also opens. */
+export type DoctorFilter = 'ALL' | 'NO_CALL' | 'BEHIND' | 'CARRIED';
+export const matchesDoctorFilter = (d: MemberDoctor, f: DoctorFilter): boolean =>
+  f === 'ALL' ? true : f === 'NO_CALL' ? !!d.visitFrequency && d.visitsThisMonth === 0 : f === 'BEHIND' ? !!d.visitFrequency && d.visitsThisMonth < d.visitFrequency : !!d.carriedSince;
+
+export type TeamDoctorDetail = {
+  doctor: { id: string; name: string; specialty: string; clinicName: string | null; phone: string | null; address: string; visitFrequency: number | null; routeName: string | null };
+  heldBy: { id: string; name: string; employeeCode: string };
+  month: string;
+  visitsThisMonth: number;
+  calls: { date: string; at: string; remarks: string | null; geofence: string }[];
+  gifts?: { totals: GiftTotals; items: { id: string; productName: string; amountPaise: number; status: 'PENDING' | 'DONE'; allocatedAt: string; completedAt: string | null }[] };
+  services: { totals: ServiceTotals; items: { id: string; serviceType: string; amountPaise: number; remarks: string | null; status: string; doneAt: string | null; askedBy: string; createdAt: string }[] };
+};
+export const getTeamDoctor = (doctorId: string, month: string) => apiGet<TeamDoctorDetail>(`/team/doctors/${doctorId}${query({ month })}`, { auth: true, fy: true });
+
+/** The gift line on a doctor's card: given, pending or none. */
+export const giftLine = (g: GiftTotals | undefined): { text: string; given: boolean } =>
+  !g || g.count === 0 ? { text: 'No gift', given: false } : g.pending === 0 ? { text: `Gift given (${g.done}) · ₹${Math.round(g.totalPaise / 100).toLocaleString('en-IN')}`, given: true } : { text: `Gift not given yet (${g.pending} of ${g.count} pending)`, given: false };
+
+/** A service's stage in words, from its approval status and whether it was carried out. */
+export const serviceStageText = (status: string, doneAt: string | null): { text: string; accent: Accent } =>
+  doneAt ? { text: 'Done', accent: 'green' } : status === 'REJECTED' ? { text: 'Rejected', accent: 'red' } : status === 'APPROVED' || status === 'MANAGER_APPROVED' ? { text: 'Approved, to do', accent: 'blue' } : status === 'SUBMITTED' ? { text: 'Waiting for approval', accent: 'amber' } : { text: status.toLowerCase(), accent: 'slate' };
+
+/** The plan chip's words and colour, from a Daily Plan status (`null` = no plan). */
+export const PLAN_CHIP: Record<string, { text: string; accent: Accent }> = {
+  APPROVED: { text: 'Plan approved', accent: 'green' },
+  MANAGER_APPROVED: { text: 'Plan approved', accent: 'green' },
+  SUBMITTED: { text: 'Plan waiting', accent: 'amber' },
+  DRAFT: { text: 'Plan not sent', accent: 'red' },
+  REJECTED: { text: 'Plan sent back', accent: 'red' },
+  WITHDRAWN: { text: 'Plan withdrawn', accent: 'red' },
+  REOPENED: { text: 'Plan reopened', accent: 'amber' },
+};
+/**
+ * The Daily plan chip. A draft is only what the Tour Plan wrote, so it has no status: `null` (the card shows the route as "Tour Plan"); after the day's
+ * submit time it reads "Daily plan not submitted". `null` plan = no daily plan at all.
+ */
+export function dailyPlanChip(plan: { status: string; deadlinePassed?: boolean } | null | undefined): { text: string; accent: Accent } | null {
+  if (!plan) return null;
+  if (plan.status === 'DRAFT') return plan.deadlinePassed ? { text: 'Daily plan not submitted', accent: 'red' } : null;
+  const known = DAILY_CHIP[plan.status];
+  return known ?? { text: `Daily plan ${plan.status.toLowerCase()}`, accent: 'slate' };
+}
+const DAILY_CHIP: Record<string, { text: string; accent: Accent }> = {
+  APPROVED: { text: 'Daily plan approved', accent: 'green' },
+  MANAGER_APPROVED: { text: 'Daily plan approved', accent: 'green' },
+  SUBMITTED: { text: 'Daily plan waiting', accent: 'amber' },
+  REJECTED: { text: 'Daily plan sent back', accent: 'red' },
+  WITHDRAWN: { text: 'Daily plan withdrawn', accent: 'red' },
+  REOPENED: { text: 'Daily plan reopened', accent: 'amber' },
+};
+/** A Tour Plan (the month) chip. */
+export const tourPlanChip = (status: string | null | undefined): { text: string; accent: Accent } =>
+  !status ? { text: 'Tour Plan not sent', accent: 'slate' } : status === 'APPROVED' || status === 'MANAGER_APPROVED' ? { text: 'Tour Plan approved', accent: 'green' } : status === 'SUBMITTED' ? { text: 'Tour Plan waiting', accent: 'amber' } : status === 'DRAFT' ? { text: 'Tour Plan not sent', accent: 'slate' } : { text: `Tour Plan ${status.toLowerCase()}`, accent: 'red' };
+
+export const planChip = (status: string | null | undefined) => (status ? (PLAN_CHIP[status] ?? { text: status, accent: 'slate' as const }) : { text: 'No plan', accent: 'slate' as const });
+
+/** The report chip's words and colour. A report is approved on its own, so APPROVED reads "Auto-approved" when nobody decided it. */
+export const REPORT_CHIP: Record<string, { text: string; accent: Accent }> = {
+  APPROVED: { text: 'Report approved', accent: 'green' },
+  MANAGER_APPROVED: { text: 'Report approved', accent: 'green' },
+  SUBMITTED: { text: 'Report sent', accent: 'blue' },
+  DRAFT: { text: 'Report not sent', accent: 'amber' },
+  REJECTED: { text: 'Report sent back', accent: 'red' },
+};
+export const reportChip = (status: string | null | undefined) => (status ? (REPORT_CHIP[status] ?? { text: status, accent: 'slate' as const }) : { text: 'No report', accent: 'slate' as const });
+
 /* ── plans ── */
 
 export type TeamPlanRow = {
@@ -172,6 +324,8 @@ export const getTeamOrders = (p: { from: string; to: string; scope?: TeamScopeFi
 export type SecondaryState = 'NOT_ENTERED' | 'DRAFT' | 'PENDING' | 'APPROVED' | 'REJECTED';
 
 export type TeamStockRow = {
+  /** Units issued onward in the month, from approved rows. Absent from older servers. */
+  secondaryUnits?: number;
   user: TeamUser;
   missingOutlets: { type: 'CHEMIST' | 'DISTRIBUTOR'; id: string; name: string }[];
   secondary: SecondaryState;
@@ -267,3 +421,26 @@ export const SECONDARY_STATE_TEXT: Record<SecondaryState, string> = {
 
 /** A person outside the downline is a 403, never an empty list. */
 export const NOT_IN_TEAM_TEXT = 'This person is not in your team.';
+
+/* ── the team's expenses for a month ── */
+
+export type ExpenseState = 'NOT_SENT' | 'WAITING' | 'APPROVED' | 'SENT_BACK';
+export type TeamExpenseRow = {
+  user: TeamUser;
+  status: ExpenseState;
+  taPaise: number;
+  daPaise: number;
+  otherPaise: number;
+  totalPaise: number;
+  /** A direct report's sent month: decide it in Approvals. */
+  waitingOnYou: boolean;
+};
+export const getTeamExpenses = (p: { month: string; status?: ExpenseState }) =>
+  apiGet<{ month: string; total: number; items: TeamExpenseRow[] }>(`/team/expenses${query(p)}`, { auth: true, fy: true });
+
+export const EXPENSE_STATE_TEXT: Record<ExpenseState, { text: string; accent: Accent }> = {
+  NOT_SENT: { text: 'Not sent', accent: 'slate' },
+  WAITING: { text: 'Waiting', accent: 'amber' },
+  APPROVED: { text: 'Approved', accent: 'green' },
+  SENT_BACK: { text: 'Sent back', accent: 'red' },
+};

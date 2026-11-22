@@ -57,11 +57,10 @@ export const KIND_LABEL: Record<string, string> = {
   DOCTOR_SERVICE: 'Doctor service',
   EXPENSE_MONTH: 'Monthly expenses',
   SECONDARY_SALES: 'Secondary sales',
-  STOCK_COUNT: 'Distributor stock counts',
 };
 
 /** The request types a manager can filter by, in the order the chips show them. */
-export const APPROVAL_KINDS = ['DAILY_PLAN', 'MONTHLY_PLAN', 'DCR', 'LEAVE', 'EXPENSE_MONTH', 'NEW_DOCTOR', 'NEW_CHEMIST', 'DOCTOR_SERVICE', 'STOCK_COUNT', 'SECONDARY_SALES'] as const;
+export const APPROVAL_KINDS = ['DAILY_PLAN', 'MONTHLY_PLAN', 'DCR', 'LEAVE', 'EXPENSE_MONTH', 'NEW_DOCTOR', 'NEW_CHEMIST', 'DOCTOR_SERVICE', 'SECONDARY_SALES'] as const;
 export const kindLabel = (kind: string) => KIND_LABEL[kind] ?? kind;
 
 export const STATUS_LABEL: Record<ApprovalStatus, string> = {
@@ -86,7 +85,11 @@ export const isOneApproval = (r: { kind: string; workflow?: string }) => r.workf
  * The status in words. A one-approval request waits "for approval" (the manager or Admin) and is never "with Admin"; an older one
  * left at `MANAGER_APPROVED` reads as approved, as the server's gate treats it.
  */
-export function statusLabel(r: { kind: string; workflow?: string; status: ApprovalStatus }): string {
+/** A request nobody had to decide (the daily report is approved by the system when it is sent): shown "Auto-approved", not "Approved". */
+export const isAutoApproved = (r: { status: ApprovalStatus; lastAction?: { authority: string } | null }) => r.status === 'APPROVED' && r.lastAction?.authority === 'AUTO';
+
+export function statusLabel(r: { kind: string; workflow?: string; status: ApprovalStatus; lastAction?: { authority: string } | null }): string {
+  if (isAutoApproved(r)) return 'Auto-approved';
   if (!isOneApproval(r)) return STATUS_LABEL[r.status];
   if (r.status === 'SUBMITTED') return 'Waiting for approval';
   if (r.status === 'MANAGER_APPROVED') return 'Approved';
@@ -135,6 +138,19 @@ export const LATE_APPROVAL_TEXT = 'This can’t be approved any more: its deadli
 
 export const isLateApproval = (status: number, message: string, code?: unknown) =>
   code === 'LEAVE_APPROVAL_LATE' || code === 'EXPENSE_APPROVAL_LATE' || (status === 409 && /already started|deadline to approve|no longer be approved/i.test(message));
+
+/** A deciding action (approve, reject, reopen) on a month whose salary is final is refused `409 PAYROLL_FINALIZED` (docs/mobile/dcr.md rule 13). */
+export const PAYROLL_FINALIZED_TEXT = 'This month’s salary is already final, so this can’t be decided or changed any more. Ask Admin.';
+
+export const isPayrollFinalized = (status: number, message: string, code?: unknown) =>
+  code === 'PAYROLL_FINALIZED' || (status === 409 && /salary .* (already )?final/i.test(message));
+
+/** The wording for a failed decision: the month-lock and deadline refusals are explained, anything else is the server's own text. */
+export function decisionErrorText(err: { status: number; message: string; data?: Record<string, unknown> | undefined }, step: 'approve' | 'reject' | 'withdraw' | string): string | null {
+  if (isPayrollFinalized(err.status, err.message, err.data?.code)) return PAYROLL_FINALIZED_TEXT;
+  if (step === 'approve' && isLateApproval(err.status, err.message, err.data?.code)) return LATE_APPROVAL_TEXT;
+  return null;
+}
 
 export type BulkResult =
   | { requestId: string; ok: true; status: ApprovalStatus }
@@ -198,6 +214,8 @@ export type DcrDoctorCall = CallBase & {
   doctorId: string;
   doctorName: string;
   samples: { productName: string; quantity: number }[];
+  /** LBL given in the call; absent from older servers. */
+  lbl?: { productName: string }[];
   /** The day's plan lists doctors and this one wasn't among them. */
   notInPlan?: boolean;
 };
@@ -252,7 +270,7 @@ export type DailyPlanRecord = PlanDayView & {
   planDate: string;
   source: 'MANUAL' | 'MONTHLY';
   /** The doctors to call (`carriedFrom` = a missed call still owed). Absent from older servers. */
-  doctors?: { doctorId: string; carriedFrom: string | null }[];
+  doctors?: { doctorId: string; carriedFrom: string | null; /** Absent from older servers. */ name?: string }[];
   /** The plan's routes named and typed. Absent from older servers. */
   routes?: NamedRoute[];
 };
@@ -294,11 +312,25 @@ export type DoctorRecord = {
 };
 export const getDoctorRecord = (id: string) => apiGet<DoctorRecord>(`/field-master-data/doctors/${id}`);
 
+/** A chemist a manager is deciding on (`GET /field-master-data/chemists/:id/review`: added by, or held by, someone below them). */
+export type ChemistRecord = {
+  id: string;
+  name: string;
+  address: string;
+  phone?: string | null;
+  location: { latitude: number; longitude: number } | null;
+  capturedLocation: { latitude: number; longitude: number } | null;
+  status: string;
+};
+export const getChemistReview = (id: string) => apiGet<ChemistRecord>(`/field-master-data/chemists/${id}/review`);
+
 export type DoctorServiceRecord = {
   id: string;
   doctorName: string;
   serviceType: string;
   amountPaise: number;
   remarks: string | null;
+  /** Who asked, named (on a team read). */
+  userName?: string;
 };
 export const getDoctorServiceRecord = (id: string) => apiGet<DoctorServiceRecord>(`/field-activity/doctor-services/${id}`);

@@ -3,6 +3,8 @@ import { isEditableBySubmitter } from '@/modules/approval/approval.public.js';
 import type { TransactionRunnerPort } from '@/shared/db/transaction.port.js';
 import { AppError } from '@/shared/errors/AppError.js';
 import type { ApprovalKindDefinition } from '@/modules/approval/approval.public.js';
+import { makeDailyPlanMirrorHandler } from '../dailyToMonthMirror.js';
+import { PlanDayLocks } from '../dayLocks.js';
 import { makeMonthlyPlanInheritHandler } from '../monthlyPlanInheritHandler.js';
 import { AmendDailyPlanUseCase } from './amendDailyPlan.usecase.js';
 import type { ApprovalsPort } from '../../domain/approvals.port.js';
@@ -136,6 +138,7 @@ export class FakeMonthlyPlans implements MonthlyPlanRepositoryPort {
       planMonth,
       entries,
       amendments: existing?.amendments ?? [],
+      ...(existing?.approvedEntries ? { approvedEntries: existing.approvedEntries } : {}),
       revision: (existing?.revision ?? 0) + 1,
       lateResubmits: existing?.lateResubmits ?? 0,
       updatedAt: new Date(),
@@ -149,6 +152,10 @@ export class FakeMonthlyPlans implements MonthlyPlanRepositoryPort {
     const next = { ...plan, entries, revision: plan.revision + 1, amendments: [...plan.amendments, amendment], updatedAt: amendment.at };
     this.rows.set(id, next);
     return next;
+  }
+  async recordApproved(id: string, entries: MonthlyPlanEntry[]) {
+    const plan = this.rows.get(id);
+    if (plan) this.rows.set(id, { ...plan, approvedEntries: entries });
   }
   async deleteById(id: string, revision: number) {
     const plan = this.rows.get(id);
@@ -271,12 +278,12 @@ export class FakeApprovals implements ApprovalsPort {
     const request = this.requests.get(`${kind}:${recordId}`);
     if (!request) throw new Error('no request');
     const history =
-      status === 'REJECTED'
+      status === 'REJECTED' || status === 'WITHDRAWN'
         ? [
             ...request.history,
             {
-              action: 'REJECT' as const,
-              authority: 'MANAGER' as const,
+              action: status === 'REJECTED' ? ('REJECT' as const) : ('WITHDRAW' as const),
+              authority: status === 'REJECTED' ? ('MANAGER' as const) : ('SUBMITTER' as const),
               actorId: 'manager',
               actorRole: 'FIELD' as const,
               comment: 'no',
@@ -358,6 +365,15 @@ export class FakeRoutes {
     await this.onList?.();
     return (this.byUser.get(userId) ?? []).map((id) => ({ id, routeType: this.types.get(id) ?? ('HQ' as const) }));
   }
+  /** One batch for a whole downline: the union of what each of them holds, each route once. */
+  async listRoutesForUsers(userIds: string[]) {
+    await this.onList?.();
+    const ids = [...new Set(userIds.flatMap((u) => this.byUser.get(u) ?? []))];
+    return ids.map((id) => ({ id, name: `Route ${id}`, hqId: 'hq-1', hqName: 'HQ 1', routeType: this.types.get(id) ?? ('HQ' as const) }));
+  }
+  async listHoldersOfRoutes(routeIds: string[]) {
+    return [...this.byUser.entries()].flatMap(([userId, held]) => held.filter((r) => routeIds.includes(r)).map((routeId) => ({ routeId, userId })));
+  }
   /** Any id is a route named after it, except `gone` (unknown). */
   async getRoute(routeId: string) {
     return routeId === 'gone' ? null : { id: routeId, name: `Route ${routeId}`, routeType: this.types.get(routeId) ?? ('HQ' as const) };
@@ -409,30 +425,31 @@ export function planningKit(clock: Clock) {
   /** Unbound: no day is locked. A test that needs off days binds its own list. */
   const offDays = new OffDays();
   const views = new PlanViews(approvals, grants, deadlines, offDays);
-  const submitter = new PlanSubmitter(users, routes, approvals, grants, inlineTransactions, clock.now);
+  const scope = new ManagerScope(users, config, routes);
+  const submitter = new PlanSubmitter(users, routes, approvals, grants, inlineTransactions, clock.now, scope);
   approvals.registerKind({
     kind: 'MONTHLY_PLAN',
     finalApproverRoles: ['ADMIN'],
-    onStatusChange: makeMonthlyPlanInheritHandler(monthlyPlans, dailyPlans, approvals, deadlines, offDays),
+    onStatusChange: makeMonthlyPlanInheritHandler(monthlyPlans, dailyPlans, approvals, deadlines, offDays, new PlanDayLocks(dailyPlans, approvals, deadlines)),
   });
+  approvals.registerKind({ kind: 'DAILY_PLAN', finalApproverRoles: ['ADMIN'], onStatusChange: makeDailyPlanMirrorHandler(dailyPlans, monthlyPlans, deadlines) });
   /** Dates (`userId:YYYY-MM-DD`) whose DCR the test says is already submitted. */
   const reported = new Set<string>();
   /** Months (`userId:YYYY-MM`) whose Monthly Plan the test says is not approved; every other month is. */
   const monthlyBlocked = new Set<string>();
   const monthlyApproved: MonthlyApprovedCheck = async (u, m) => !monthlyBlocked.has(`${u}:${m}`);
-  const scope = new ManagerScope(users, config);
-  const amend = new AmendDailyPlanUseCase(dailyPlans, users, submitter, deadlines, views, () => async (u, d) => reported.has(`${u}:${d}`), scope, approvals);
+  const amend = new AmendDailyPlanUseCase(dailyPlans, users, submitter, deadlines, views, () => async (u, d) => reported.has(`${u}:${d}`), scope, approvals, undefined, monthlyPlans);
   /** Each user's visible doctors, and the calls they made (`userId` → `{ doctorId, date }`), as the test sets them. */
   const doctors = new Map<string, Array<{ id: string; routeId: string }>>();
   const calls: Array<{ userId: string; doctorId: string; date: string }> = [];
   const carryOver = new CarryOver(dailyPlans, approvals, config);
   carryOver.bind(
-    { listAssignedDoctors: async (userId) => doctors.get(userId) ?? [] },
+    { listAssignedDoctors: async (userId) => doctors.get(userId) ?? [], getDoctorNames: async (ids) => ids.map((id) => ({ id, name: `Dr ${id}` })) },
     async (userId, { from, to }) => calls.filter((c) => c.userId === userId && c.date >= from && c.date <= to).map((c) => c.doctorId),
   );
   const setDoctors = new SetDailyPlanDoctorsUseCase(dailyPlans, approvals, carryOver, views, scope);
   const teamSuggest = new SuggestFromTeamUseCase(dailyPlans, monthlyPlans, approvals, users, carryOver, scope);
-  const setDay = new SetDailyPlanUseCase(dailyPlans, approvals, users, submitter, carryOver, scope, teamSuggest, views);
+  const setDay = new SetDailyPlanUseCase(dailyPlans, approvals, users, submitter, carryOver, scope, views);
   return { offDays, scope, setDay, teamSuggest, doctors, calls, carryOver, setDoctors, users, routes, approvals, config, dailyPlans, monthlyPlans, grants, deadlines, views, submitter, amend, reported, monthlyBlocked, monthlyApproved };
 }
 

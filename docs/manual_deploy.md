@@ -4,6 +4,8 @@ Before automating this with CI/CD, deploy the staging VM by hand once, to prove 
 correctly provisioned. Written for `apps/api` today — the only app that exists
 ([`roadmap.md`](roadmap.md)); it grows a `web` section once `apps/web` is scaffolded (phase 9).
 
+Deploying a new release to a server that already runs the API and web under PM2 (`/opt/edhas/app`) is a shorter flow: see [`deploy_pm2.md`](deploy_pm2.md).
+
 Assumes a Debian-based VM (Ubuntu 22.04/24.04), the common default across AWS EC2,
 DigitalOcean, Hetzner, etc.
 
@@ -83,7 +85,7 @@ cp apps/api/.env.prod.example apps/api/.env.prod
 #   - MONGO_URI: the staging Atlas connection string from Step 5
 #   - CORS_ORIGINS: this VM's own origin, the portal's own origin, e.g. http://your_staging_vm_ip:3001 —
 #     the example ships http://localhost:3001, which is the local dev origin only.
-#     In production add https://www.edhashealth.com too (comma-separated): the public account-deletion form lives there
+#     In production add https://www.edhas.co.in too (comma-separated): the public account-deletion form lives there
 ```
 
 ## Step 7 — Build and run the stack
@@ -287,6 +289,30 @@ It turns EPF and ESI into deductions, adds HRA, Conveyance and a mandatory Profe
 
 ---
 
+## Step 9h — Chemists by assignment, and routes off managers (once, when upgrading past 2026-11-16)
+
+Two scripts, **run by hand**, never automatically. Both are a dry run unless given `--apply --confirm-db=<database name>`. Take a `mongodump` first.
+
+1. **Before** the new release goes live — so no MR loses a chemist when "on my routes" stops deciding:
+
+   ```bash
+   docker compose -f docker-compose.prod.yml run --rm api pnpm --filter @edhas/api backfill:chemist-assignments
+   docker compose -f docker-compose.prod.yml run --rm api pnpm --filter @edhas/api backfill:chemist-assignments -- --apply --confirm-db=<dbname>
+   ```
+
+   It assigns every active chemist to each active field employee who holds its route today. Run twice, it changes nothing the second time.
+
+2. **After** the release is live — ends the route rows that were copied onto managers (only where someone below them also holds the route and the manager has no doctor of their own there; the rest is listed, not touched):
+
+   ```bash
+   docker compose -f docker-compose.prod.yml run --rm api pnpm --filter @edhas/api cleanup:manager-routes
+   docker compose -f docker-compose.prod.yml run --rm api pnpm --filter @edhas/api cleanup:manager-routes -- --apply --confirm-db=<dbname>
+   ```
+
+   Read the dry run's per-manager counts before applying. Ended rows stay as history.
+
+---
+
 ## Updating a running deploy
 
 ```bash
@@ -331,9 +357,9 @@ Until it is re-run, the reminders use their defaults (every setting is read with
 ## Admin forgot-password email (2026-10-15)
 
 1. In the Google account that will send the mail: turn on 2-step verification, then create an **App password** (Google Account → Security → App passwords).
-2. In `apps/api/.env.prod` set `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=465`, `SMTP_USER=<that address>`, `SMTP_PASSWORD=<the app password>`, `MAIL_FROM=<same address>`, `PASSWORD_RESET_OWNER_EMAIL=<the owner's address; whoever reads it can take over any Admin account>` and, if you want a different cap, `PASSWORD_RESET_DAILY_LIMIT` (default 3 codes in 24 hours for all Admins together). Never commit them. Without `PASSWORD_RESET_OWNER_EMAIL` the feature is off.
+2. In `apps/api/.env.prod` set `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=465`, `SMTP_USER=<that address>`, `SMTP_PASSWORD=<the app password>`, `MAIL_FROM=<same address>`, and, if you want a different cap, `PASSWORD_RESET_DAILY_LIMIT` (default 3 codes in 24 hours for all Admins together). Never commit them. The code goes to the email on the person's own record; make sure every Admin has one.
 3. Rebuild and restart: `docker compose -f docker-compose.prod.yml up -d --build`. No seed is needed; these are not Settings.
-4. Try it: sign out, "Forgot password? (Admin)", enter an Admin code; the owner receives the code. Log lines `PASSWORD_RESET_*` say why nothing was sent.
+4. Try it: sign out, "Forgot password? (Admin)", enter an Admin code; the Admin receives the code at their own email. Log lines `PASSWORD_RESET_*` say why nothing was sent.
 
 ## Release 2026-10-22: doctor visits
 

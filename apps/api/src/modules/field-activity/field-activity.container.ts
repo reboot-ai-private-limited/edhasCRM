@@ -15,7 +15,7 @@ import { MongoExpenseAdjustmentAdapter } from './infrastructure/mongoExpenseAdju
 import { FinalizeExpenseMonthsUseCase } from './application/usecases/expenseFinalize.usecase.js';
 import { AdjustExpenseService } from './application/usecases/expenseAdjust.usecase.js';
 import { ExpenseOverviewUseCase, ExpenseReviewService } from './application/usecases/expenseReview.usecase.js';
-import { EXPENSE_MONTH_KIND, ExpenseMonthService } from './application/usecases/expenseMonth.usecase.js';
+import { EXPENSE_MONTH_KIND, ExpenseMonthService, expenseMonthStatusOf } from './application/usecases/expenseMonth.usecase.js';
 import { ExpenseMonthDeadlines } from './application/expenseMonthDeadlines.js';
 import { GrantExpenseMonthUseCase, ListExpenseMonthGrantsUseCase, RevokeExpenseMonthGrantUseCase, monthHasPaidRows } from './application/usecases/expenseMonthGrants.usecase.js';
 import { DcrSubmitDeadline } from './application/dcrSubmitDeadline.js';
@@ -36,8 +36,9 @@ import { GetPaidTaDaTotalUseCase, ListExpensesUseCase, MarkExpensePaidUseCase } 
 import { RunMissedDcrCheckUseCase } from './application/usecases/runMissedDcrCheck.usecase.js';
 import type { LeavePort } from './domain/leave.port.js';
 import { CountDoctorCallsByDayUseCase, CountDoctorCallsUseCase, ListCalledDoctorsUseCase, SummarizeDcrsUseCase } from './application/usecases/dcrReports.usecase.js';
+import { GetDayActivityUseCase } from './application/usecases/getDayActivity.usecase.js';
 import { GetDcrSummaryUseCase } from './application/usecases/getDcrSummary.usecase.js';
-import { AllocateGiftUseCase, CreateAdminDoctorServiceUseCase, DOCTOR_SERVICE_KIND, GetDoctorServiceUseCase, MarkDoctorServiceDoneUseCase, ListDoctorServicesUseCase, ListGiftsUseCase, MarkGiftDoneUseCase, SubmitDoctorServiceUseCase } from './application/usecases/servicesAndGifts.usecase.js';
+import { RequestGiftUseCase, ReviewGiftRequestUseCase, AllocateGiftUseCase, CreateAdminDoctorServiceUseCase, DOCTOR_SERVICE_KIND, GetDoctorServiceUseCase, MarkDoctorServiceDoneUseCase, ListDoctorServicesUseCase, SummariseDoctorServicesUseCase, ListGiftsUseCase, ListServicesForDoctorsUseCase, MarkGiftDoneUseCase, SubmitDoctorServiceUseCase } from './application/usecases/servicesAndGifts.usecase.js';
 import { GeofenceEvaluator } from './application/geofenceEvaluator.js';
 import { LoggingGate } from './application/loggingGate.js';
 import { OverrideGeofenceUseCase } from './application/usecases/overrideGeofence.usecase.js';
@@ -55,6 +56,8 @@ import type { TerritoryPort } from './domain/territory.port.js';
 import type { UserDirectoryPort } from './domain/userDirectory.port.js';
 import type { FieldActivityPublicContract } from './field-activity.public.js';
 import { MongoDoctorGiftAdapter, MongoDoctorServiceAdapter } from './infrastructure/mongoServiceGift.adapter.js';
+import { MongoSampleRequestAdapter } from './infrastructure/mongoSampleRequest.adapter.js';
+import { CancelSampleRequestUseCase, CreateSampleRequestUseCase, ListSampleRequestsUseCase, MarkSampleRequestDoneUseCase, SampleAccountUseCase } from './application/usecases/sampleRequests.usecase.js';
 import { CloudinaryProofStorage } from './infrastructure/cloudinaryProofStorage.adapter.js';
 import { ExpenseProof } from './application/expenseProof.js';
 import { MongoDcrAdapter } from './infrastructure/mongoDcr.adapter.js';
@@ -110,6 +113,7 @@ export function buildFieldActivityContainer(
   const expenseMonths = new MongoExpenseMonthAdapter();
   const services = new MongoDoctorServiceAdapter();
   const gifts = new MongoDoctorGiftAdapter();
+  const sampleRequests = new MongoSampleRequestAdapter();
 
   // A DCR goes manager, then Admin (client F1). Past the manager it earns its TA/DA; sent back, the unpaid computed rows are cancelled.
   const taDa = new TaDaLifecycle(dcrs, planning, territory, users, expenses, config);
@@ -118,7 +122,8 @@ export function buildFieldActivityContainer(
   const dcrDeadline = new DcrSubmitDeadline(config);
   approvals.registerKind({
     kind: DCR_KIND,
-    finalApproverRoles: ['ADMIN'],
+    finalApproverRoles: ['HR', 'ADMIN'],
+    overrideRoles: ['HR', 'ADMIN'],
     describeRecords: describeEach((id) => dcrs.findById(id), (dcr) => ({ title: dayTitle(dcr.reportDate), subtitle: null })),
     onStatusChange: async (change, ctx) => {
       const dcr = await dcrs.findById(change.recordId);
@@ -128,7 +133,7 @@ export function buildFieldActivityContainer(
   });
 
   // A Service an MR asks for is approved once, by the manager or Admin; nothing else happens on approval — the status is its request's.
-  approvals.registerKind({ kind: DOCTOR_SERVICE_KIND, finalApproverRoles: ['ADMIN'], managerOnly: true, describeRecords: describeEach((id) => services.findById(id), (service) => ({ title: serviceTypeTitle(service.serviceType), subtitle: null })) });
+  approvals.registerKind({ kind: DOCTOR_SERVICE_KIND, finalApproverRoles: ['HR', 'ADMIN'], overrideRoles: ['HR', 'ADMIN'], managerOnly: true, describeRecords: describeEach((id) => services.findById(id), (service) => ({ title: serviceTypeTitle(service.serviceType), subtitle: null })) });
 
   // 2. Use cases
   const clock = new DcrClock(config);
@@ -138,7 +143,7 @@ export function buildFieldActivityContainer(
   const expenseGrants = new LateGrantsExpenseAdapter(lateGrants);
   const expenseAdjustments = new MongoExpenseAdjustmentAdapter();
   const monthService = new ExpenseMonthService(expenses, expenseMonths, users, approvals, clock, config, new MongooseTransactionRunner(), proofStorage, expenseGrants, new ExpenseMonthDeadlines(config));
-  approvals.registerKind({ kind: EXPENSE_MONTH_KIND, finalApproverRoles: ['ADMIN'], managerOnly: true, describeRecords: describeEach((id) => expenseMonths.findById(id), (record) => ({ title: monthTitle(record.month), subtitle: null })), onStatusChange: (change, ctx) => monthService.onStatusChange(change.recordId, change.status, ctx) });
+  approvals.registerKind({ kind: EXPENSE_MONTH_KIND, finalApproverRoles: ['HR', 'ADMIN'], overrideRoles: ['HR', 'ADMIN'], managerOnly: true, describeRecords: describeEach((id) => expenseMonths.findById(id), (record) => ({ title: monthTitle(record.month), subtitle: null })), onStatusChange: (change, ctx) => monthService.onStatusChange(change.recordId, change.status, ctx) });
   const dcrLate = new LateGrantsDcrAdapter(lateGrants, dcrDeadline, clock.now);
   const gate = new LoggingGate(users, planning, approvals, dcrs, clock, dcrLate, monthLock);
   const views = new DcrViews(approvals);
@@ -150,6 +155,7 @@ export function buildFieldActivityContainer(
   const countDoctorCalls = new CountDoctorCallsUseCase(dcrs, approvals, doctorCalls);
   const countDoctorCallsByDay = new CountDoctorCallsByDayUseCase(dcrs, approvals, doctorCalls, config);
   const paidTaDa = new GetPaidTaDaTotalUseCase(expenses, clock);
+  const dayActivity = new GetDayActivityUseCase(dcrs, views, doctorCalls, chemistCalls, followups, master);
   const dcrSummary = new GetDcrSummaryUseCase(dcrs, views, doctorCalls, chemistCalls, followups, expenses);
 
   // The day's calls and follow-ups, each checked against Field Master Data and Territory as they are at sync.
@@ -213,6 +219,26 @@ export function buildFieldActivityContainer(
       listReportedDates: (userId, from, to) => listReportedDates.execute(userId, from, to),
       getPaidTaDaTotal: (userId, month) => paidTaDa.execute(userId, month),
       summarizeExpenses: (range) => expenses.summarizeByMonth(range),
+      getExpenseStatement: async (userId, month) => {
+        const st = await monthService.statement({ id: userId, role: 'FIELD' } as never, userId, month);
+        return { status: st.status, paidPaise: st.paidPaise, totals: st.totals, days: st.days.map((d) => ({ date: d.date, taPaise: d.taPaise, daPaise: d.daPaise, otherPaise: d.otherPaise, totalPaise: d.totalPaise, others: d.others.map((o) => ({ amountPaise: o.amountPaise, remarks: o.remarks })) })) };
+      },
+      listExpenseMonthSummaries: async (userIds, month) => {
+        if (userIds.length === 0) return [];
+        const sums = new Map((await expenses.summarizeClaimedByMonth(monthRange(month))).filter((s) => s.month === month).map((s) => [s.userId, s]));
+        const records = await expenseMonths.listForUsers(userIds, month);
+        const requests = await approvals.listForRecords(EXPENSE_MONTH_KIND, records.map((r) => r.id));
+        const requestOf = new Map(requests.map((r) => [r.recordId, r]));
+        const recordOf = new Map(records.map((r) => [r.userId, r]));
+        return userIds.map((userId) => {
+          const s = sums.get(userId);
+          const record = recordOf.get(userId);
+          const taPaise = s?.taPaise ?? 0;
+          const daPaise = s?.daPaise ?? 0;
+          const otherPaise = s?.reimbursementPaise ?? 0;
+          return { userId, status: record ? expenseMonthStatusOf(requestOf.get(record.id) ?? null) : ('DRAFT' as const), taPaise, daPaise, otherPaise, totalPaise: taPaise + daPaise + otherPaise };
+        });
+      },
       getExpenseMonthState: async (userId, month) => {
         const [record, rows] = await Promise.all([expenseMonths.find(userId, month), monthHasPaidRows(expenses, userId, month)]);
         return { submitted: record?.status === 'SUBMITTED', finalized: Boolean(record?.finalizedAt), hasPaid: rows };
@@ -234,6 +260,13 @@ export function buildFieldActivityContainer(
       countDoctorCalls: (range) => countDoctorCalls.execute(range),
       listAcceptedExpenses: (f) => expenses.listAccepted({ from: f.from, to: f.to, ...(f.userId && { userId: f.userId }) }, f.limit ?? 2000),
       getDcrSummary: (userId, range) => dcrSummary.execute(userId, range),
+      getDayActivity: (userIds, date) => dayActivity.execute(userIds, date),
+      getActivityRange: (userId, range) => dayActivity.range(userId, range),
+      listServicesForDoctors: (doctorIds) => new ListServicesForDoctorsUseCase(services, approvals, master, users).execute(doctorIds),
+      listGiftsForDoctors: async (doctorIds) =>
+        doctorIds.length === 0
+          ? []
+          : (await gifts.list({ doctorIds }, 5000)).map((g) => ({ id: g.id, doctorId: g.doctorId, productName: g.productName, amountPaise: g.amountPaise, status: g.status, origin: g.origin, allocatedAt: g.allocatedAt, completedAt: g.completedAt })),
     },
     buildRouter: () =>
       buildFieldActivityRouter(
@@ -242,11 +275,19 @@ export function buildFieldActivityContainer(
           listAll: new ListAllDcrsUseCase(dcrs, users, views),
           listTeam: new ListTeamDcrsUseCase(dcrs, users, views),
           adminService: new CreateAdminDoctorServiceUseCase(master, services),
-          listServices: new ListDoctorServicesUseCase(services, approvals, master),
-          getService: new GetDoctorServiceUseCase(services, approvals, master),
+          listServices: new ListDoctorServicesUseCase(services, approvals, master, users),
+          summariseServices: new SummariseDoctorServicesUseCase(new ListDoctorServicesUseCase(services, approvals, master, users), users, () => clock.dateConverter()),
+          getService: new GetDoctorServiceUseCase(services, approvals, master, users),
           markServiceDone: new MarkDoctorServiceDoneUseCase(services, approvals, master),
           allocateGift: new AllocateGiftUseCase(master, gifts),
-          listGifts: new ListGiftsUseCase(gifts, master),
+          listGifts: new ListGiftsUseCase(gifts, master, users),
+          requestGift: new RequestGiftUseCase(master, gifts),
+          reviewGift: new ReviewGiftRequestUseCase(gifts),
+          createSampleRequest: new CreateSampleRequestUseCase(sampleRequests, master, users),
+          cancelSampleRequest: new CancelSampleRequestUseCase(sampleRequests),
+          listSampleRequests: new ListSampleRequestsUseCase(sampleRequests, master, users),
+          markSampleRequestDone: new MarkSampleRequestDoneUseCase(sampleRequests, master, users),
+          sampleAccount: new SampleAccountUseCase(sampleRequests, sampleRequests, master, users),
           listExpenses: new ListExpensesUseCase(expenses, users),
           markPaid: new MarkExpensePaidUseCase(expenses, config),
           expenseMonths: monthService,

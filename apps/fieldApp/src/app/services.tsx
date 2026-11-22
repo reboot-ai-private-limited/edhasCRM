@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { ChoiceChips } from '@/components/choice-chips';
 import { Notice } from '@/components/notice';
+import { NumberedRow } from '@/components/numbered-row';
 import { FormField } from '@/components/form-field';
 import { OutletPicker } from '@/components/outlet-picker';
 import { PrimaryButton } from '@/components/primary-button';
@@ -13,6 +14,9 @@ import { ThemedText } from '@/components/themed-text';
 import { CardSection, IconChip, InfoCard, Pill, SummaryStrip, sym } from '@/components/ui-cards';
 import { Spacing } from '@/constants/theme';
 import { useCurrentUser } from '@/hooks/use-current-user';
+import { useDebounced } from '@/hooks/use-debounced';
+import { useWindowed } from '@/hooks/use-windowed';
+import { useSessionUser } from '@/lib/session';
 import { useDoctorPicker } from '@/hooks/use-doctor-picker';
 import { useFormErrors } from '@/hooks/use-form-errors';
 import { listAllTeamDoctors, type TeamDoctor } from '@/lib/added-doctors';
@@ -20,7 +24,8 @@ import { ApiError, NetworkError } from '@/lib/api';
 import { withdrawRequest } from '@/lib/marketing';
 import { formatRupees, rupeesToPaise } from '@/lib/money';
 import { getRejectionReason } from '@/lib/planning';
-import { listMyServices, serviceStage, type ServiceView } from '@/lib/services';
+import { downloadServicesReport, listServices, SERVICE_TYPE_LABEL, serviceStage, totalServices, type ServiceView } from '@/lib/services';
+import { DownloadMenu } from '@/components/download-menu';
 import {
   createRecord,
   getRecord,
@@ -37,13 +42,9 @@ import { useCachedFetch } from '@/offline/cached-fetch';
 import { formatWhen } from '@/offline/day';
 import type { DoctorServiceType, FieldActivitySnapshot, FieldMasterDataSnapshot } from '@/types/sync';
 
-const TYPES: { value: DoctorServiceType; label: string }[] = [
-  { value: 'TOUR_PACKAGE', label: 'Tour package' },
-  { value: 'GIFT', label: 'Gift' },
-  { value: 'ONLINE_PROMOTION', label: 'Online promotion' },
-  { value: 'OTHERS', label: 'Others' },
-];
-const TYPE_LABEL = Object.fromEntries(TYPES.map((t) => [t.value, t.label])) as Record<DoctorServiceType, string>;
+// What a new request can be (2026-11-19); the two older types only label old rows.
+const TYPES: { value: DoctorServiceType; label: string }[] = (['HONORARIUM', 'CME', 'TRAINING', 'ONLINE_PROMOTION', 'OTHERS'] as const).map((value) => ({ value, label: SERVICE_TYPE_LABEL[value] }));
+const TYPE_LABEL = SERVICE_TYPE_LABEL;
 
 type ServiceRow = ServiceView;
 type ServicePayload ={ doctorId: string; serviceType: DoctorServiceType; amountPaise: number; remarks: string | null };
@@ -68,7 +69,7 @@ export default function ServicesScreen() {
 
   const [editing, setEditing] = useState<OutboxRecord | 'new' | null>(null);
   const [doctorId, setDoctorId] = useState<string | null>(null);
-  const [type, setType] = useState<DoctorServiceType>('TOUR_PACKAGE');
+  const [type, setType] = useState<DoctorServiceType>('HONORARIUM');
   const [amount, setAmount] = useState('');
   const [remarks, setRemarks] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
@@ -92,16 +93,30 @@ export default function ServicesScreen() {
   const picker = useDoctorPicker(isManager, cachedOptions);
   const unsent = records.filter((r) => !r.deleted && r.status !== 'SYNCED').reverse();
   // The list from the server says whether each approved service was carried out; the offline snapshot is the fallback.
-  const list = useCachedFetch<ServiceView[]>('doctor-services', listMyServices, records.filter((r) => r.status === 'SYNCED').length);
+  const list = useCachedFetch<ServiceView[]>(`doctor-services:${isManager ? 'team' : 'mine'}`, () => listServices(isManager), records.filter((r) => r.status === 'SYNCED').length);
   const sent: ServiceRow[] = list.data ?? (activity.data?.doctorServices ?? []).map((s) => ({ ...s, approval: s.approvalRequestId ? { requestId: s.approvalRequestId, cycle: 0 } : null, doneAt: null, awaitingDone: false }));
 
-  // One doctor's requests, or all of them.
-  const [doctorFilter, setDoctorFilter] = useState('ALL');
-  const doctorsWithRequests = [...new Set(sent.map((s) => s.doctorId))].map((id) => ({ id, name: doctorName(id) }));
-  const shownSent = doctorFilter === 'ALL' ? sent : sent.filter((s) => s.doctorId === doctorFilter);
+  // One list, newest first, with one filter row (decision 2026-11-18). A manager's list holds their own requests and the team's.
+  const me = useSessionUser();
+  // A manager has two tabs: their own requests and the team's (decision 2026-11-18). An MR has only their own.
+  // A manager lands on the team's requests (decision 2026-11-18); until they pick a tab themselves the default follows the role, which may load a moment late.
+  const [picked, setTab] = useState<'MINE' | 'TEAM' | null>(null);
+  const tab: 'MINE' | 'TEAM' = picked ?? (isManager ? 'TEAM' : 'MINE');
+  const [filter, setFilter] = useState<'ALL' | 'WAITING' | 'TODO' | 'DONE' | 'REJECTED'>('ALL');
+  const [search, setSearch] = useState('');
+  // Requests, or one row per doctor with totals (decision-log 2026-11-19).
+  const [view, setView] = useState<'REQUESTS' | 'DOCTORS'>('REQUESTS');
+  const term = useDebounced(search.trim().toLowerCase(), 300);
   // Approved and not carried out = to do; waiting = still with the manager or Admin.
-  const stageOf = (s: ServiceRow) => (s.doneAt ? 'DONE' : s.status === 'APPROVED' ? 'TODO' : s.status === 'SUBMITTED' || s.status === 'MANAGER_APPROVED' ? 'WAITING' : 'OTHER');
-  const waitingCount = sent.filter((s) => stageOf(s) === 'WAITING').length + unsent.length;
+  const stageOf = (s: ServiceRow) => (s.doneAt ? 'DONE' : s.status === 'APPROVED' || s.status === 'MANAGER_APPROVED' ? 'TODO' : s.status === 'SUBMITTED' ? 'WAITING' : s.status === 'REJECTED' ? 'REJECTED' : 'OTHER');
+  const ownerOf = (s: ServiceRow) => (!s.userId || !me || s.userId === me.id ? 'Own' : (s.userName ?? 'Team'));
+  const shownSent = sent
+    .filter((s) => (!isManager || (tab === 'MINE') === (ownerOf(s) === 'Own')))
+    .filter((s) => (filter === 'ALL' || stageOf(s) === filter) && (!term || `${doctorName(s.doctorId)} ${TYPE_LABEL[s.serviceType]} ${s.userName ?? ''}`.toLowerCase().includes(term)))
+    .sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? '') || b.id.localeCompare(a.id));
+  const money = totalServices(shownSent, (s) => s.doctorName || doctorName(s.doctorId));
+  const { visible } = useWindowed(shownSent, `${tab}|${filter}|${term}`);
+  const waitingCount = sent.filter((s) => stageOf(s) === 'WAITING' && ownerOf(s) === 'Own').length + unsent.length;
   const toDoCount = sent.filter((s) => stageOf(s) === 'TODO').length;
   const doneCount = sent.filter((s) => stageOf(s) === 'DONE').length;
 
@@ -109,7 +124,7 @@ export default function ServicesScreen() {
     setMsg(null);
     if (record === 'new') {
       setDoctorId(null);
-      setType('TOUR_PACKAGE');
+      setType('HONORARIUM');
       setAmount('');
       setRemarks('');
     } else {
@@ -269,17 +284,66 @@ export default function ServicesScreen() {
       />
       <View style={styles.sectionHead}>
         <View style={styles.grow}>
-          <ThemedText type="smallBold" style={styles.sectionTitle}>Your requests</ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">Newest first</ThemedText>
+          <ThemedText type="smallBold" style={styles.sectionTitle}>{isManager && tab === 'TEAM' ? 'Team requests' : 'Your requests'}</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">{isManager ? (tab === 'TEAM' ? 'Your team’s, newest first' : 'Yours, newest first') : 'Newest first'}</ThemedText>
         </View>
-        <PrimaryButton label="+ Request" style={styles.newButton} onPress={() => start('new')} />
+        {isManager && tab === 'TEAM' ? null : <PrimaryButton label="+ Request" style={styles.newButton} onPress={() => start('new')} />}
       </View>
 
-      {doctorsWithRequests.length > 1 ? (
-        <ChoiceChips options={[{ value: 'ALL', label: 'All doctors' }, ...doctorsWithRequests.map((d) => ({ value: d.id, label: d.name }))]} value={doctorFilter} onChange={setDoctorFilter} />
+      {isManager ? (
+        <ChoiceChips
+          options={[
+            { value: 'MINE', label: 'My requests' },
+            { value: 'TEAM', label: 'Team requests' },
+          ]}
+          value={tab}
+          onChange={setTab}
+        />
       ) : null}
+      <ChoiceChips
+        options={[
+          { value: 'ALL', label: 'All' },
+          { value: 'WAITING', label: 'Waiting' },
+          { value: 'TODO', label: 'Approved' },
+          { value: 'DONE', label: 'Done' },
+          { value: 'REJECTED', label: 'Rejected' },
+        ]}
+        value={filter}
+        onChange={setFilter}
+      />
+      <TextField label={isManager ? 'Search a doctor, a type or an MR' : 'Search a doctor or a type'} value={search} onChangeText={setSearch} autoCapitalize="none" />
+      <SummaryStrip
+        items={[
+          { label: 'Approved', value: formatRupees(money.totals.approvedPaise), accent: 'green' },
+          { label: 'Waiting', value: formatRupees(money.totals.waitingPaise), accent: 'amber' },
+          { label: 'Requests', value: money.totals.requests, accent: 'blue' },
+        ]}
+      />
+      <ChoiceChips options={[{ value: 'REQUESTS', label: 'Requests' }, { value: 'DOCTORS', label: 'By doctor' }]} value={view} onChange={setView} />
+      <DownloadMenu
+        items={[
+          {
+            key: 'services',
+            label: `Excel · ${isManager && tab === 'TEAM' ? 'my team’s' : 'my'} services`,
+            hint: 'One row per doctor with totals by type, and every request',
+            build: async () => ({ delivered: await downloadServicesReport(isManager && tab === 'TEAM') }),
+          },
+        ]}
+      />
+      {view === 'DOCTORS'
+        ? money.doctors.length === 0
+          ? <Notice tone="info">No approved or waiting requests here.</Notice>
+          : money.doctors.map((d, i) => (
+              <NumberedRow key={d.doctorId} n={i + 1}>
+                <InfoCard>
+                  <ThemedText type="smallBold">{d.doctorName}</ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary">{`${d.requests} request${d.requests === 1 ? '' : 's'} · Approved ${formatRupees(d.approvedPaise)}${d.waitingPaise > 0 ? ` · Waiting ${formatRupees(d.waitingPaise)}` : ''}`}</ThemedText>
+                </InfoCard>
+              </NumberedRow>
+            ))
+        : null}
 
-      {unsent.map((r) => {
+      {view === 'DOCTORS' ? [] : (isManager && tab === 'TEAM' ? [] : unsent).map((r) => {
         const p = r.payload as ServicePayload;
         return (
           <InfoCard key={r.clientId}>
@@ -303,20 +367,21 @@ export default function ServicesScreen() {
         );
       })}
 
-      {!activity.loaded && !list.data ? (
+      {view === 'DOCTORS' ? null : !activity.loaded && !list.data ? (
         <Notice tone="info">Loading…</Notice>
       ) : sent.length === 0 && unsent.length === 0 ? (
         <Notice tone="info">No service requests yet.</Notice>
       ) : (
-        shownSent.map((s) => {
+        visible.map((s, i) => {
           const stage = s.origin === 'ADMIN' && !s.doneAt ? { text: 'Set up by Admin, to do', accent: 'blue' as const } : serviceStage(s);
           const requestId = s.approval?.requestId ?? null;
           return (
-            <InfoCard key={s.id}>
+            <NumberedRow key={s.id} n={i + 1}>
+            <InfoCard>
               <View style={styles.spread}>
                 <IconChip icon={sym('briefcase', 'work')} accent="indigo" />
                 <View style={styles.grow}>
-                  <ThemedText type="smallBold" numberOfLines={1}>{doctorName(s.doctorId)}</ThemedText>
+                  <ThemedText type="smallBold" numberOfLines={1}>{`${s.doctorName || doctorName(s.doctorId)}${isManager && tab === 'TEAM' ? ` (${ownerOf(s)})` : ''}`}</ThemedText>
                   <ThemedText type="small" themeColor="textSecondary">{`${TYPE_LABEL[s.serviceType]}${s.remarks ? ` · ${s.remarks}` : ''}`}</ThemedText>
                 </View>
                 <ThemedText type="smallBold">{formatRupees(s.amountPaise)}</ThemedText>
@@ -336,9 +401,11 @@ export default function ServicesScreen() {
                 </View>
               ) : null}
             </InfoCard>
+            </NumberedRow>
           );
         })
       )}
+      {view === 'REQUESTS' && shownSent.length > 0 ? <ThemedText type="small" themeColor="textSecondary">{`Total ${shownSent.length}${term || filter !== 'ALL' ? ' found' : ''}`}</ThemedText> : null}
     </ScreenShell>
   );
 }

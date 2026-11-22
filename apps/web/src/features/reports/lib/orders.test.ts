@@ -58,11 +58,11 @@ describe('ordersCsv', () => {
 });
 
 describe('searchOrders', () => {
-  const rows = [row(), row({ id: 'o2', outlet: { id: 'd2', name: 'ARL Pharma' }, mr: { id: 'u2', name: 'Laxman Mandal', employeeCode: 'EH004' }, invoiceNumber: 'INV-77' })];
+  const rows = [row(), row({ id: 'o2', outlet: { id: 'd2', name: 'ARL Pharma' }, mr: { id: 'u2', name: 'Laxman Mandal', employeeCode: 'GHC004' }, invoiceNumber: 'INV-77' })];
   it('matches outlet, MR name, MR code and invoice number in any case', () => {
     expect(searchOrders(rows, 'arl').map((r) => r.id)).toEqual(['o2']);
     expect(searchOrders(rows, 'LAXMAN').map((r) => r.id)).toEqual(['o2']);
-    expect(searchOrders(rows, 'eh004').map((r) => r.id)).toEqual(['o2']);
+    expect(searchOrders(rows, 'ghc004').map((r) => r.id)).toEqual(['o2']);
     expect(searchOrders(rows, 'inv-77').map((r) => r.id)).toEqual(['o2']);
   });
   it('returns everything for a blank term', () => {

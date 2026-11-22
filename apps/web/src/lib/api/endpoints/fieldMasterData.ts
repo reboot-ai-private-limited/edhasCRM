@@ -1,5 +1,8 @@
 import type {
   AdjustSampleDto,
+  BulkAssignDto,
+  BulkAssignResultDto,
+  ChemistAssignmentDto,
   ChemistDto,
   ChemistStatus,
   CreateChemistDto,
@@ -43,6 +46,12 @@ export interface ListChemistsQuery extends PaginationQueryDto {
   /** Includes `pending`: the Chemists employees added that await approval. */
   status?: ChemistStatus | undefined;
   routeId?: string | undefined;
+  /** Only the active chemists this employee is assigned to now, and anyone below them (a manager's team) unless `directOnly`. */
+  assignedUserId?: string | undefined;
+  /** Only what the employee holds personally, not their team. */
+  directOnly?: boolean | undefined;
+  /** The assign picker: only active chemists on the routes this employee holds. */
+  eligibleFor?: string | undefined;
 }
 export interface ListDoctorsQuery extends PaginationQueryDto {
   /** Includes `pending`: the Doctors MRs added that await approval. */
@@ -50,8 +59,12 @@ export interface ListDoctorsQuery extends PaginationQueryDto {
   routeId?: string | undefined;
   /** Matches the doctor's name, or the name or code of the MR they are assigned to. */
   search?: string | undefined;
-  /** Only the doctors assigned to this employee now. */
+  /** Only the doctors assigned to this employee now, and anyone below them (a manager's team) unless `directOnly`. */
   assignedUserId?: string | undefined;
+  /** Only what the employee holds personally, not their team. */
+  directOnly?: boolean | undefined;
+  /** The assign picker: only active doctors on the routes this employee holds. */
+  eligibleFor?: string | undefined;
   /** Only the doctors nobody is assigned to now. Not together with `assignedUserId`. */
   unassigned?: boolean | undefined;
 }
@@ -65,6 +78,10 @@ export interface ListDistributorsQuery extends PaginationQueryDto {
   hqId?: string | undefined;
   zoneId?: string | undefined;
   assignedUserId?: string | undefined;
+  /** Only what the employee holds personally, not their team. */
+  directOnly?: boolean | undefined;
+  /** The assign picker: only active distributors that cover where this employee works. */
+  eligibleFor?: string | undefined;
 }
 
 export const productsApi = {
@@ -94,6 +111,13 @@ export const chemistsApi = {
   create: (token: string, body: CreateChemistDto) => request<ChemistDto>(`${BASE}/chemists`, { method: 'POST', token, body }),
   update: (token: string, id: string, body: UpdateChemistDto) =>
     request<ChemistDto>(`${BASE}/chemists/${id}`, { method: 'PATCH', token, body }),
+  /** Admin: who holds this chemist, now and before. Many MRs can hold one. */
+  assignments: (token: string, id: string, signal?: AbortSignal) =>
+    request<ChemistAssignmentDto[]>(`${BASE}/chemists/${id}/assignments`, { token, signal }),
+  assign: (token: string, id: string, userId: string) =>
+    request<ChemistAssignmentDto>(`${BASE}/chemists/${id}/assignments`, { method: 'POST', token, body: { userId } }),
+  unassign: (token: string, id: string, userId: string) =>
+    request<Record<string, never>>(`${BASE}/chemists/${id}/assignments/${userId}`, { method: 'DELETE', token }),
 };
 
 export const distributorsApi = {
@@ -153,4 +177,10 @@ export const doctorsApi = {
   /** Sets the allocated total; refused below what has already been given out. */
   adjustSample: (token: string, id: string, productId: string, body: AdjustSampleDto) =>
     request<SampleAllocationDto>(`${BASE}/doctors/${id}/sample-allocations/${productId}`, { method: 'PATCH', token, body }),
+};
+
+/** Assign several doctors, chemists or distributors to one employee at once (the picker on the employee page). */
+export const bulkAssignApi = {
+  assign: (token: string, kind: 'doctors' | 'chemists' | 'distributors', body: BulkAssignDto) =>
+    request<BulkAssignResultDto[]>(`${BASE}/assignments/${kind}`, { method: 'POST', token, body }),
 };

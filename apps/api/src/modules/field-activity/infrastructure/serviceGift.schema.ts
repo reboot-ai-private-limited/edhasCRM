@@ -1,11 +1,12 @@
 import { Schema, model, type Types } from 'mongoose';
+import { ALL_DOCTOR_SERVICE_TYPES, type DoctorServiceType } from '../domain/serviceGift.entity.js';
 
 export interface DoctorServiceDoc {
   doctorId: Types.ObjectId;
   userId: Types.ObjectId;
   createdBy: Types.ObjectId;
   origin: 'MR' | 'ADMIN';
-  serviceType: 'TOUR_PACKAGE' | 'GIFT' | 'ONLINE_PROMOTION' | 'OTHERS';
+  serviceType: DoctorServiceType;
   amountPaise: number;
   remarks: string | null;
   clientId: string | null;
@@ -18,7 +19,7 @@ const serviceSchema = new Schema<DoctorServiceDoc>({
   userId: { type: Schema.Types.ObjectId, required: true, ref: 'User' },
   createdBy: { type: Schema.Types.ObjectId, required: true, ref: 'User' },
   origin: { type: String, required: true, enum: ['MR', 'ADMIN'] },
-  serviceType: { type: String, required: true, enum: ['TOUR_PACKAGE', 'GIFT', 'ONLINE_PROMOTION', 'OTHERS'] },
+  serviceType: { type: String, required: true, enum: [...ALL_DOCTOR_SERVICE_TYPES] },
   amountPaise: { type: Number, required: true, min: 1 },
   remarks: { type: String, default: null },
   clientId: { type: String, default: null },
@@ -37,7 +38,11 @@ export interface DoctorGiftDoc {
   allocatedBy: Types.ObjectId;
   productName: string;
   amountPaise: number;
-  status: 'PENDING' | 'DONE';
+  status: 'REQUESTED' | 'PENDING' | 'DONE' | 'REJECTED';
+  origin?: 'ADMIN' | 'EMPLOYEE';
+  requestedBy?: Types.ObjectId | null;
+  requestNote?: string | null;
+  rejectReason?: string | null;
   completedBy: Types.ObjectId | null;
   completedAt: Date | null;
   allocatedAt: Date;
@@ -47,7 +52,11 @@ const giftSchema = new Schema<DoctorGiftDoc>({
   allocatedBy: { type: Schema.Types.ObjectId, required: true, ref: 'User' },
   productName: { type: String, required: true },
   amountPaise: { type: Number, required: true, min: 0 },
-  status: { type: String, required: true, enum: ['PENDING', 'DONE'], default: 'PENDING' },
+  status: { type: String, required: true, enum: ['REQUESTED', 'PENDING', 'DONE', 'REJECTED'], default: 'PENDING' },
+  origin: { type: String, enum: ['ADMIN', 'EMPLOYEE'], default: 'ADMIN' },
+  requestedBy: { type: Schema.Types.ObjectId, default: null, ref: 'User' },
+  requestNote: { type: String, default: null },
+  rejectReason: { type: String, default: null },
   completedBy: { type: Schema.Types.ObjectId, default: null, ref: 'User' },
   completedAt: { type: Date, default: null },
   allocatedAt: { type: Date, required: true },

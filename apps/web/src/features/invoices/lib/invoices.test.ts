@@ -1,7 +1,6 @@
 import type { InvoiceDetailDto, InvoiceRowDto } from '@edhas/contracts';
 import { describe, expect, it } from 'vitest';
 import { expiryLabel, invoiceFilename, invoiceLinesTable, invoiceTotals, invoicesCsv, monthBounds, rupeesInWords, searchInvoices, statusOf, taxBreakup } from './invoices';
-import { SELLER_STATE_CODE } from './company';
 
 const row = (over: Partial<InvoiceRowDto> = {}): InvoiceRowDto => ({
   orderId: 'o1',
@@ -34,8 +33,8 @@ describe('taxBreakup', () => {
     { gstPercent: 5, amountPaise: 24_672_00, gstPaise: 1_233_60 },
     { gstPercent: 0, amountPaise: 1_000_00, gstPaise: 0 },
   ];
-  it('splits within the seller own state into SGST and CGST at half the rate, as the sample invoice shows', () => {
-    expect(taxBreakup(lines, `${SELLER_STATE_CODE}AKPPM9555K1Z5`)).toEqual([
+  it('splits within West Bengal into SGST and CGST at half the rate, as the sample invoice shows', () => {
+    expect(taxBreakup(lines, '19AKPPM9555K1Z5')).toEqual([
       { type: 'SGST', taxablePaise: 24_672_00, ratePercent: 2.5, taxPaise: 616_80 },
       { type: 'CGST', taxablePaise: 24_672_00, ratePercent: 2.5, taxPaise: 616_80 },
     ]);
@@ -43,10 +42,10 @@ describe('taxBreakup', () => {
   it('is all IGST for a buyer in another state, or with no GSTIN on file', () => {
     expect(taxBreakup(lines, '27AAAAA0000A1Z5')).toEqual([{ type: 'IGST', taxablePaise: 24_672_00, ratePercent: 5, taxPaise: 1_233_60 }]);
     expect(taxBreakup(lines, null)).toHaveLength(1);
-    expect(taxBreakup([], `${SELLER_STATE_CODE}AKPPM9555K1Z5`)).toEqual([]);
+    expect(taxBreakup([], '19AKPPM9555K1Z5')).toEqual([]);
   });
   it('keeps an odd paisa on the CGST side so the two halves add up to the tax', () => {
-    const [sgst, cgst] = taxBreakup([{ gstPercent: 5, amountPaise: 1, gstPaise: 5 }], `${SELLER_STATE_CODE}X`);
+    const [sgst, cgst] = taxBreakup([{ gstPercent: 5, amountPaise: 1, gstPaise: 5 }], '19X');
     expect((sgst?.taxPaise ?? 0) + (cgst?.taxPaise ?? 0)).toBe(5);
   });
 });

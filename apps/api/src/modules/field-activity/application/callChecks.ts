@@ -37,8 +37,16 @@ export class CallChecks {
     if (!doctor || doctor.status !== 'active') throw new LogRefusal(LOG_CODES.doctorNotFound, 'This doctor isn’t on the list any more.');
     if (await this.master.isAssignedToDoctor(userId, doctorId)) return doctor;
     const assigned = await this.master.getAssignedUserId(doctorId);
-    if (assigned !== null && (await this.users.getDownline(userId)).some((u) => u.id === assigned)) return doctor;
+    if (assigned !== null && (await this.isAbove(userId, assigned))) return doctor;
     throw new LogRefusal(LOG_CODES.doctorNotAssigned, 'You are no longer assigned to this doctor, so the call can’t be recorded.');
+  }
+
+  /**
+   * Whether `managerId` is above `memberId` in the reporting chain. Walks up from the one assigned MR (about five hops) rather than loading
+   * the manager's whole downline, so a ZSM or NSM logging a call costs the same as an ASM.
+   */
+  private async isAbove(managerId: string, memberId: string): Promise<boolean> {
+    return (await this.users.getManagerChain(memberId)).some((u) => u.id === managerId);
   }
 
   /**
@@ -50,16 +58,17 @@ export class CallChecks {
     if (!doctor || doctor.status !== 'active') throw new LogRefusal(LOG_CODES.doctorNotFound, 'This doctor isn’t on the list any more.');
     if (await this.master.isAssignedToDoctor(userId, doctorId)) return doctor;
     const assigned = await this.master.getAssignedUserId(doctorId);
-    if (assigned !== null && (await this.users.getDownline(userId)).some((u) => u.id === assigned)) return doctor;
+    if (assigned !== null && (await this.isAbove(userId, assigned))) return doctor;
     throw new LogRefusal(LOG_CODES.doctorNotAssigned, 'This doctor is not yours or your team’s, so a service can’t be requested for them.');
   }
 
-  /** An active Chemist on a Route the MR still has. */
+  /** An active Chemist the MR is assigned to now (assignment, not the Route, decides — decision-log 2026-11-16). */
   async chemist(userId: string, chemistId: string): Promise<Chemist> {
     const chemist = await this.master.getChemist(chemistId);
     if (!chemist || chemist.status !== 'active') throw new LogRefusal(LOG_CODES.chemistNotFound, 'This chemist isn’t on the list any more.');
-    if (!(await this.territory.listRoutesForUser(userId)).some((r) => r.id === chemist.routeId)) {
-      throw new LogRefusal(LOG_CODES.chemistRouteNotAssigned, 'You no longer have this chemist’s route, so the call can’t be recorded.');
+    // The refusal code keeps its old name so phones already in the field still recognise it; it now means "no longer assigned".
+    if (!(await this.master.isAssignedToChemist(userId, chemistId))) {
+      throw new LogRefusal(LOG_CODES.chemistRouteNotAssigned, 'You are no longer assigned to this chemist, so the call can’t be recorded.');
     }
     return chemist;
   }
@@ -78,17 +87,18 @@ export class CallChecks {
     return { workingType, routeIds: day?.routeIds ?? [], doctorIds: day?.doctorIds ?? [] };
   }
 
-  /** The Route a Doctor or Chemist belongs to and its type (HQ / Ex-station / Out-station), and whether the day's plan lists that Route. */
-  async route(day: DayContext, routeId: string): Promise<{ routeId: string; routeType: RecordRouteType | null; routeNotInPlan: boolean }> {
-    return { routeId, routeType: (await this.territory.getRoute(routeId))?.routeType ?? null, routeNotInPlan: !day.routeIds.includes(routeId) };
+  /**
+   * The Route a Doctor or Chemist belongs to and its type (HQ / Ex-station / Out-station). `routeNotInPlan` is always false now (2026-11-17): the
+   * phone offers only the day's planned and carried-over doctors, a doctor's route is its own, and nothing is shown as "not in plan".
+   * The stored field stays for history.
+   */
+  async route(_day: DayContext, routeId: string): Promise<{ routeId: string; routeType: RecordRouteType | null; routeNotInPlan: boolean }> {
+    return { routeId, routeType: (await this.territory.getRoute(routeId))?.routeType ?? null, routeNotInPlan: false };
   }
 
-  /**
-   * Whether a Doctor is "not in plan": not on the day's doctor list (picked or carried over). A plan with no doctor list at all (a day
-   * from before doctor lists) falls back to the Route, so every doctor on an unlisted Route is flagged. Flag only — never a refusal.
-   */
-  doctorNotInPlan(day: DayContext, doctorId: string, routeNotInPlan: boolean): boolean {
-    return day.doctorIds.length === 0 ? routeNotInPlan : !day.doctorIds.includes(doctorId);
+  /** Always false since 2026-11-17 (see `route`): kept so the stored `notInPlan` field is still written, as false, on new calls. */
+  doctorNotInPlan(_day: DayContext, _doctorId: string, _routeNotInPlan: boolean): boolean {
+    return false;
   }
 
   /** Colleagues who worked with the MR: active employees, each once, never themselves. */

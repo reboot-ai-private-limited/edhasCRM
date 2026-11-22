@@ -1,7 +1,8 @@
 import * as Device from 'expo-device';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, Platform, ScrollView, StyleSheet } from 'react-native';
+import { Platform, ScrollView, StyleSheet } from 'react-native';
+import { Alert } from '@/lib/alert';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PrimaryButton } from '@/components/primary-button';
@@ -86,7 +87,7 @@ export default function ProfileScreen() {
             <Row label="Model" value={[Device.brand, Device.modelName].filter(Boolean).join(' ')} />
           </ThemedView>
 
-          {Platform.OS === 'android' ? (
+          {Platform.OS === 'android' || Platform.OS === 'ios' ? (
             <ThemedView type="backgroundElement" style={styles.card}>
               <Row label="Notifications" value={pushOff === null ? '…' : pushOff ? 'Off' : 'On'} />
               <ThemedText type="small" themeColor="textSecondary">

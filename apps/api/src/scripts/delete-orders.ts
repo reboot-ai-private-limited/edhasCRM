@@ -6,7 +6,7 @@ import { planDelete } from './deleteOrders.js';
 /**
  * One-off: permanently delete orders (test data) by id, and drop any payment allocations that point at them.
  *
- *   pnpm --filter @edhas/api delete:orders -- --mr EH004 --dates 2026-10-14,2026-10-23   dry run — lists that MR's orders on those dates
+ *   pnpm --filter @edhas/api delete:orders -- --mr GHC004 --dates 2026-10-14,2026-10-23   dry run — lists that MR's orders on those dates
  *   pnpm --filter @edhas/api delete:orders -- --ids <id>,<id>,<id>                         dry run — shows what deleting them would touch
  *   pnpm --filter @edhas/api delete:orders -- --ids <id>,<id>,<id> --apply                 deletes
  *

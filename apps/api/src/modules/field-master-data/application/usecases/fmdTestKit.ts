@@ -1,3 +1,4 @@
+import { samePhoneRegex } from '../../domain/phone.js';
 import { buildPaginatedResult, type PaginatedResult } from '@/shared/http/pagination.js';
 import type { TransactionRunnerPort } from '@/shared/db/transaction.port.js';
 import type { ConfigReader } from '@/shared/config/readConfig.js';
@@ -9,6 +10,8 @@ import type { Doctor } from '../../domain/doctor.entity.js';
 import { DuplicateRecordError } from '../../domain/duplicateRecord.error.js';
 import type { AssignedDoctor, AssignedScope, DoctorFilter, DoctorRepositoryPort } from '../../domain/doctor.repository.port.js';
 import type { DoctorAssignment } from '../../domain/doctorAssignment.entity.js';
+import type { ChemistAssignment } from '../../domain/chemistAssignment.entity.js';
+import type { ChemistAssignmentRepositoryPort } from '../../domain/chemistAssignment.repository.port.js';
 import type { DoctorAssignmentRepositoryPort } from '../../domain/doctorAssignment.repository.port.js';
 import type { PageQuery } from '../../domain/masterStatus.js';
 import type { DirectoryUser, UserDirectoryPort } from '../../domain/userDirectory.port.js';
@@ -85,10 +88,22 @@ export class FakeChemists implements ChemistRepositoryPort {
       this.rows.filter(
         (c) =>
           (!f.routeId || c.routeId === f.routeId) &&
+          (!f.routeIds || f.routeIds.includes(c.routeId)) &&
+          (!f.excludeIds || !f.excludeIds.includes(c.id)) &&
           (!f.status || c.status === f.status) &&
-          (!search || c.name.toLowerCase().includes(search)),
+          (!search || c.name.toLowerCase().includes(search) || (f.alsoIds ?? []).includes(c.id)),
       ),
       f,
+    );
+  }
+  async listActiveAmong(ids: string[], f: { search?: string | undefined; routeId?: string | undefined; alsoIds?: string[] | undefined }, page: { page: number; pageSize: number }) {
+    const search = f.search?.toLowerCase();
+    return paged(
+      this.rows
+        .filter((c) => c.status === 'active' && ids.includes(c.id) && (!f.routeId || c.routeId === f.routeId))
+        .filter((c) => !search || c.name.toLowerCase().includes(search) || (f.alsoIds ?? []).includes(c.id))
+        .sort((a, b) => a.name.localeCompare(b.name)),
+      page,
     );
   }
   async findById(id: string) {
@@ -108,6 +123,9 @@ export class FakeChemists implements ChemistRepositoryPort {
   async createProposed(input: Omit<Chemist, 'id'>, _ctx: unknown) {
     if (this.rows.some((c) => c.addedBy === input.addedBy && c.clientRequestId !== null && c.clientRequestId === input.clientRequestId)) throw new DuplicateRecordError('client request');
     return this.create(input);
+  }
+  async findByPhone(phone: string, excludeId?: string) {
+    return this.rows.find((r) => r.id !== excludeId && (r.status === 'pending' || r.status === 'active') && r.phone !== null && samePhoneRegex(phone).test(r.phone)) ?? null;
   }
   async findByClientRequest(addedBy: string, clientRequestId: string) {
     return this.rows.find((c) => c.addedBy === addedBy && c.clientRequestId === clientRequestId) ?? null;
@@ -206,6 +224,44 @@ export class FakeUsers implements UserDirectoryPort {
   }
 }
 
+export class FakeChemistAssignments implements ChemistAssignmentRepositoryPort {
+  rows: ChemistAssignment[] = [];
+  private n = 0;
+  async listActiveForChemist(chemistId: string) {
+    return this.rows.filter((r) => r.chemistId === chemistId && r.status === 'active');
+  }
+  async listActiveForChemists(ids: string[]) {
+    return this.rows.filter((r) => ids.includes(r.chemistId) && r.status === 'active');
+  }
+  async listActiveForUsers(ids: string[]) {
+    return this.rows.filter((r) => ids.includes(r.userId) && r.status === 'active');
+  }
+  async listForChemist(chemistId: string) {
+    return this.rows.filter((r) => r.chemistId === chemistId).reverse();
+  }
+  async isAssigned(userId: string, chemistId: string) {
+    return this.rows.some((r) => r.userId === userId && r.chemistId === chemistId && r.status === 'active');
+  }
+  async assign(i: { chemistId: string; userId: string; assignedBy: string }) {
+    const existing = this.rows.find((r) => r.userId === i.userId && r.chemistId === i.chemistId && r.status === 'active');
+    if (existing) return existing;
+    const row: ChemistAssignment = { id: `ca-${++this.n}`, ...i, status: 'active', assignedAt: new Date(), unassignedAt: null, unassignedBy: null };
+    this.rows.push(row);
+    return row;
+  }
+  async unassign(chemistId: string, userId: string, by: string) {
+    const row = this.rows.find((r) => r.userId === userId && r.chemistId === chemistId && r.status === 'active');
+    if (!row) return false;
+    Object.assign(row, { status: 'inactive', unassignedAt: new Date(), unassignedBy: by });
+    return true;
+  }
+  async endAllForUser(userId: string, by: string) {
+    const mine = this.rows.filter((r) => r.userId === userId && r.status === 'active');
+    for (const r of mine) Object.assign(r, { status: 'inactive', unassignedAt: new Date(), unassignedBy: by });
+    return mine.length;
+  }
+}
+
 export class FakeAssignments implements DoctorAssignmentRepositoryPort {
   rows: DoctorAssignment[] = [];
   async findActiveForDoctor(doctorId: string) {
@@ -299,6 +355,8 @@ export class FakeDoctors implements DoctorRepositoryPort {
       this.rows.filter(
         (d) =>
           (!f.routeId || d.routeId === f.routeId) &&
+          (!f.routeIds || f.routeIds.includes(d.routeId)) &&
+          (!f.excludeDoctorIds || !f.excludeDoctorIds.includes(d.id)) &&
           (!f.status || d.status === f.status) &&
           (!f.onlyDoctorIds || f.onlyDoctorIds.includes(d.id)) &&
           (!assignedIds || !assignedIds.has(d.id)) &&
@@ -306,6 +364,9 @@ export class FakeDoctors implements DoctorRepositoryPort {
       ),
       f,
     );
+  }
+  async findByIds(ids: string[]) {
+    return this.rows.filter((d) => ids.includes(d.id));
   }
   async findById(id: string) {
     return this.rows.find((d) => d.id === id) ?? null;
@@ -321,6 +382,9 @@ export class FakeDoctors implements DoctorRepositoryPort {
     const row = { ...input, id: `doctor-${this.rows.length + 1}` };
     this.rows.push(row);
     return row;
+  }
+  async findByPhone(phone: string, excludeId?: string) {
+    return this.rows.find((r) => r.id !== excludeId && (r.status === 'pending' || r.status === 'active') && r.phone !== null && samePhoneRegex(phone).test(r.phone)) ?? null;
   }
   async findByClientRequest(addedBy: string, clientRequestId: string) {
     return this.rows.find((d) => d.addedBy === addedBy && d.clientRequestId === clientRequestId) ?? null;
@@ -414,6 +478,13 @@ export class FakeApprovals implements ApprovalsPort {
 
 export class FakeDistributors implements DistributorRepositoryPort {
   rows: Distributor[] = [];
+  async listActiveAssignedToAny(userIds: string[], f: { search?: string | undefined }, page: { page: number; pageSize: number }) {
+    const search = f.search?.toLowerCase();
+    return paged(
+      this.rows.filter((d) => d.status === 'active' && d.assignedUserIds.some((u) => userIds.includes(u)) && (!search || d.name.toLowerCase().includes(search))).sort((a, b) => a.name.localeCompare(b.name)),
+      page,
+    );
+  }
   async sumOpeningDues() {
     return this.rows.reduce((n, d) => n + d.openingDuesPaise, 0);
   }
@@ -452,8 +523,10 @@ export class FakeDistributors implements DistributorRepositoryPort {
         (d) =>
           (!f.scope || coverageMeets(d, f.scope)) &&
           (!f.assignedUserId || d.assignedUserIds.includes(f.assignedUserId)) &&
+          (!f.assignedAny || d.assignedUserIds.some((id) => f.assignedAny!.includes(id))) &&
+          (!f.notAssignedTo || !d.assignedUserIds.includes(f.notAssignedTo)) &&
           (!f.status || d.status === f.status) &&
-          (!search || d.name.toLowerCase().includes(search) || d.gstNumber.toLowerCase().includes(search)),
+          (!search || d.name.toLowerCase().includes(search) || d.gstNumber.toLowerCase().includes(search) || d.assignedUserIds.some((id) => (f.searchAssignedAny ?? []).includes(id))),
       ),
       f,
     );

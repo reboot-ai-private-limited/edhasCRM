@@ -1,5 +1,10 @@
 import type {
+  AcceptGiftDto,
+  GiftStatus,
+  RejectGiftDto,
   AllocateGiftDto,
+  MarkSampleRequestDoneDto,
+  SampleRequestDto,
   CreateAdminServiceDto,
   DcrDetailDto,
   DcrSummaryDto,
@@ -21,7 +26,7 @@ import type {
   PayExpensesDto,
   PayOutcomeDto,
 } from '@edhas/contracts';
-import { request } from '../client';
+import { request, requestFile } from '../client';
 
 export const fieldActivityApi = {
   /** `from`/`to` are required (`YYYY-MM-DD`, at most 400 days). A bare array, capped at 500. */
@@ -66,11 +71,23 @@ export const fieldActivityApi = {
   doctorServices: (token: string, query: { doctorId?: string | undefined }, signal?: AbortSignal) =>
     request<DoctorServiceDto[]>('/field-activity/doctor-services', { token, query: { ...query }, signal }),
   /** Admin: creates a Service for a Doctor — effective at once, tied to the Doctor's assigned MR. A Doctor with no MR is refused. */
+  /** Everyone's doctor services as an Excel workbook: By doctor (with totals) and Requests. Admin and Accounts. */
+  doctorServicesReport: (token: string, query: { from?: string | undefined; to?: string | undefined }, signal?: AbortSignal) => requestFile('/field-activity/doctor-services/report', { token, query: { ...query }, signal }),
   createDoctorService: (token: string, body: CreateAdminServiceDto) =>
     request<DoctorServiceDto>('/field-activity/admin/doctor-services', { method: 'POST', token, body }),
   /** Admin: every gift, newest first, optionally only pending or done. */
-  doctorGifts: (token: string, query: { status?: 'PENDING' | 'DONE' | undefined }, signal?: AbortSignal) =>
+  doctorGifts: (token: string, query: { status?: GiftStatus | undefined; notGiven?: boolean | undefined }, signal?: AbortSignal) =>
     request<DoctorGiftDto[]>('/field-activity/doctor-gifts', { token, query: { ...query }, signal }),
+  /** Admin, Accounts: accept an employee's gift request with its amount (it becomes a pending gift). */
+  acceptGift: (token: string, id: string, body: AcceptGiftDto) => request<null>(`/field-activity/doctor-gifts/${id}/accept`, { method: 'POST', token, body }),
+  /** Admin, Accounts: reject an employee's gift request, with the reason. */
+  rejectGift: (token: string, id: string, body: RejectGiftDto) => request<null>(`/field-activity/doctor-gifts/${id}/reject`, { method: 'POST', token, body }),
+  /** Admin, Accounts, HR: every sample and LBL request, newest first. */
+  sampleRequests: (token: string, query: { status?: 'REQUESTED' | 'DONE' | 'CANCELLED' | undefined; kind?: 'SAMPLE' | 'LBL' | undefined }, signal?: AbortSignal) =>
+    request<SampleRequestDto[]>('/field-activity/sample-requests', { token, query: { ...query }, signal }),
+  /** Marks a request done and credits the employee (a quantity can be changed per product). */
+  markSampleRequestDone: (token: string, id: string, body: MarkSampleRequestDoneDto) =>
+    request<SampleRequestDto>(`/field-activity/sample-requests/${id}/done`, { method: 'POST', token, body }),
   /** Admin: allocates a gift (a name and its value) to a Doctor; the assigned MR marks it done. */
   allocateGift: (token: string, body: AllocateGiftDto) => request<DoctorGiftDto>('/field-activity/admin/doctor-gifts', { method: 'POST', token, body }),
 

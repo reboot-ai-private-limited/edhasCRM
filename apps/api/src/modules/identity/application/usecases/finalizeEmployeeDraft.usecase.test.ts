@@ -20,7 +20,7 @@ function build(data: EmployeeDraftData, opts: { createdUserId?: string; failHqOn
   };
   const calls: string[] = [];
   const users = new Map<string, { id: string; employeeCode: string; passwordHash: string }>();
-  if (opts.createdUserId) users.set(opts.createdUserId, { id: opts.createdUserId, employeeCode: 'EH107', passwordHash: 'old' });
+  if (opts.createdUserId) users.set(opts.createdUserId, { id: opts.createdUserId, employeeCode: 'GHC107', passwordHash: 'old' });
   let ctcSaved = false;
   const ctcInput: unknown[] = [];
   let hqFailures = opts.failHqOnce ? 1 : 0;
@@ -40,7 +40,7 @@ function build(data: EmployeeDraftData, opts: { createdUserId?: string; failHqOn
       update: async (id: string, patch: { passwordHash: string }) => { Object.assign(users.get(id) as object, patch); },
     } as never,
     { list: async () => [{ id: 'des-1', name: 'MR', level: 1 }, { id: 'des-zsm', name: 'ZSM', level: 4 }, { id: 'des-top', name: 'NSM', level: 5 }] } as never,
-    { next: async () => `EH10${++codeSeq}` } as never,
+    { next: async () => `GHC10${++codeSeq}` } as never,
     {
       execute: async (_role: string, input: { employeeCode: string; password: string }) => {
         calls.push(`create ${input.employeeCode}`);
@@ -70,9 +70,9 @@ describe('FinalizeEmployeeDraftUseCase', () => {
   it('creates the login, fills the profile, sets the HQ and CTC, and removes the draft', async () => {
     const { useCase, calls } = build(complete());
     const result = await useCase.execute(actor, 'd1');
-    expect(result).toMatchObject({ userId: 'u1', employeeCode: 'EH101' });
+    expect(result).toMatchObject({ userId: 'u1', employeeCode: 'GHC101' });
     expect(result.password).toHaveLength(12);
-    expect(calls).toEqual(['create EH101', 'update u1 boss', 'hq u1 hq-1', 'coverage u1 hq-1|', 'routes u1 r1,r2', 'ctc', 'draft deleted']);
+    expect(calls).toEqual(['create GHC101', 'update u1 boss', 'hq u1 hq-1', 'coverage u1 hq-1|', 'routes u1 r1,r2', 'ctc', 'draft deleted']);
   });
 
   it('refuses an MR with no route and creates nothing', async () => {
@@ -130,7 +130,7 @@ describe('FinalizeEmployeeDraftUseCase', () => {
     expect(draftNow()?.createdUserId).toBe('u1');
 
     const result = await useCase.execute(actor, 'd1');
-    expect(result.employeeCode).toBe('EH101');
+    expect(result.employeeCode).toBe('GHC101');
     expect(calls.filter((c) => c.startsWith('create'))).toHaveLength(1);
     expect(calls.filter((c) => c === 'ctc')).toHaveLength(1);
     expect(users.get('u1')?.passwordHash).toBe(`hash:${result.password}`);

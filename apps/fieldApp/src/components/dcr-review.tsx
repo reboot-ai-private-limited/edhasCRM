@@ -15,6 +15,7 @@ import { Notice } from './notice';
 import { PrimaryButton } from './primary-button';
 import { SkeletonLines } from './skeleton';
 import { TextField } from './text-field';
+import { DoctorsToday } from './team/doctors-today';
 import { ThemedText } from './themed-text';
 
 const sym = (ios: string, android: string): SymbolViewProps['name'] => ({ ios, android, web: android }) as SymbolViewProps['name'];
@@ -136,12 +137,14 @@ function CallCard({
   name,
   call,
   samples,
+  lbl,
   canAccept,
   onAccept,
 }: {
   name: string;
   call: DcrDoctorCall | DcrChemistCall;
   samples?: string;
+  lbl?: string;
   canAccept: boolean;
   onAccept: (callId: string, comment: string) => Promise<string | null>;
 }) {
@@ -161,7 +164,6 @@ function CallCard({
   };
 
   const geoColor = geo.tone === 'ok' ? '#15803D' : geo.tone === 'bad' ? theme.danger : theme.warning;
-  const notInPlan = 'notInPlan' in call && call.notInPlan;
 
   return (
     <View
@@ -185,8 +187,6 @@ function CallCard({
       <Row label="Work type">
         <Pill text={workingTypeLabel(call.workingType)} accent="green" />
         {routeTypeLabel(call.routeType) ? <Pill text={routeTypeLabel(call.routeType)!} accent="slate" /> : null}
-        {notInPlan ? <Pill text="Not in plan" accent="amber" /> : null}
-        {call.routeNotInPlan ? <Pill text="Route not in plan" accent="amber" /> : null}
       </Row>
       <Row label="Location">
         <ThemedText type="smallBold" style={[styles.value, { color: geoColor }]}>
@@ -202,6 +202,13 @@ function CallCard({
         <Row label="Samples">
           <ThemedText type="small" style={styles.value}>
             {samples}
+          </ThemedText>
+        </Row>
+      ) : null}
+      {lbl ? (
+        <Row label="LBL">
+          <ThemedText type="small" style={styles.value}>
+            {lbl}
           </ThemedText>
         </Row>
       ) : null}
@@ -249,7 +256,7 @@ function CallCard({
  * Accept button for flagged ones, follow-ups, and the expenses. On a tablet the calls sit on the left and the expenses (and
  * `aside`, the request's history) on the right.
  */
-export function DcrSummary({ recordId, canAct, aside }: { recordId: string; canAct: boolean; aside?: ReactNode }) {
+export function DcrSummary({ recordId, canAct, aside, submitterId }: { recordId: string; canAct: boolean; aside?: ReactNode; submitterId?: string | undefined }) {
   const theme = useTheme();
   const { isTablet } = useResponsive();
   const [reloadKey, setReloadKey] = useState(0);
@@ -286,11 +293,11 @@ export function DcrSummary({ recordId, canAct, aside }: { recordId: string; canA
   }
 
   const flagged = [...data.doctorCalls, ...data.chemistCalls].filter((c) => c.geofence.status !== 'PASS' && !c.geofence.overriddenAt).length;
-  const unplanned = data.doctorCalls.filter((c) => c.notInPlan || c.routeNotInPlan).length + data.chemistCalls.filter((c) => c.routeNotInPlan).length;
   const total = data.expenses.reduce((sum, e) => sum + e.amountPaise, 0);
 
   const main = (
     <View style={styles.stack}>
+      {submitterId ? <DoctorsToday userId={submitterId} date={data.reportDate} /> : null}
       {data.doctorCalls.length > 0 ? (
         <Card icon={ICON.doctor} accent="teal" title="Doctor calls" count={data.doctorCalls.length}>
           {data.doctorCalls.map((c) => (
@@ -299,6 +306,7 @@ export function DcrSummary({ recordId, canAct, aside }: { recordId: string; canA
               name={c.doctorName}
               call={c}
               samples={c.samples.length ? c.samples.map((s) => `${s.productName} × ${s.quantity}`).join(', ') : undefined}
+              lbl={c.lbl?.length ? c.lbl.map((l) => l.productName).join(', ') : undefined}
               canAccept={canAct}
               onAccept={accept}
             />
@@ -332,7 +340,6 @@ export function DcrSummary({ recordId, canAct, aside }: { recordId: string; canA
                 </View>
                 <Pill text={f.subject === 'DOCTOR' ? 'Doctor' : 'Chemist'} accent={f.subject === 'DOCTOR' ? 'sky' : 'green'} />
               </View>
-              {f.notInPlan ? <Pill text="Not in plan" accent="amber" /> : null}
               <ThemedText type="small">{f.remarks}</ThemedText>
             </View>
           ))}
@@ -397,11 +404,6 @@ export function DcrSummary({ recordId, canAct, aside }: { recordId: string; canA
               Accepting a call is separate from approving the day.
             </ThemedText>
           ) : null}
-        </View>
-      ) : null}
-      {unplanned > 0 ? (
-        <View style={[styles.banner, { backgroundColor: Accents.amber.bg, borderColor: Accents.amber.border }]}>
-          <ThemedText type="smallBold">{`${unplanned} call${unplanned === 1 ? ' was' : 's were'} not in the day’s plan`}</ThemedText>
         </View>
       ) : null}
       {data.remarks ? (

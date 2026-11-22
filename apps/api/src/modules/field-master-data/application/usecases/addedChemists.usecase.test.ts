@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { AppError } from '@/shared/errors/AppError.js';
 import { makeChemistApprovalHandler, NEW_CHEMIST_KIND } from '../chemistApproval.js';
 import { AddedChemists, type AddedChemistInput } from './addedChemists.js';
-import { FakeApprovals, FakeChemists, FakeConfig, FakeTerritory, FakeTransactions, FakeUsers } from './fmdTestKit.js';
+import { FakeApprovals, FakeChemistAssignments, FakeChemists, FakeConfig, FakeTerritory, FakeTransactions, FakeUsers } from './fmdTestKit.js';
 
 const page = { page: 1, pageSize: 20 };
 const phoneGps = { latitude: 26.71, longitude: 88.41 };
@@ -10,6 +10,7 @@ const input: AddedChemistInput = { routeId: 'route-1', name: 'Sai Pharmacy', add
 
 describe('An employee adds a Chemist', () => {
   let chemists: FakeChemists;
+  let chemistAssignments: FakeChemistAssignments;
   let approvals: FakeApprovals;
   let territory: FakeTerritory;
   let users: FakeUsers;
@@ -28,8 +29,9 @@ describe('An employee adds a Chemist', () => {
     territory.userRoutes.set('mr1', ['route-1']);
     territory.userRoutes.set('mr2', ['route-2']);
     territory.userRoutes.set('asm', ['route-1']);
+    chemistAssignments = new FakeChemistAssignments();
     added = new AddedChemists(chemists, territory, approvals, new FakeTransactions(), users, config);
-    approvals.registerKind({ kind: NEW_CHEMIST_KIND, finalApproverRoles: ['ADMIN'], onStatusChange: makeChemistApprovalHandler(chemists) });
+    approvals.registerKind({ kind: NEW_CHEMIST_KIND, finalApproverRoles: ['ADMIN'], onStatusChange: makeChemistApprovalHandler(chemists, chemistAssignments) });
   });
 
   it('creates it pending with the phone location, and submits it for approval', async () => {
@@ -44,12 +46,31 @@ describe('An employee adds a Chemist', () => {
     expect((await add({}, 'mr1').then(() => added.add('mr1', { ...input, clientRequestId: 'client-req-0002' }))).chemist.phone).toBeNull();
   });
 
+  it('refuses a phone number another chemist already has, however it is written', async () => {
+    await add({ phone: '9876543210' });
+    for (const same of ['9876543210', '+919876543210', '09876543210']) {
+      const err = await added.add('mr1', { ...input, phone: same, clientRequestId: `client-req-${same}` }).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(AppError);
+      expect((err as AppError).statusCode).toBe(409);
+      expect((err as AppError).publicDetails).toEqual({ field: 'phone' });
+    }
+    expect(chemists.rows).toHaveLength(1);
+  });
+
+  it('lets an inactive chemist’s number be used again', async () => {
+    await add({ phone: '9876543210' });
+    chemists.rows[0]!.status = 'inactive';
+    await expect(added.add('mr1', { ...input, phone: '9876543210', clientRequestId: 'client-req-0099' })).resolves.toMatchObject({ created: true });
+  });
+
   it('is not usable until approved, then becomes active', async () => {
     const { chemist } = await add();
     expect(await chemists.listActiveOnRoutes(['route-1'])).toEqual([]);
     await approvals.decide(NEW_CHEMIST_KIND, chemist.id, 'APPROVED');
     expect((await chemists.findById(chemist.id))!.status).toBe('active');
     expect(await chemists.listActiveOnRoutes(['route-1'])).toHaveLength(1);
+    // The employee who added it now holds it, and anyone else already holding it keeps it.
+    expect((await chemistAssignments.listActiveForChemist(chemist.id)).map((a) => a.userId)).toEqual(['mr1']);
     await approvals.decide(NEW_CHEMIST_KIND, chemist.id, 'REOPENED');
     expect((await chemists.findById(chemist.id))).toMatchObject({ status: 'pending', approvedAt: null });
   });

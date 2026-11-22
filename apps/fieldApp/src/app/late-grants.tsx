@@ -1,3 +1,5 @@
+import { useFinancialYear } from '@/lib/financial-year';
+import { FyBanner } from '@/components/fy-banner';
 import { useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -14,7 +16,6 @@ import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
 import { Avatar, CardSection, PersonDropdown, Pill, sym } from '@/components/ui-cards';
 import { Accents, Spacing, type Accent } from '@/constants/theme';
-import { useDayGate } from '@/hooks/use-day-gate';
 import { useResponsive } from '@/hooks/use-responsive';
 import { useTheme } from '@/hooks/use-theme';
 import { ApiError, NetworkError } from '@/lib/api';
@@ -31,6 +32,7 @@ import {
   type GrantStatus,
   type LateGrant,
   type PlanKind,
+  type LateGrantDuration,
 } from '@/lib/late-grants';
 import { useSessionUser } from '@/lib/session';
 import { useColleagues, useOnline } from '@/offline';
@@ -51,11 +53,11 @@ const PHASES: { value: ExpensePhase; label: string }[] = [
   { value: 'APPROVE', label: 'Let it be approved' },
 ];
 
-/** How long the exception lasts, from the moment it is granted (hours). The server allows up to `LATE_PLAN_GRANT_MAX_HOURS`, 744 by default. */
-const DURATIONS = [
-  { value: '24', label: '24h' },
-  { value: '48', label: '48h' },
-  { value: '168', label: '7 days' },
+/** How long the exception lasts, from the moment it is granted: only these three (decision-log 2026-11-19). */
+const DURATIONS: { value: LateGrantDuration; label: string }[] = [
+  { value: '30m', label: '30 minutes' },
+  { value: '1h', label: '1 hour' },
+  { value: '12h', label: '12 hours' },
 ];
 
 const STATUS_ACCENT: Record<GrantStatus, Accent> = { OPEN: 'green', USED: 'slate', REVOKED: 'red', EXPIRED: 'amber' };
@@ -74,14 +76,16 @@ export default function LateGrantsScreen() {
   const online = useOnline();
   const { isTablet } = useResponsive();
   const me = useSessionUser();
-  const { today } = useDayGate();
+  const fy = useFinancialYear();
+  // A past year is read-only: nothing can be allowed or revoked, and the day shown is that year's last.
+  const today = fy.effectiveToday;
   const { colleagues } = useColleagues();
   const { team, loaded: teamLoaded } = useTeam();
   const grants = useCachedFetch<{ items: LateGrant[]; total: number }>('late-grants', () => listLateGrants());
 
   const expenseGrants = useCachedFetch<{ items: ExpenseGrant[]; total: number }>('late-expense-grants', () => listExpenseGrants());
   const [phase, setPhase] = useState<ExpensePhase>('SUBMIT');
-  const [durationHours, setDurationHours] = useState('24');
+  const [duration, setDuration] = useState<LateGrantDuration>('1h');
 
   // The employees a manager may grant to are their own team; every name we know, for the list below.
   const names = useMemo(
@@ -105,13 +109,12 @@ export default function LateGrantsScreen() {
     setBusy(true);
     setMsg(null);
     try {
-      const expiresAt = new Date(Date.now() + Number(durationHours) * 3600_000).toISOString();
       if (kind === 'EXPENSE') {
-        await grantExpenseLate({ userId, month, phase, reason, expiresAt });
+        await grantExpenseLate({ userId, month, phase, reason, duration });
         setMsg({ tone: 'success', text: phase === 'SUBMIT' ? `${names.get(userId) ?? 'The employee'} can now send that month late.` : 'That month can now be approved late.' });
         expenseGrants.reload();
       } else {
-        await grantLateSubmit({ userId, kind, planKey: kind === 'DAILY_PLAN' ? day : month, reason, expiresAt });
+        await grantLateSubmit({ userId, kind, planKey: kind === 'DAILY_PLAN' ? day : month, reason, duration });
         setMsg({ tone: 'success', text: `${names.get(userId) ?? 'The employee'} can now submit that plan late.` });
         grants.reload();
       }
@@ -175,7 +178,7 @@ export default function LateGrantsScreen() {
         <ThemedText type="small" themeColor="textSecondary" style={styles.label}>
           Valid for
         </ThemedText>
-        <ChoiceChips options={DURATIONS} value={durationHours} onChange={setDurationHours} disabled={busy} />
+        <ChoiceChips options={DURATIONS} value={duration} onChange={setDuration} disabled={busy} />
       </CardSection>
 
       <CardSection icon={sym('text.bubble', 'chat')} accent="purple" title="Reason">
@@ -223,7 +226,7 @@ export default function LateGrantsScreen() {
             ) : null}
             <ThemedText type="small" themeColor="textSecondary" style={styles.small}>{`“${g.reason}”`}</ThemedText>
             {open && g.grantedBy === me?.id ? (
-              <PrimaryButton label="Revoke" variant="text" disabled={busy || !online} onPress={() => revoke(g.id)} />
+              <PrimaryButton label="Revoke" variant="text" disabled={busy || !online || fy.isPast} onPress={() => revoke(g.id)} />
             ) : null}
           </View>
         );
@@ -235,7 +238,7 @@ export default function LateGrantsScreen() {
     <PrimaryButton
       label={picked ? `Allow late submission for ${picked.name}` : 'Allow late submission'}
       loading={busy}
-      disabled={!online || team.length === 0}
+      disabled={!online || team.length === 0 || fy.isPast}
       onPress={grant}
     />
   );
@@ -248,6 +251,7 @@ export default function LateGrantsScreen() {
       onRefresh={source.reload}
       refreshing={source.refreshing}
       footer={footer}>
+      <FyBanner />
       {!online ? <Notice tone="info">You’re offline. Connect to the internet to allow or revoke a late submission.</Notice> : null}
       {isTablet ? (
         <View style={styles.columns}>

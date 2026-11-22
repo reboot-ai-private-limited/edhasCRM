@@ -6,6 +6,7 @@ import type { ChemistFilter, ChemistRepositoryPort } from '../domain/chemist.rep
 import { DuplicateRecordError } from '../domain/duplicateRecord.error.js';
 import type { PageQuery } from '../domain/masterStatus.js';
 import { ChemistModel, type ChemistDoc } from './chemist.schema.js';
+import { samePhoneRegex } from '../domain/phone.js';
 import { escapeRegex, isDuplicateKey } from './mongoHelpers.js';
 
 const toChemist = (doc: ChemistDoc & { _id: unknown }): Chemist => ({
@@ -42,8 +43,15 @@ export class MongoChemistAdapter implements ChemistRepositoryPort {
   async list(filter: ChemistFilter): Promise<PaginatedResult<Chemist>> {
     const query: Record<string, unknown> = {};
     if (filter.routeId) query['routeId'] = new Types.ObjectId(filter.routeId);
+    if (filter.routeIds) query['routeId'] = { $in: filter.routeIds.map((id) => new Types.ObjectId(id)) };
+    if (filter.excludeIds?.length) query['_id'] = { $nin: filter.excludeIds.filter((id) => Types.ObjectId.isValid(id)).map((id) => new Types.ObjectId(id)) };
     if (filter.status) query['status'] = filter.status;
-    if (filter.search) query['name'] = new RegExp(escapeRegex(filter.search), 'i');
+    if (filter.search) {
+      const byName = { name: new RegExp(escapeRegex(filter.search), 'i') };
+      const also = (filter.alsoIds ?? []).filter((id) => Types.ObjectId.isValid(id)).map((id) => new Types.ObjectId(id));
+      if (also.length > 0) query['$or'] = [byName, { _id: { $in: also } }];
+      else Object.assign(query, byName);
+    }
     const [docs, total] = await Promise.all([
       ChemistModel.find(query).sort({ name: 1, _id: 1 }).skip(toSkipLimit(filter).skip).limit(filter.pageSize).lean(),
       ChemistModel.countDocuments(query),
@@ -55,6 +63,23 @@ export class MongoChemistAdapter implements ChemistRepositoryPort {
     if (routeIds.length === 0) return [];
     const docs = await ChemistModel.find({ routeId: { $in: routeIds.map((id) => new Types.ObjectId(id)) }, status: 'active' }).sort({ name: 1, _id: 1 }).lean();
     return docs.map(toChemist);
+  }
+
+  async listActiveAmong(ids: string[], filter: { search?: string | undefined; routeId?: string | undefined; alsoIds?: string[] | undefined }, page: PageQuery): Promise<PaginatedResult<Chemist>> {
+    const valid = [...new Set(ids)].filter((id) => Types.ObjectId.isValid(id));
+    if (valid.length === 0) return buildPaginatedResult([], 0, page);
+    const query: Record<string, unknown> = { _id: { $in: valid.map((id) => new Types.ObjectId(id)) }, status: 'active' };
+    if (filter.routeId) query['routeId'] = new Types.ObjectId(filter.routeId);
+    if (filter.search) {
+      const byName = { name: new RegExp(escapeRegex(filter.search), 'i') };
+      const also = (filter.alsoIds ?? []).filter((id) => Types.ObjectId.isValid(id)).map((id) => new Types.ObjectId(id));
+      query['$or'] = also.length > 0 ? [byName, { _id: { $in: also } }] : [byName];
+    }
+    const [docs, total] = await Promise.all([
+      ChemistModel.find(query).sort({ name: 1, _id: 1 }).skip(toSkipLimit(page).skip).limit(page.pageSize).lean(),
+      ChemistModel.countDocuments(query),
+    ]);
+    return buildPaginatedResult(docs.map(toChemist), total, page);
   }
 
   async listAllActive(): Promise<Chemist[]> {
@@ -86,6 +111,15 @@ export class MongoChemistAdapter implements ChemistRepositoryPort {
       if (isDuplicateKey(err)) throw new DuplicateRecordError('client request');
       throw err;
     }
+  }
+
+  async findByPhone(phone: string, excludeId?: string): Promise<Chemist | null> {
+    const doc = await ChemistModel.findOne({
+      phone: samePhoneRegex(phone),
+      status: { $in: ['pending', 'active'] },
+      ...(excludeId !== undefined && Types.ObjectId.isValid(excludeId) && { _id: { $ne: new Types.ObjectId(excludeId) } }),
+    }).lean();
+    return doc ? toChemist(doc) : null;
   }
 
   async findByClientRequest(addedBy: string, clientRequestId: string): Promise<Chemist | null> {

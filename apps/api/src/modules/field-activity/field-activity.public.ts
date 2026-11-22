@@ -1,11 +1,15 @@
 import type { Expense } from './domain/expense.entity.js';
 import type { ExpenseMonthSummary } from './domain/records.repository.port.js';
 import type { DcrMonthSummary } from './application/usecases/dcrReports.usecase.js';
+import type { DoctorServiceView } from './application/usecases/servicesAndGifts.usecase.js';
+import type { DayActivity } from './application/usecases/getDayActivity.usecase.js';
 import type { DcrSummary } from './application/usecases/getDcrSummary.usecase.js';
 
 export type { Expense } from './domain/expense.entity.js';
 export type { ExpenseMonthSummary } from './domain/records.repository.port.js';
 export type { DcrMonthSummary } from './application/usecases/dcrReports.usecase.js';
+export type { DoctorServiceView } from './application/usecases/servicesAndGifts.usecase.js';
+export type { DayActivity } from './application/usecases/getDayActivity.usecase.js';
 export type { DcrSummary } from './application/usecases/getDcrSummary.usecase.js';
 
 /**
@@ -39,6 +43,10 @@ export interface FieldActivityPublicContract {
   listUnsubmittedExpenseUsers(month: string, userIds: string[]): Promise<string[]>;
   /** The accepted expenses by employee and report month over a date range (both ends inclusive): TA, DA, manual claims, paid and unpaid — the TA/DA report's input. */
   summarizeExpenses(range: { from: string; to: string }): Promise<ExpenseMonthSummary[]>;
+  /** Where each of these employees' month of expenses stands (`DRAFT` = not sent, `SUBMITTED` = with the approver, `APPROVED`, `REJECTED`) with the TA, DA and other claimed in it: a manager's team expense report. Everyone asked for is answered. */
+  listExpenseMonthSummaries(userIds: string[], month: string): Promise<Array<{ userId: string; status: 'DRAFT' | 'SUBMITTED' | 'APPROVED' | 'REJECTED'; taPaise: number; daPaise: number; otherPaise: number; totalPaise: number }>>;
+  /** One employee's expense month as they see it: its state, what is paid, and each day's TA, DA and other claims with the notes. The caller has already checked who may read it. */
+  getExpenseStatement(userId: string, month: string): Promise<{ status: 'DRAFT' | 'SUBMITTED' | 'APPROVED' | 'REJECTED'; paidPaise: number; totals: { taPaise: number; daPaise: number; otherPaise: number; totalPaise: number }; days: Array<{ date: string; taPaise: number; daPaise: number; otherPaise: number; totalPaise: number; others: Array<{ amountPaise: number; remarks: string | null }> }> }>;
   /** The accepted TA and DA of each employee over a date range (both ends inclusive), paid and unpaid together, cancelled left out — the Sales Dashboard's TA and DA columns. */
   summarizeTaDaByUser(range: { from: string; to: string }): Promise<Array<{ userId: string; taPaise: number; daPaise: number }>>;
   /** The accepted expense rows in a date range, oldest day first, at most `limit` (default 2000); optionally one employee's — the report's day-by-day drill-down. */
@@ -55,4 +63,12 @@ export interface FieldActivityPublicContract {
   countDoctorRecords(doctorId: string): Promise<{ calls: number; openGifts: number; openServices: number }>;
   /** The reports' input: this user's DCRs in the range, each with its status, counts and money. */
   getDcrSummary(userId: string, range: { from: string; to: string }): Promise<DcrSummary[]>;
+  /** One day of several people: each one's report status and calls (who, when, remarks, the location check): the team board's input. */
+  getDayActivity(userIds: string[], date: string): Promise<DayActivity[]>;
+  /** One person's days of a range, one line per report that exists (the person page's Plans and Reports tabs). */
+  getActivityRange(userId: string, range: { from: string; to: string }): Promise<DayActivity[]>;
+  /** The services asked for these doctors by anyone, with their stage (`status`, `doneAt`), amount and requester: a manager's doctor lists. */
+  listServicesForDoctors(doctorIds: string[]): Promise<DoctorServiceView[]>;
+  /** The gifts for these doctors — Admin's and the employees' requests — by stage (`REQUESTED`, `PENDING` = not given yet, `DONE`, `REJECTED`), newest first: a manager's doctor lists. */
+  listGiftsForDoctors(doctorIds: string[]): Promise<Array<{ id: string; doctorId: string; productName: string; amountPaise: number; status: 'REQUESTED' | 'PENDING' | 'DONE' | 'REJECTED'; origin: 'ADMIN' | 'EMPLOYEE'; allocatedAt: Date; completedAt: Date | null }>>;
 }
