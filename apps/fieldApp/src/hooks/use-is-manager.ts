@@ -60,7 +60,7 @@ function stop() {
 
 /** Call from anywhere a signed-in user is known; the first call per user starts the check. */
 export function useIsManager(userId: string | null | undefined, role: string | undefined): boolean {
-  const snap = useSyncExternalStore(subscribe, () => current);
+  const snap = useSyncExternalStore(subscribe, () => current, () => current);
   useEffect(() => {
     if (userId && role === 'FIELD') start(userId);
     else stop();

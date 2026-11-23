@@ -84,5 +84,6 @@ export function useSessionUser(): SessionUser | null {
       return () => listeners.delete(cb);
     },
     () => user,
+    () => user,
   );
 }

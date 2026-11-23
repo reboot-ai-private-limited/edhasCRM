@@ -47,5 +47,6 @@ export function useOnline(): boolean {
       return () => listeners.delete(cb);
     },
     () => online,
+    () => online,
   );
 }

@@ -131,8 +131,8 @@ export type FinancialYearState = {
 export function useFinancialYear(): FinancialYearState {
   const user = useSessionUser();
   const config = useCachedSource<ConfigSnapshot>('config');
-  const pick = useSyncExternalStore(subscribe, () => selected);
-  const closedList = useSyncExternalStore(subscribe, getClosedYears);
+  const pick = useSyncExternalStore(subscribe, () => selected, () => selected);
+  const closedList = useSyncExternalStore(subscribe, getClosedYears, getClosedYears);
   const online = useOnline();
   const userId = user?.id ?? null;
 

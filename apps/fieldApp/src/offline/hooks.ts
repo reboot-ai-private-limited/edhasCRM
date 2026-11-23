@@ -30,7 +30,7 @@ export function useOutboxCounts(): Record<OutboxStatus, number> {
 }
 
 export function useSyncStatus() {
-  return useSyncExternalStore(subscribeSyncStatus, getSyncStatus);
+  return useSyncExternalStore(subscribeSyncStatus, getSyncStatus, getSyncStatus);
 }
 
 /**

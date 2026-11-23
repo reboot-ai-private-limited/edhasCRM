@@ -72,5 +72,5 @@ export function usePublicFlags(): PublicFlags {
   useEffect(() => {
     void refresh();
   }, [online]);
-  return useSyncExternalStore(subscribe, () => flags);
+  return useSyncExternalStore(subscribe, () => flags, () => flags);
 }
