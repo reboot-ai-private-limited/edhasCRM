@@ -119,7 +119,7 @@ export interface PlanningPort {
 
 /** Planning's view of which doctors were planned and missed in a month. */
 export interface PlannedDoctorsPort {
-  listPlannedDoctors(userId: string, planMonth: string): Promise<Array<{ doctorId: string; plannedDays: number; missedSince: string | null }>>;
+  listPlannedDoctors(userId: string, planMonth: string): Promise<Array<{ doctorId: string; plannedDays: number }>>;
 }
 
 export interface AttendancePort {
@@ -213,11 +213,11 @@ export interface PayrollPort {
   listRunsForReport(range: { fromMonth: string; toMonth: string }): Promise<PayrollReportRow[]>;
 }
 
-/** Planning's reads for one person's month of daily work: the Daily Plans (routes, doctors, work with), the Tour Plan's days, and the carry-over summary. */
+/** Planning's reads for one person's month of daily work: the Daily Plans (routes, doctors, work with), the Tour Plan's days, and the doctors' days planned. */
 export interface DailyWorkPlanningPort {
   listDailyPlanDays(userId: string, from: string, to: string): Promise<Array<{ date: string; status: string; workingType: string; routeIds: string[]; workWith: string[]; doctorIds: string[]; remarks: string | null; changedFromMonthly: boolean }>>;
   listMonthlyPlanDays(userId: string, planMonth: string): Promise<Array<{ date: string; workingType: string; dayKind: string; routeIds: string[] }>>;
-  listPlannedDoctors(userId: string, planMonth: string): Promise<Array<{ doctorId: string; plannedDays: number; missedSince: string | null }>>;
+  listPlannedDoctors(userId: string, planMonth: string): Promise<Array<{ doctorId: string; plannedDays: number }>>;
 }
 
 /** Planning's read of one person's Tour Plan for the Tour Plan Excel: its status, every entry, and the month's weekly offs and holidays. `null` with no Plan. */

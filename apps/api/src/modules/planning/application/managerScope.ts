@@ -3,7 +3,7 @@ import { PLANNING_CONFIG_KEYS, type ConfigProviderPort } from '../domain/configP
 import { MR_LEVEL } from '../domain/plan.js';
 import type { UserDirectoryPort } from '../domain/userDirectory.port.js';
 import type { RouteDirectoryPort } from '../domain/routeDirectory.port.js';
-import { MAX_PLAN_DOCTORS } from './carryOver.js';
+import { MAX_PLAN_DOCTORS } from './planDoctorPolicy.js';
 
 const DEFAULT_MANAGER_MAX_DOCTORS = 100;
 

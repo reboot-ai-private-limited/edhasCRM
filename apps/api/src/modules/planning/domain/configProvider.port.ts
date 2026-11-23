@@ -14,7 +14,5 @@ export const PLANNING_CONFIG_KEYS = {
   dailyResubmitLatestTime: 'DAILY_PLAN_RESUBMIT_LATEST_TIME',
   monthlyResubmitGraceHours: 'MONTHLY_PLAN_RESUBMIT_GRACE_HOURS',
   resubmitGraceMax: 'PLAN_RESUBMIT_GRACE_MAX',
-  carryOverForever: 'CALL_CARRY_OVER_FOREVER',
-  carryOverDays: 'CALL_CARRY_OVER_DAYS',
   managerMaxDoctors: 'MANAGER_PLAN_DOCTORS_MAX',
 } as const;

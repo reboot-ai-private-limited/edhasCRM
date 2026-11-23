@@ -5,7 +5,6 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { Dialog } from '@/components/ui/Dialog';
-import { formatDate } from '@/lib/format';
 import { monthLabel } from '@/features/payroll/lib/payroll';
 import { STAGE_LABEL } from '../lib/doctorVisits';
 
@@ -29,16 +28,6 @@ const columns: readonly Column<Row>[] = [
     ),
   },
   { key: 'planned', header: 'Planned days', numeric: true, render: (r) => r.plannedDays },
-  {
-    key: 'missedSince',
-    header: 'Planned, not called since',
-    render: (r) =>
-      r.missedSince ? (
-        <Badge tone="warning">{formatDate(r.missedSince)}</Badge>
-      ) : (
-        <span className="text-text-subtle">—</span>
-      ),
-  },
   {
     key: 'missed',
     header: 'Missed',

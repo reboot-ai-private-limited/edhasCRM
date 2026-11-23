@@ -5,7 +5,7 @@ import type { DailyPlanRepositoryPort } from '../../domain/dailyPlan.repository.
 import { isFieldDay, sameDay, type PlanDay, type PlanSource, type WorkingType } from '../../domain/plan.js';
 import type { UserDirectoryPort } from '../../domain/userDirectory.port.js';
 import { assertEditable } from '../assertEditable.js';
-import type { CarryOver } from '../carryOver.js';
+import type { PlanDoctorPolicy } from '../planDoctorPolicy.js';
 import type { ManagerScope } from '../managerScope.js';
 import type { PlanSubmitter } from '../planSubmitter.js';
 import type { DailyPlanView, PlanViews } from '../planViews.js';
@@ -41,7 +41,7 @@ export class SetDailyPlanUseCase {
     private readonly approvals: ApprovalsPort,
     private readonly users: UserDirectoryPort,
     private readonly submitter: PlanSubmitter,
-    private readonly carryOver: CarryOver,
+    private readonly policy: PlanDoctorPolicy,
     private readonly scope: ManagerScope,
     private readonly views: PlanViews,
   ) {}
@@ -65,7 +65,7 @@ export class SetDailyPlanUseCase {
     const day: PlanDay = { workingType: input.workingType, dayKind: plan.dayKind, workWith: input.workWith, routeIds, remarks: plan.remarks };
     await this.submitter.validateDays(userId, [{ day, field: '' }]);
     const doctors = field
-      ? await this.carryOver.compose({ userId, planDate, routeIds }, input.doctorIds, await this.scope.doctorScope(userId, input.workWith))
+      ? await this.policy.validate({ userId, planDate, routeIds }, input.doctorIds, await this.scope.doctorScope(userId, input.workWith))
       : [];
 
     const origin: { source: PlanSource; plannedFrom: PlanDay | null } =

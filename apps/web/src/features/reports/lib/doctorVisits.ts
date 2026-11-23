@@ -18,7 +18,6 @@ const HEADER = [
   'Missed',
   'Stage',
   'Planned days',
-  'Planned, not called since',
 ] as const;
 
 export function doctorVisitsCsv(mrs: readonly DoctorVisitMrDto[]): string {
@@ -35,7 +34,6 @@ export function doctorVisitsCsv(mrs: readonly DoctorVisitMrDto[]): string {
         r.missed,
         STAGE_LABEL[r.stage],
         r.plannedDays,
-        r.missedSince ?? '',
       ]),
     ),
   );

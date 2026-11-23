@@ -99,7 +99,6 @@ const BY_ID = [
   '/api/approvals/:id',
 ];
 const TIMELESS = [
-  '/api/planning/daily/carry-over',
   '/api/planning/daily/team-suggest', // one named day's suggestion for a manager; the day is chosen by the caller
   '/api/planning/daily/route-options', // one named day's people and doctors for the chosen routes
   '/api/planning/team-routes', // who holds which route now, not a dated record

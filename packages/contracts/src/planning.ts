@@ -39,8 +39,6 @@ export interface PlanAmendmentDto {
 
 export interface PlannedDoctorDto {
   doctorId: string;
-  /** The day the doctor was first planned, when this is a missed call carried over; `null` for a doctor the MR picked. */
-  carriedFrom: string | null;
 }
 
 export interface DailyPlanDto extends PlanDayDto, PlanStateDto {

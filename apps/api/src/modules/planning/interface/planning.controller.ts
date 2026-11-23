@@ -8,7 +8,6 @@ import type { Actor } from '../application/planAccess.js';
 import type { DeleteMonthlyPlanUseCase } from '../application/usecases/deleteMonthlyPlan.usecase.js';
 import type { AmendMonthlyPlanUseCase } from '../application/usecases/amendMonthlyPlan.usecase.js';
 import type { AmendDailyPlanUseCase } from '../application/usecases/amendDailyPlan.usecase.js';
-import type { CarryOver } from '../application/carryOver.js';
 import type { SetDailyPlanUseCase } from '../application/usecases/setDailyPlan.usecase.js';
 import type { ListTeamRoutesUseCase, RouteOptionsUseCase } from '../application/usecases/teamRoutes.usecase.js';
 import type { SuggestFromTeamUseCase } from '../application/usecases/suggestFromTeam.usecase.js';
@@ -27,7 +26,6 @@ import type { SubmitMonthlyPlanUseCase } from '../application/usecases/submitMon
 import type {
   amendDailyPlanBodySchema,
   amendMonthlyPlanBodySchema,
-  carryOverQuerySchema,
   setDailyPlanDoctorsBodySchema,
   setDailyPlanBodySchema,
   teamSuggestQuerySchema,
@@ -57,7 +55,6 @@ export type PlanningHandlers = Record<
   | 'teamSuggest'
   | 'teamRoutes'
   | 'routeOptions'
-  | 'carryOver'
   | 'listDaily'
   | 'getDaily'
   | 'submitDaily'
@@ -85,7 +82,6 @@ export function makePlanningControllers(useCases: {
   teamSuggest: SuggestFromTeamUseCase;
   teamRoutes: ListTeamRoutesUseCase;
   routeOptions: RouteOptionsUseCase;
-  carryOver: CarryOver;
   listDaily: ListDailyPlansUseCase;
   getDaily: GetDailyPlanUseCase;
   submitDaily: SubmitDailyPlanUseCase;
@@ -118,10 +114,6 @@ export function makePlanningControllers(useCases: {
     teamSuggest: asyncHandler(async (req, res) => {
       const { date, userIds } = req.query as unknown as z.output<typeof teamSuggestQuerySchema>;
       sendSuccess(req, res, await useCases.teamSuggest.execute(actorOf(req).id, date, userIds), 'Routes and doctors of the people you would work with.', 200);
-    }),
-    carryOver: asyncHandler(async (req, res) => {
-      const { date } = req.query as unknown as z.output<typeof carryOverQuerySchema>;
-      sendSuccess(req, res, await useCases.carryOver.pending(actorOf(req).id, date), 'Missed calls carried over to this day.', 200);
     }),
     listDaily: asyncHandler(async (req, res) => {
       const { from, to } = req.query as unknown as ListDailyQuery;

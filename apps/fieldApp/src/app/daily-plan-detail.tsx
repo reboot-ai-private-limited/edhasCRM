@@ -16,7 +16,7 @@ import { useCachedFetch } from '@/offline/cached-fetch';
 import { prettyDay } from '@/offline/day';
 
 /**
- * One of your Daily Plans in detail, read only: the working type, routes, who you worked with, the doctors by name (those carried from an earlier day marked), its status
+ * One of your Daily Plans in detail, read only: the working type, routes, who you worked with, the doctors by name, its status
  * and the approval history. Opened from Reports → Daily plan. Needs a connection for the history.
  */
 export default function DailyPlanDetailScreen() {
@@ -40,7 +40,6 @@ export default function DailyPlanDetailScreen() {
           {plan.data.doctors!.map((d) => (
             <InfoCard key={d.doctorId}>
               <ThemedText type="smallBold">{byId.get(d.doctorId)?.name ?? 'Doctor'}</ThemedText>
-              {d.carriedFrom ? <ThemedText type="small" themeColor="warning">{`Carried from ${prettyDay(d.carriedFrom)} (missed earlier)`}</ThemedText> : null}
             </InfoCard>
           ))}
         </CardSection>

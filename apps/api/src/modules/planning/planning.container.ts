@@ -17,7 +17,7 @@ import { ListPlanOwnerRoutesUseCase } from './application/usecases/listPlanOwner
 import { DeleteMonthlyPlanUseCase } from './application/usecases/deleteMonthlyPlan.usecase.js';
 import { AmendMonthlyPlanUseCase } from './application/usecases/amendMonthlyPlan.usecase.js';
 import { AmendDailyPlanUseCase, type DayReportedCheck } from './application/usecases/amendDailyPlan.usecase.js';
-import { CarryOver } from './application/carryOver.js';
+import { PlanDoctorPolicy } from './application/planDoctorPolicy.js';
 import { DoctorReleases } from './application/doctorReleases.js';
 import { LeaverPlans } from './application/leaverPlans.js';
 import { OffDays } from './application/offDays.js';
@@ -27,7 +27,7 @@ import { SetDailyPlanUseCase } from './application/usecases/setDailyPlan.usecase
 import { ListTeamRoutesUseCase, RouteOptionsUseCase } from './application/usecases/teamRoutes.usecase.js';
 import { SuggestFromTeamUseCase } from './application/usecases/suggestFromTeam.usecase.js';
 import { SetDailyPlanDoctorsUseCase } from './application/usecases/setDailyPlanDoctors.usecase.js';
-import type { CalledDoctorsPort, DoctorDirectoryPort } from './domain/doctorDirectory.port.js';
+import type { DoctorDirectoryPort } from './domain/doctorDirectory.port.js';
 import { GetDailyPlanUseCase } from './application/usecases/getDailyPlan.usecase.js';
 import { GetMonthlyPlanUseCase } from './application/usecases/getMonthlyPlan.usecase.js';
 import { GrantLateSubmitUseCase } from './application/usecases/grantLateSubmit.usecase.js';
@@ -61,8 +61,8 @@ export interface PlanningContainer {
    * back after both are built. Until then an amend fails closed.
    */
   bindDayReported(check: DayReportedCheck): void;
-  /** Field Master Data (the MR's doctors) and Field Activity (who was called) are built after Planning; handed in once they exist. */
-  bindDoctorSources(doctors: DoctorDirectoryPort, called: CalledDoctorsPort): void;
+  /** Field Master Data (the MR's doctors) is built after Planning; handed in once it exists. */
+  bindDoctorSources(doctors: DoctorDirectoryPort): void;
   /** HR (the weekly off and the holidays of an employee's main HQ) sits on Planning's tier; handed in once both exist. Until then no day is locked. */
   bindOffDays(source: PlanOffDaysSource): void;
   /** The one-off `migrate:inherit-monthly` script's entry point. */
@@ -96,14 +96,14 @@ export function buildPlanningContainer(
   const views = new PlanViews(approvals, grants, deadlines, offDays, dayLocks);
   const scope = new ManagerScope(users, config, routes);
   const submitter = new PlanSubmitter(users, routes, approvals, grants, transactions, deadlines.now, scope);
-  const carryOver = new CarryOver(dailyPlans, approvals, config);
-  const submitDaily = new SubmitDailyPlanUseCase(dailyPlans, deadlines, submitter, approvals, carryOver, (u, m) => status.isMonthlyPlanApproved(u, m), scope, monthlyPlans);
-  const setDoctors = new SetDailyPlanDoctorsUseCase(dailyPlans, approvals, carryOver, views, scope);
-  const teamRoutes = new ListTeamRoutesUseCase(users, routes, scope, carryOver);
-  const routeOptions = new RouteOptionsUseCase(users, routes, scope, carryOver);
-  const teamSuggest = new SuggestFromTeamUseCase(dailyPlans, monthlyPlans, approvals, users, carryOver, scope);
-  const setDay = new SetDailyPlanUseCase(dailyPlans, approvals, users, submitter, carryOver, scope, views);
-  const getDaily = new GetDailyPlanUseCase(dailyPlans, users, views, routes, () => carryOver.directory());
+  const planDoctors = new PlanDoctorPolicy(dailyPlans, approvals);
+  const submitDaily = new SubmitDailyPlanUseCase(dailyPlans, deadlines, submitter, (u, m) => status.isMonthlyPlanApproved(u, m), scope, monthlyPlans);
+  const setDoctors = new SetDailyPlanDoctorsUseCase(dailyPlans, approvals, planDoctors, views, scope);
+  const teamRoutes = new ListTeamRoutesUseCase(users, routes, scope, planDoctors);
+  const routeOptions = new RouteOptionsUseCase(users, routes, scope, planDoctors);
+  const teamSuggest = new SuggestFromTeamUseCase(dailyPlans, monthlyPlans, approvals, users, planDoctors, scope);
+  const setDay = new SetDailyPlanUseCase(dailyPlans, approvals, users, submitter, planDoctors, scope, views);
+  const getDaily = new GetDailyPlanUseCase(dailyPlans, users, views, routes, () => planDoctors.directory());
   const listDaily = new ListDailyPlansUseCase(dailyPlans, views);
   const saveMonthly = new SaveMonthlyPlanUseCase(monthlyPlans, approvals, views, offDays, dayLocks);
   const submitMonthly = new SubmitMonthlyPlanUseCase(monthlyPlans, deadlines, submitter, offDays);
@@ -124,11 +124,6 @@ export function buildPlanningContainer(
       monthly: listMonthly,
       offDays,
       users,
-      // Doctors still owed from earlier days, derived at every pull (a manager's include the downline's); never copied into a plan.
-      owed: async (userId, today) => {
-        const { people } = await scope.doctorScope(userId, []);
-        return (await carryOver.pending(userId, today, people)).map((d) => ({ doctorId: d.doctorId, carriedFrom: d.carriedFrom ?? today }));
-      },
     }),
   );
   let dayReported: DayReportedCheck = async () => {
@@ -160,7 +155,7 @@ export function buildPlanningContainer(
         const range = monthRange(planMonth);
         const yesterday = new Date(Date.parse(await deadlines.today()) - 86_400_000).toISOString().slice(0, 10);
         const to = range.to < yesterday ? range.to : yesterday;
-        return range.from > to ? [] : carryOver.monthSummary(userId, range.from, to);
+        return range.from > to ? [] : planDoctors.plannedDays(userId, range.from, to);
       },
       listMonthlyPlanDays: async (userId, planMonth) => ((await monthlyPlans.findByUserAndMonth(userId, planMonth))?.entries ?? []).map((e) => ({ date: e.planDate, workingType: e.workingType, dayKind: e.dayKind, routeIds: e.routeIds })),
       readTourPlanForExport: async (userId, planMonth) => {
@@ -179,7 +174,7 @@ export function buildPlanningContainer(
     bindDayReported: (check) => {
       dayReported = check;
     },
-    bindDoctorSources: (doctors, called) => carryOver.bind(doctors, called),
+    bindDoctorSources: (doctors) => planDoctors.bind(doctors),
     bindOffDays: (source) => offDays.bind(source),
     buildRouter: () =>
       buildPlanningRouter(
@@ -189,7 +184,6 @@ export function buildPlanningContainer(
           teamSuggest,
           teamRoutes,
           routeOptions,
-          carryOver,
           listDaily,
           getDaily,
           submitDaily,

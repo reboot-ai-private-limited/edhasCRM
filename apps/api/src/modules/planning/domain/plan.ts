@@ -45,11 +45,7 @@ export const sameDay = (a: PlanDay, b: PlanDay): boolean =>
   [...a.routeIds].sort().join() === [...b.routeIds].sort().join() &&
   [...a.workWith].sort().join() === [...b.workWith].sort().join();
 
-/**
- * One doctor on a Daily Plan. `carriedFrom` is the day the doctor was first planned when this entry is a missed call carried
- * over to this day; `null` for a doctor the MR picked for the day.
- */
+/** One doctor on a Daily Plan, picked by the MR for the day. */
 export interface PlannedDoctor {
   doctorId: string;
-  carriedFrom: string | null;
 }

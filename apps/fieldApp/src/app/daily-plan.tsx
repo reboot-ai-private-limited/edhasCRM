@@ -24,7 +24,6 @@ import {
   BLOCKED_TEXT,
   EDITABLE,
   LATE_TEXT,
-  getCarryOver,
   getDailyPlanRoutes,
   getRouteOptions,
   type RouteOptions,
@@ -61,9 +60,8 @@ const STATUS_TEXT: Record<string, string> = {
   REOPENED: 'Reopened by Admin — check the day and submit again',
 };
 
-/** The doctors the MR picked on a saved plan (the owed ones, `carriedFrom` set, are the server's to add). */
-const plannedPicks = (plan: { doctors?: PlannedDoctor[] } | null): string[] =>
-  (plan?.doctors ?? []).filter((d) => d.carriedFrom === null).map((d) => d.doctorId);
+/** The doctors the MR picked on a saved plan. */
+const plannedPicks = (plan: { doctors?: PlannedDoctor[] } | null): string[] => (plan?.doctors ?? []).map((d) => d.doctorId);
 
 /** What an unsent change to the day is kept as on the phone. Older drafts hold only the doctors. */
 type LocalDraft = { doctorIds: string[]; workWith?: string[]; routeIds?: string[] };
@@ -79,8 +77,8 @@ const FIELD_ORDER = ['routeIds', 'workWith', 'doctorIds'];
  * Daily Plan (docs/mobile/dailyplan.md). The day starts from the approved Monthly Plan. While it is editable the employee can
  * change its working type, who they work with and the doctors to call (one Save); the routes and remarks stay the Monthly Plan's
  * and are set by the server, so they are shown read-only. A Meeting, Conference or Strike day has no routes or doctors. On a field
- * day an MR's doctors are their own on the day's routes, and a manager's are their own or anyone's in their downline, on any route;
- * missed calls still owed are added by the server and can't be dropped. The day is submitted for approval every day (online only).
+ * day an MR's doctors are their own on the day's routes, and a manager's are their own or anyone's in their downline, on any route.
+ * The day is submitted for approval every day (online only).
  * An approved day is changed by the manager or Admin (amend).
  */
 export default function DailyPlanScreen() {
@@ -97,11 +95,10 @@ export default function DailyPlanScreen() {
   const online = useOnline();
 
   const [date, setDate] = useState(today);
-  // The doctors the MR ticked (not the owed ones) and the server's list of doctors owed from earlier days, kept with its date.
+  // The doctors the MR ticked.
   const [doctorIds, setDoctorIds] = useState<string[]>([]);
   // The work-with being edited; null until the day is loaded (then the saved one shows).
   const [workWithDraft, setWorkWithDraft] = useState<string[] | null>(null);
-  const [owedState, setOwedState] = useState<{ date: string; list: PlannedDoctor[] } | null>(null);
   const fe = useFormErrors(FIELD_ORDER);
   const [showOriginal, setShowOriginal] = useState(false);
   // A manager is route first (dailyplan.md §1b, 2026-11-17): which of the day's approved routes the day covers; null = as saved.
@@ -155,22 +152,6 @@ export default function DailyPlanScreen() {
   const rejectionKey = status === 'REJECTED' ? (existing?.approvalRequestId ?? null) : null;
   const rejection = rejectionKey !== null && rejectionState?.key === rejectionKey ? rejectionState.text : null;
 
-  // Owed doctors: the server's answer for this date when we have it, else the ones the saved plan already carries.
-  // Owed doctors: the ones the saved plan carries, plus (for today) the ones the server worked out at the last pull. A plan approved before
-  // a doctor was missed never stored that doctor, so the pull's list is what keeps it showing.
-  const savedOwed = useMemo(() => {
-    const stored = (existing?.doctors ?? []).filter((d) => d.carriedFrom !== null);
-    if (date !== planning.data?.today) return stored;
-    const extra = (planning.data?.owedDoctors ?? []).filter((o) => !stored.some((d) => d.doctorId === o.doctorId));
-    return [...stored, ...extra];
-  }, [existing, date, planning.data]);
-  // For a manager the carry-over call leaves out doctors owed from their downline, which the saved plan does carry, so both are shown.
-  const owed =
-    owedState?.date === date
-      ? isManager
-        ? [...owedState.list, ...savedOwed.filter((s) => !owedState.list.some((o) => o.doctorId === s.doctorId))]
-        : owedState.list
-      : savedOwed;
 
   // Days between visits to a doctor (dcr.md rule 11), counted from this plan's date: a doctor visited too recently can't be
   // called that day, so it isn't offered for the plan either. Ticked ones (from before) can still be unticked.
@@ -255,20 +236,6 @@ export default function DailyPlanScreen() {
     if (gone.length > 0) setDoctorIds((current) => current.filter((id) => !gone.includes(id)));
   }, [date, existing]);
 
-  // Doctors still owed from earlier days (online only; offline the saved plan's own list is shown).
-  useEffect(() => {
-    if (!online || !fieldDay) return;
-    let alive = true;
-    getCarryOver(date)
-      .then((list) => {
-        if (alive) setOwedState({ date, list });
-      })
-      .catch(() => undefined);
-    return () => {
-      alive = false;
-    };
-  }, [date, online, fieldDay]);
-
   useEffect(() => {
     if (rejectionKey && online) {
       getRejectionReason(rejectionKey).then((text) => setRejectionState({ key: rejectionKey, text })).catch(() => undefined);
@@ -310,16 +277,13 @@ export default function DailyPlanScreen() {
     if (isManager) {
       const ids = routeOptions.data ? doctorIds.filter((id) => optionDoctors.has(id)) : doctorIds;
       const samePicks = ids.length === serverPicks.length && ids.every((id) => serverPicks.includes(id));
-      const onServer = new Set(savedOwed.map((d) => d.doctorId));
-      return { ids, changed: !samePicks || !owed.every((o) => onServer.has(o.doctorId)) };
+      return { ids, changed: !samePicks };
     }
     if (!master.data) return { ids: serverPicks, changed: false };
     const onRoutes = new Set(master.data.doctors.filter((d) => existing.routeIds.includes(d.routeId)).map((d) => d.id));
     const ids = doctorIds.filter((id) => onRoutes.has(id));
     const samePicks = ids.length === serverPicks.length && ids.every((id) => serverPicks.includes(id));
-    const onServer = new Set(savedOwed.map((d) => d.doctorId));
-    const owedCovered = owed.every((o) => onServer.has(o.doctorId));
-    return { ids, changed: !samePicks || !owedCovered };
+    return { ids, changed: !samePicks };
   }
 
   async function run(action: () => Promise<Msg | null>) {
@@ -583,7 +547,7 @@ export default function DailyPlanScreen() {
         editable ? (
           <CardSection icon={sym('stethoscope', 'medical_services')} accent="blue" title="Doctors to call">
             <FormField form={fe} name="doctorIds">
-              <PlanDoctorsPicker routeIds={managerDay ? chosenRoutes : existing.routeIds} limitToRoutes={managerDay} onlyIds={managerDay && routeOptions.data ? optionDoctors : undefined} picked={doctorIds} owed={owed} onChange={(ids) => { fe.clear('doctorIds'); setDoctorIds(ids); }} disabled={busy || blocked} tooSoon={visitGap} />
+              <PlanDoctorsPicker routeIds={managerDay ? chosenRoutes : existing.routeIds} limitToRoutes={managerDay} onlyIds={managerDay && routeOptions.data ? optionDoctors : undefined} picked={doctorIds} onChange={(ids) => { fe.clear('doctorIds'); setDoctorIds(ids); }} disabled={busy || blocked} tooSoon={visitGap} />
             </FormField>
             {tooSoonPicked.length > 0 ? (
               <Notice tone="warning" title="Visited too recently">
@@ -604,7 +568,7 @@ export default function DailyPlanScreen() {
           </CardSection>
         ) : (
           <CardSection icon={sym('stethoscope', 'medical_services')} accent="blue" title="Doctors to call">
-            <PlanDoctorsPicker readOnly routeIds={existing.routeIds} picked={plannedPicks(existing)} owed={savedOwed} onChange={setDoctorIds} />
+            <PlanDoctorsPicker readOnly routeIds={existing.routeIds} picked={plannedPicks(existing)} onChange={setDoctorIds} />
           </CardSection>
         )
       ) : null}

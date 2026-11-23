@@ -39,8 +39,8 @@ describe('a manager’s route pickers (route first)', () => {
     kit.routes.byUser.set(OUTSIDER, [R_OUT]);
     kit.doctors.set(MR1, [{ id: 'd1', routeId: R1, name: 'Dr One' }, { id: 'd1b', routeId: R1, name: 'Dr Alpha' }] as never);
     kit.doctors.set(MR2, [{ id: 'd2', routeId: R2, name: 'Dr Two' }] as never);
-    teamRoutes = new ListTeamRoutesUseCase(kit.users, kit.routes, kit.scope, kit.carryOver);
-    options = new RouteOptionsUseCase(kit.users, kit.routes, kit.scope, kit.carryOver);
+    teamRoutes = new ListTeamRoutesUseCase(kit.users, kit.routes, kit.scope, kit.planDoctors);
+    options = new RouteOptionsUseCase(kit.users, kit.routes, kit.scope, kit.planDoctors);
   });
 
   describe('team routes: the routes held by anyone below the manager', () => {

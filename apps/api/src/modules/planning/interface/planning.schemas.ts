@@ -67,7 +67,6 @@ export const routeOptionsQuerySchema = z.object({
     .pipe(z.array(objectIdSchema).min(1).max(50)),
 });
 
-export const carryOverQuerySchema = z.object({ date: planDateSchema });
 
 /** Both ends inclusive. The unrefined object is what the OpenAPI doc shows. */
 export const dateRangeQuerySchema = z.object({ from: planDateSchema, to: planDateSchema });

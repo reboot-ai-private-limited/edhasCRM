@@ -140,7 +140,7 @@ export class FakeTeam
   held = new Map<string, TeamDoctorInfo[]>();
   services: TeamDoctorService[] = [];
   gifts: TeamDoctorGift[] = [];
-  planned = new Map<string, Array<{ doctorId: string; plannedDays: number; missedSince: string | null }>>();
+  planned = new Map<string, Array<{ doctorId: string; plannedDays: number }>>();
   async listPlannedDoctors(userId: string, _month: string) {
     return this.planned.get(userId) ?? [];
   }

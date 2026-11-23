@@ -2,7 +2,7 @@ import { AppError } from '@/shared/errors/AppError.js';
 import { buildPaginatedResult, type PaginatedResult } from '@/shared/http/pagination.js';
 import type { RouteDirectoryPort } from '../../domain/routeDirectory.port.js';
 import type { PlanPerson, UserDirectoryPort } from '../../domain/userDirectory.port.js';
-import type { CarryOver } from '../carryOver.js';
+import type { PlanDoctorPolicy } from '../planDoctorPolicy.js';
 import type { ManagerScope } from '../managerScope.js';
 
 export interface TeamRoute {
@@ -31,7 +31,7 @@ export class ListTeamRoutesUseCase {
     private readonly users: UserDirectoryPort,
     private readonly routes: RouteDirectoryPort,
     private readonly scope: ManagerScope,
-    private readonly carryOver: CarryOver,
+    private readonly policy: PlanDoctorPolicy,
   ) {}
 
   async execute(managerId: string, q: { hqId?: string | undefined; search?: string | undefined; page: number; pageSize: number }): Promise<TeamRoutesPage> {
@@ -49,7 +49,7 @@ export class ListTeamRoutesUseCase {
     const holderIds = [...new Set(pairs.map((p) => p.userId).filter((id) => below.has(id)))];
     const named = new Map<string, PlanPerson>((await this.users.namePeople(holderIds)).map((p) => [p.id, p]));
     const doctorsOf = new Map<string, Array<{ id: string; routeId: string }>>();
-    for (const id of holderIds) doctorsOf.set(id, await this.carryOver.directory().listAssignedDoctors(id));
+    for (const id of holderIds) doctorsOf.set(id, await this.policy.directory().listAssignedDoctors(id));
 
     const items = pageRows.map((r) => {
       const holders = [...new Set(pairs.filter((p) => p.routeId === r.id && below.has(p.userId)).map((p) => p.userId))];
@@ -85,7 +85,7 @@ export class RouteOptionsUseCase {
     private readonly users: UserDirectoryPort,
     private readonly routes: RouteDirectoryPort,
     private readonly scope: ManagerScope,
-    private readonly carryOver: CarryOver,
+    private readonly policy: PlanDoctorPolicy,
   ) {}
 
   async execute(managerId: string, routeIds: string[]): Promise<RouteOptions> {
@@ -104,7 +104,7 @@ export class RouteOptionsUseCase {
     const below = new Set([managerId, ...(await this.scope.routePeople(managerId))]);
     const seen = new Map<string, { id: string; name: string; routeId: string }>();
     for (const holder of holders.filter((h) => below.has(h))) {
-      for (const d of await this.carryOver.directory().listAssignedDoctors(holder)) {
+      for (const d of await this.policy.directory().listAssignedDoctors(holder)) {
         if (chosen.includes(d.routeId) && !seen.has(d.id)) seen.set(d.id, { id: d.id, name: d.name ?? d.id, routeId: d.routeId });
       }
     }

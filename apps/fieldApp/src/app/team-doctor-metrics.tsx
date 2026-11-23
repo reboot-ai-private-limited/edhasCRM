@@ -24,12 +24,11 @@ const FILTERS: { value: DoctorFilter; label: string }[] = [
   { value: 'ALL', label: 'All doctors with a target' },
   { value: 'NO_CALL', label: 'No call this month' },
   { value: 'BEHIND', label: 'Behind target' },
-  { value: 'CARRIED', label: 'Carried over' },
 ];
 
 /**
  * Doctors this month for one person (opened from the Overview card): **Total**, the month in numbers (doctor and chemist calls, visits wanted, made and missed or
- * remaining, not called at all, carried over), and **Doctor-wise**, each doctor's visits against target. Read-only; the doctor page and the Doctors tab have the rest.
+ * remaining, not called at all), and **Doctor-wise**, each doctor's visits against target. Read-only; the doctor page and the Doctors tab have the rest.
  */
 export default function TeamDoctorMetricsScreen() {
   const { id, month: monthParam } = useLocalSearchParams<{ id: string; month?: string }>();
@@ -51,8 +50,8 @@ export default function TeamDoctorMetricsScreen() {
   const t = doctors.data?.totals;
   const items = doctors.data?.items ?? [];
   const field = summary.data?.overview?.field;
-  const carried = items.filter((d) => d.carriedSince);
-  const rows = (filter === 'CARRIED' ? items : items.filter((d) => !!d.visitFrequency))
+  const rows = items
+    .filter((d) => !!d.visitFrequency)
     .filter((d) => matchesDoctorFilter(d, filter))
     .sort((a, b) => (b.visitFrequency ? b.visitFrequency - Math.min(b.visitsThisMonth, b.visitFrequency) : 0) - (a.visitFrequency ? a.visitFrequency - Math.min(a.visitsThisMonth, a.visitFrequency) : 0) || a.name.localeCompare(b.name));
   const left = t ? t.quota - t.made : 0;
@@ -91,17 +90,8 @@ export default function TeamDoctorMetricsScreen() {
             items={[
               { label: running ? 'Remaining' : 'Missed', value: left, accent: left > 0 ? 'amber' : 'slate' },
               { label: 'Not called at all', value: t.notCalled, accent: t.notCalled > 0 ? 'red' : 'slate' },
-              { label: running ? 'Carried over' : 'Carried at month end', value: t.carried, accent: t.carried > 0 ? 'amber' : 'slate' },
             ]}
           />
-          {carried.length > 0 ? (
-            <InfoCard>
-              <ThemedText type="smallBold">{`Carried over (${carried.length})`}</ThemedText>
-              {carried.map((d) => (
-                <ThemedText key={d.id} type="small">{`${d.name} · planned ${prettyDay(d.carriedSince!)}, not called since`}</ThemedText>
-              ))}
-            </InfoCard>
-          ) : null}
           <PrimaryButton label="Doctor-wise →" variant="text" onPress={() => setView('DOCTORS')} style={styles.link} />
         </>
       ) : null}
@@ -123,7 +113,6 @@ export default function TeamDoctorMetricsScreen() {
                     {wanted > 0 ? <Pill text={d.visitsThisMonth === 0 ? 'Not called' : rest === 0 ? 'Done' : `${rest} ${running ? 'to go' : 'missed'}`} accent={d.visitsThisMonth === 0 ? 'red' : rest === 0 ? 'green' : 'amber'} /> : null}
                   </View>
                   <ThemedText type="small">{wanted > 0 ? `Visited ${d.visitsThisMonth} of ${wanted} · last visit ${d.lastVisit ? prettyDay(d.lastVisit) : 'not recently'}` : `Visited ${d.visitsThisMonth} · no visit target`}</ThemedText>
-                  {d.carriedSince ? <ThemedText type="small" themeColor="warning">{`Carried over: planned ${prettyDay(d.carriedSince)}, not called since`}</ThemedText> : null}
                 </InfoCard>
               </NumberedRow>
             );

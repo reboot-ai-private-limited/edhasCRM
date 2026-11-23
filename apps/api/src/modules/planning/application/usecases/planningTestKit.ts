@@ -19,7 +19,7 @@ import type { DirectoryUser, UserDirectoryPort } from '../../domain/userDirector
 import type { MonthlyApprovedCheck } from '../monthlyGate.js';
 import { PlanDeadlines } from '../planDeadlines.js';
 import { PlanSubmitter } from '../planSubmitter.js';
-import { CarryOver } from '../carryOver.js';
+import { PlanDoctorPolicy } from '../planDoctorPolicy.js';
 import { ManagerScope } from '../managerScope.js';
 import { SetDailyPlanUseCase } from './setDailyPlan.usecase.js';
 import { SuggestFromTeamUseCase } from './suggestFromTeam.usecase.js';
@@ -392,8 +392,6 @@ export class FakeConfig {
     DAILY_PLAN_RESUBMIT_LATEST_TIME: '11:30',
     MONTHLY_PLAN_RESUBMIT_GRACE_HOURS: '24',
     PLAN_RESUBMIT_GRACE_MAX: '2',
-    CALL_CARRY_OVER_FOREVER: 'false',
-    CALL_CARRY_OVER_DAYS: '0',
   };
   async get(key: string) {
     const value = this.values[key];
@@ -442,15 +440,12 @@ export function planningKit(clock: Clock) {
   /** Each user's visible doctors, and the calls they made (`userId` → `{ doctorId, date }`), as the test sets them. */
   const doctors = new Map<string, Array<{ id: string; routeId: string }>>();
   const calls: Array<{ userId: string; doctorId: string; date: string }> = [];
-  const carryOver = new CarryOver(dailyPlans, approvals, config);
-  carryOver.bind(
-    { listAssignedDoctors: async (userId) => doctors.get(userId) ?? [], getDoctorNames: async (ids) => ids.map((id) => ({ id, name: `Dr ${id}` })) },
-    async (userId, { from, to }) => calls.filter((c) => c.userId === userId && c.date >= from && c.date <= to).map((c) => c.doctorId),
-  );
-  const setDoctors = new SetDailyPlanDoctorsUseCase(dailyPlans, approvals, carryOver, views, scope);
-  const teamSuggest = new SuggestFromTeamUseCase(dailyPlans, monthlyPlans, approvals, users, carryOver, scope);
-  const setDay = new SetDailyPlanUseCase(dailyPlans, approvals, users, submitter, carryOver, scope, views);
-  return { offDays, scope, setDay, teamSuggest, doctors, calls, carryOver, setDoctors, users, routes, approvals, config, dailyPlans, monthlyPlans, grants, deadlines, views, submitter, amend, reported, monthlyBlocked, monthlyApproved };
+  const planDoctors = new PlanDoctorPolicy(dailyPlans, approvals);
+  planDoctors.bind({ listAssignedDoctors: async (userId) => doctors.get(userId) ?? [], getDoctorNames: async (ids) => ids.map((id) => ({ id, name: `Dr ${id}` })) });
+  const setDoctors = new SetDailyPlanDoctorsUseCase(dailyPlans, approvals, planDoctors, views, scope);
+  const teamSuggest = new SuggestFromTeamUseCase(dailyPlans, monthlyPlans, approvals, users, planDoctors, scope);
+  const setDay = new SetDailyPlanUseCase(dailyPlans, approvals, users, submitter, planDoctors, scope, views);
+  return { offDays, scope, setDay, teamSuggest, doctors, calls, planDoctors, setDoctors, users, routes, approvals, config, dailyPlans, monthlyPlans, grants, deadlines, views, submitter, amend, reported, monthlyBlocked, monthlyApproved };
 }
 
 /**

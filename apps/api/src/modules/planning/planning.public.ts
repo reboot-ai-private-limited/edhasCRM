@@ -40,10 +40,9 @@ export interface PlanningPublicContract {
   /** The user's daily plans in a date range (both ends inclusive), oldest first, each with its status, working type and Route ids. */
   listDailyPlanDays(userId: string, from: string, to: string): Promise<Array<{ date: string; status: PlanApprovalStatus; workingType: WorkingType; routeIds: string[]; workWith: string[]; doctorIds: string[]; remarks: string | null; changedFromMonthly: boolean }>>;
   /**
-   * The doctors on this user's approved daily plans in a month up to yesterday: per doctor the days planned, and the day first
-   * planned if they were never called since (`missedSince`) — the visit report's carry-forward column.
+   * The doctors on this user's approved daily plans in a month up to yesterday, with the days each was planned.
    */
-  listPlannedDoctors(userId: string, planMonth: string): Promise<Array<{ doctorId: string; plannedDays: number; missedSince: string | null }>>;
+  listPlannedDoctors(userId: string, planMonth: string): Promise<Array<{ doctorId: string; plannedDays: number }>>;
   /** The days of this user's Monthly Plan (the Tour Plan) whatever its state, oldest first; empty with no Plan: what the Tour Plan said before any day was changed. */
   listMonthlyPlanDays(userId: string, planMonth: string): Promise<Array<{ date: string; workingType: WorkingType; dayKind: DayKind; routeIds: string[] }>>;
   /**

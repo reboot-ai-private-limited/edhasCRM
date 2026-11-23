@@ -14,7 +14,7 @@ function toPlan(doc: DailyPlanDoc & { _id: unknown }): DailyPlan {
     ...toPlanDay(doc),
     source: doc.source ?? 'MANUAL',
     plannedFrom: doc.plannedFrom ? toPlanDay(doc.plannedFrom) : null,
-    doctors: (doc.doctors ?? []).map((d) => ({ doctorId: String(d.doctorId), carriedFrom: d.carriedFrom ?? null })),
+    doctors: (doc.doctors ?? []).map((d) => ({ doctorId: String(d.doctorId) })),
     amendments: (doc.amendments ?? []).map((a) => ({ by: String(a.by), at: a.at, reason: a.reason, previous: toPlanDay(a.previous) })),
     revision: doc.revision,
     lateResubmits: doc.lateResubmits ?? 0,
@@ -86,7 +86,7 @@ export class MongoDailyPlanAdapter implements DailyPlanRepositoryPort {
     const doc = await DailyPlanModel.findOneAndUpdate(
       { _id: id, revision: expectedRevision },
       {
-        $set: { doctors: doctors.map((d) => ({ doctorId: new Types.ObjectId(d.doctorId), carriedFrom: d.carriedFrom })), updatedAt: new Date() },
+        $set: { doctors: doctors.map((d) => ({ doctorId: new Types.ObjectId(d.doctorId) })), updatedAt: new Date() },
         $inc: { revision: 1 },
       },
       { new: true },
@@ -102,7 +102,7 @@ export class MongoDailyPlanAdapter implements DailyPlanRepositoryPort {
           ...toDayDoc(day),
           source: origin.source,
           plannedFrom: origin.plannedFrom ? toDayDoc(origin.plannedFrom) : null,
-          doctors: doctors.map((d) => ({ doctorId: new Types.ObjectId(d.doctorId), carriedFrom: d.carriedFrom })),
+          doctors: doctors.map((d) => ({ doctorId: new Types.ObjectId(d.doctorId) })),
           updatedAt: new Date(),
         },
         $inc: { revision: 1 },

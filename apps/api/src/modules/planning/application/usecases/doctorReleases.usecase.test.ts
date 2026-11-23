@@ -16,7 +16,7 @@ describe('Daily Plans when a doctor leaves', () => {
   /** A plan for the day listing these doctors, optionally already submitted. */
   const plan = async (userId: string, date: string, doctorIds: string[], submitted = false) => {
     const saved = await kit.dailyPlans.save(userId, date, field, null);
-    const withDoctors = await kit.dailyPlans.saveDoctors(saved!.id, saved!.revision, doctorIds.map((doctorId) => ({ doctorId, carriedFrom: null })));
+    const withDoctors = await kit.dailyPlans.saveDoctors(saved!.id, saved!.revision, doctorIds.map((doctorId) => ({ doctorId })));
     if (submitted) await kit.approvals.submit({ kind: 'DAILY_PLAN', recordId: saved!.id, submitterId: userId });
     return withDoctors!;
   };

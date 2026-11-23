@@ -103,7 +103,7 @@ describe('one person’s month, day by day', () => {
     await expect(days.execute('rsm', 'stranger', '2026-11')).rejects.toMatchObject({ statusCode: 403 });
   });
 
-  it('the carry: a doctor planned and not called is owed from the next day (since when), a call clears him; the day view names them and the month so far', async () => {
+  it('the missed: a doctor planned and not called is missed that day only; the day view names them and the month so far', async () => {
     const kit = new FakeTeam();
     const planning = Object.assign(Object.create(kit) as FakeTeam, { listDailyPlanDays: async () => [
       { date: '2026-11-15', status: 'APPROVED', workingType: 'FIELD_WORK', routeIds: ['r1'], workWith: [], doctorIds: ['d1', 'd2'], remarks: null, changedFromMonthly: false },
@@ -117,16 +117,14 @@ describe('one person’s month, day by day', () => {
     kit.day.set('mr1|2026-11-17', { userId: 'mr1', date: '2026-11-17', reportStatus: 'APPROVED', doctorCalls: [call('2026-11-17', 'd1'), call('2026-11-17', 'd2')], chemistCalls: [], followups: 0 }); // d1 visited; d2 called (not planned): cleared
     const list = await days.execute('rsm', 'mr1', '2026-11');
     expect(list.items.map((d) => [d.date, d.carry])).toEqual([
-      ['2026-11-17', { carriedIn: 2, missed: 0, carriedOn: 1, final: false }],
-      ['2026-11-16', { carriedIn: 1, missed: 1, carriedOn: 2, final: true }],
-      ['2026-11-15', { carriedIn: 0, missed: 1, carriedOn: 1, final: true }],
+      ['2026-11-17', { missed: 0, final: false }],
+      ['2026-11-16', { missed: 1, final: true }],
+      ['2026-11-15', { missed: 1, final: true }],
     ]);
     const day = await days.day('rsm', 'mr1', '2026-11-17');
-    expect(day.final).toBe(false); // today: the carry-on is so far
-    expect(day.carriedIn.map((c) => [c.name, c.since])).toEqual([['Dr d2', '2026-11-15'], ['Dr d3', '2026-11-16']]);
-    expect(day.carriedOn.map((c) => c.name)).toEqual(['Dr d3']);
+    expect(day.final).toBe(false); // today: the figures are so far
     expect(day.missedToday).toEqual([]);
-    expect(day.month).toEqual({ doctorCalls: 3, missedDays: 2, carriedNow: 1 });
+    expect(day.month).toEqual({ doctorCalls: 3, missedDays: 2 });
     await expect(days.day('rsm', 'stranger', '2026-11-17')).rejects.toMatchObject({ statusCode: 403 });
     await expect(days.day('rsm', 'mr1', '2026-12-30')).rejects.toMatchObject({ statusCode: 400 });
   });

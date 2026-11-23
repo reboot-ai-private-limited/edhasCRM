@@ -90,7 +90,6 @@ function TodayPlanDetails({ today }: { today: string }) {
     return c.designation ? `${c.name} (${c.designation})` : c.name;
   });
   const doctors = approved ? daily.doctors : undefined;
-  const carried = doctors?.filter((d) => d.carriedFrom !== null).length ?? 0;
 
   return (
     <Pressable
@@ -109,7 +108,7 @@ function TodayPlanDetails({ today }: { today: string }) {
       {fieldDay && doctors ? (
         <Detail
           label="Doctors"
-          value={`${doctorCountText(doctors.length)} planned${carried > 0 ? ` · ${carried} carried over` : ''}`}
+          value={`${doctorCountText(doctors.length)} planned`}
         />
       ) : null}
       {plan.remarks ? <Detail label="Remarks" value={plan.remarks} /> : null}

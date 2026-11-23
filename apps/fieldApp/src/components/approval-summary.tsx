@@ -110,14 +110,12 @@ function DailyPlanSummary({ recordId }: { recordId: string }) {
                 value={
                   data.doctors.length === 0
                     ? 'No doctors were chosen for this plan'
-                    : `${data.doctors.length} doctor${data.doctors.length === 1 ? '' : 's'}${
-                        data.doctors.some((d) => d.carriedFrom) ? ` (${data.doctors.filter((d) => d.carriedFrom).length} missed earlier)` : ''
-                      }`
+                    : `${data.doctors.length} doctor${data.doctors.length === 1 ? '' : 's'}`
                 }
               />
               {data.doctors.map((d, i) => (
                 <ThemedText key={d.doctorId} type="small">
-                  {`${i + 1}. ${d.name ?? 'Doctor'}${d.carriedFrom ? ` — missed since ${prettyDay(d.carriedFrom)}` : ''}`}
+                  {`${i + 1}. ${d.name ?? 'Doctor'}`}
                 </ThemedText>
               ))}
             </>

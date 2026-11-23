@@ -4,7 +4,7 @@ import type { MonthlyPlanRepositoryPort } from '../../domain/monthlyPlan.reposit
 import type { UserDirectoryPort } from '../../domain/userDirectory.port.js';
 import type { ApprovalsPort, PlanApprovalStatus } from '../../domain/approvals.port.js';
 import { isFieldDay } from '../../domain/plan.js';
-import type { CarryOver } from '../carryOver.js';
+import type { PlanDoctorPolicy } from '../planDoctorPolicy.js';
 import type { ManagerScope } from '../managerScope.js';
 import { assertInDownline } from '../assertInDownline.js';
 import { planStatus } from '../planViews.js';
@@ -39,7 +39,7 @@ export class SuggestFromTeamUseCase {
     private readonly monthly: MonthlyPlanRepositoryPort,
     private readonly approvals: ApprovalsPort,
     private readonly users: UserDirectoryPort,
-    private readonly carryOver: CarryOver,
+    private readonly policy: PlanDoctorPolicy,
     private readonly scope: ManagerScope,
   ) {}
 
@@ -69,7 +69,7 @@ export class SuggestFromTeamUseCase {
         continue;
       }
       const routes = new Set(entry.routeIds);
-      const doctorIds = (await this.carryOver.directory().listAssignedDoctors(userId)).filter((d) => routes.has(d.routeId)).map((d) => d.id);
+      const doctorIds = (await this.policy.directory().listAssignedDoctors(userId)).filter((d) => routes.has(d.routeId)).map((d) => d.id);
       people.push({ ...person, source: 'MONTHLY_PLAN', planStatus: null, routeIds: entry.routeIds, doctorIds });
     }
     return {

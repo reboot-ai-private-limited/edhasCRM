@@ -181,10 +181,9 @@ const DOCTOR_FILTERS: { value: DoctorFilter; label: string }[] = [
   { value: 'ALL', label: 'All doctors' },
   { value: 'NO_CALL', label: 'No call this month' },
   { value: 'BEHIND', label: 'Behind target' },
-  { value: 'CARRIED', label: 'Carried over' },
 ];
 
-/** The person's month in doctors, in one line; tapping it opens the page of numbers (calls, missed, remaining, carried; total and doctor-wise). */
+/** The person's month in doctors, in one line; tapping it opens the page of numbers (calls, missed, remaining; total and doctor-wise). */
 export function DoctorsMonthCard({ userId, month, doctorCalls, onOpen }: { userId: string; month: string; doctorCalls?: number | undefined; onOpen: () => void }) {
   const fy = useFinancialYear();
   const q = useCachedFetch<MemberDoctors>(`team-member-doctors:${fy.year}:${userId}:${month}`, () => getMemberDoctors(userId, month));
@@ -197,7 +196,7 @@ export function DoctorsMonthCard({ userId, month, doctorCalls, onOpen }: { userI
         {t.withTarget === 0 ? (
           <ThemedText type="small" themeColor="textSecondary">No doctor has a visit target yet.</ThemedText>
         ) : (
-          <ThemedText type="small">{`${t.made} of ${t.quota} visits made · ${t.missed} ${now ? 'remaining' : 'missed'} · ${t.notCalled} not called at all · ${t.carried} ${now ? 'carried over' : 'carried at month end'}${doctorCalls !== undefined ? ` · ${doctorCalls} doctor calls` : ''}`}</ThemedText>
+          <ThemedText type="small">{`${t.made} of ${t.quota} visits made · ${t.missed} ${now ? 'remaining' : 'missed'} · ${t.notCalled} not called at all${doctorCalls !== undefined ? ` · ${doctorCalls} doctor calls` : ''}`}</ThemedText>
         )}
         <ThemedText type="small" themeColor="primary">See the numbers →</ThemedText>
       </CardSection>
@@ -230,7 +229,6 @@ export function DoctorsTab({ userId, month, filter, onFilter }: { userId: string
             <ThemedText type="small" themeColor={d.visitFrequency && d.visitsThisMonth === 0 ? 'danger' : 'text'}>
               {`Visited ${d.visitsThisMonth}${d.visitFrequency ? ` of ${d.visitFrequency}` : ''} this month · last visit ${d.lastVisit ? prettyDay(d.lastVisit) : 'not recently'}`}
             </ThemedText>
-            {d.carriedSince ? <ThemedText type="small" themeColor="warning">{`Carried over: planned ${prettyDay(d.carriedSince)}, not called since`}</ThemedText> : null}
             <ThemedText type="small" themeColor={giftLine(d.gifts).given ? 'text' : 'textSecondary'}>{`🎁 ${giftLine(d.gifts).text}`}</ThemedText>
             <ThemedText type="small" themeColor={d.services.count > 0 ? 'text' : 'textSecondary'}>
               {d.services.count > 0 ? `Services ${formatRupees(d.services.totalPaise)} · ${d.services.count} asked (${[d.services.waiting && `${d.services.waiting} waiting`, d.services.toDo && `${d.services.toDo} to do`, d.services.done && `${d.services.done} done`, d.services.rejected && `${d.services.rejected} rejected`].filter(Boolean).join(', ')})` : 'No services asked'}

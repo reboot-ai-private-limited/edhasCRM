@@ -131,8 +131,8 @@ type StateView = {
   lateSubmitAllowedUntil: string | null;
 };
 
-/** A doctor on a day's plan. `carriedFrom` = the day first planned, set when it is a missed call still owed (those cannot be dropped). */
-export type PlannedDoctor = { doctorId: string; carriedFrom: string | null };
+/** A doctor on a day's plan. */
+export type PlannedDoctor = { doctorId: string };
 
 export type DailyPlanView = PlanDay & StateView & { planDate: string; doctors?: PlannedDoctor[] };
 export type MonthlyPlanEntry = PlanDay & { planDate: string };
@@ -260,15 +260,11 @@ export const submitDailyPlan = (id: string) =>
   apiPost<DailyPlanView>(`/planning/daily/${id}/submit`, {}, { auth: true });
 
 /**
- * Sets the doctors to call on a Field Work or Doctor Campaign day (at most 50). The server adds the missed calls still owed and
- * refuses (400 on `doctorIds`) a doctor that isn't assigned to the employee or isn't on one of the day's routes.
+ * Sets the doctors to call on a Field Work or Doctor Campaign day (at most 50). The server refuses (400 on `doctorIds`) a doctor
+ * that isn't assigned to the employee or isn't on one of the day's routes.
  */
 export const setDailyPlanDoctors = (planDate: string, doctorIds: string[]) =>
   apiPost<DailyPlanView>('/planning/daily/doctors', { planDate, doctorIds }, { auth: true });
-
-/** Doctors planned on earlier days and not called since — owed on `date`, oldest first. */
-export const getCarryOver = (date: string) =>
-  apiGet<PlannedDoctor[]>(`/planning/daily/carry-over?date=${date}`, { auth: true });
 
 /**
  * A manager or Admin changes an employee's plan for a day, with a reason; the old day is kept on the plan and the employee

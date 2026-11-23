@@ -133,7 +133,6 @@ GET    /api/payroll/paid-totals  ACCOUNTANT,ADMIN
 GET    /api/payroll/warnings  ACCOUNTANT,ADMIN,HR
 GET    /api/planning/daily  FIELD
 GET    /api/planning/daily/:id  ADMIN,FIELD,HR
-GET    /api/planning/daily/carry-over  FIELD
 GET    /api/planning/daily/route-options  FIELD
 GET    /api/planning/daily/team-suggest  FIELD
 GET    /api/planning/late-grants  ADMIN,FIELD

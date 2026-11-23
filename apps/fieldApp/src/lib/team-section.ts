@@ -147,11 +147,11 @@ export type TeamMemberDay = {
   doctors: { planned: DoctorLine[]; alsoVisited: DoctorLine[] };
   report: { status: string; doctorCalls: number; chemistCalls: number; followups: number } | null;
   summary: { planned: number; visited: number; missed: number };
-  /** Doctors carried in, missed that day and carried on; `null` for a day after today. Absent from older servers. */
-  carry?: { carriedIn: number; missed: number; carriedOn: number; final: boolean } | null;
+  /** Doctors missed that day; `null` for a day after today. Absent from older servers. */
+  carry?: { missed: number; final: boolean } | null;
 };
 export type TeamMemberDays = { month: string; monthlyPlanStatus: string | null; items: TeamMemberDay[] };
-/** One day of one person in doctors: planned, visited, missed, carried in (since when) and carried on, and the month so far. */
+/** One day of one person in doctors: planned, visited and missed, and the month so far. */
 export type TeamMemberDayDetail = {
   date: string;
   final: boolean;
@@ -159,9 +159,7 @@ export type TeamMemberDayDetail = {
   planned: DoctorLine[];
   alsoVisited: DoctorLine[];
   missedToday: { id: string; name: string }[];
-  carriedIn: { id: string; name: string; since: string }[];
-  carriedOn: { id: string; name: string; since: string }[];
-  month: { doctorCalls: number; missedDays: number; carriedNow: number };
+  month: { doctorCalls: number; missedDays: number };
 };
 export const getTeamMemberDay = (userId: string, date: string) => apiGet<TeamMemberDayDetail>(`/team/members/${userId}/days/${date}`, { auth: true, fy: true });
 
@@ -189,17 +187,15 @@ export type MemberDoctor = {
   services: ServiceTotals;
   /** Gifts set aside for the doctor and how many are handed over. Absent from older servers. */
   gifts?: GiftTotals;
-  /** The day he was first planned, if still owed since. Absent from older servers. */
-  carriedSince?: string | null;
 };
-export type DoctorMonthTotals = { withTarget: number; quota: number; made: number; missed: number; notCalled: number; carried: number };
+export type DoctorMonthTotals = { withTarget: number; quota: number; made: number; missed: number; notCalled: number };
 export type MemberDoctors = { month: string; items: MemberDoctor[]; totals?: DoctorMonthTotals };
 export const getMemberDoctors = (userId: string, month: string) => apiGet<MemberDoctors>(`/team/members/${userId}/doctors${query({ month })}`, { auth: true, fy: true });
 
 /** The doctors list's filters, which the person's Overview card also opens. */
-export type DoctorFilter = 'ALL' | 'NO_CALL' | 'BEHIND' | 'CARRIED';
+export type DoctorFilter = 'ALL' | 'NO_CALL' | 'BEHIND';
 export const matchesDoctorFilter = (d: MemberDoctor, f: DoctorFilter): boolean =>
-  f === 'ALL' ? true : f === 'NO_CALL' ? !!d.visitFrequency && d.visitsThisMonth === 0 : f === 'BEHIND' ? !!d.visitFrequency && d.visitsThisMonth < d.visitFrequency : !!d.carriedSince;
+  f === 'ALL' ? true : f === 'NO_CALL' ? !!d.visitFrequency && d.visitsThisMonth === 0 : !!d.visitFrequency && d.visitsThisMonth < d.visitFrequency;
 
 export type TeamDoctorDetail = {
   doctor: { id: string; name: string; specialty: string; clinicName: string | null; phone: string | null; address: string; visitFrequency: number | null; routeName: string | null };

@@ -3014,3 +3014,14 @@ New route and a route's Details now carry a live **What this route pays** card: 
 ## Secondary sheet shows units; the grand total stays in rupees (2026-11-22)
 
 The Secondary Sales performance sheet (Excel, shown on the web's Secondary sales page and downloaded from the phone) went back to **units** for TGT and SEC, because secondary is entered in units and a rupee figure could not be matched to what the MR sent. Every product row, month, quarter, half and the year is in units; the headers say `(units)`; % ACH and % GR. are unchanged in value. The **GRAND TOTAL** row is still in rupees lakh, now worked as `SUMPRODUCT(units, N.S.R.) / 1,00,000` per block, since units of different products cannot be added; a product with no N.S.R. shows its units but adds nothing to the total. The row of old rupee targets (not by product) stays as the last row, in rupees with N.S.R. 1, and goes once `migrate:split-targets` has been run. This replaces the TGT/SEC part of 2026-11-19 for this sheet only; the Sales report, dashboard and the web's other Secondary reports stay in rupees. Server only: the file is built by the API, so neither the web nor the phone app changes.
+
+## Carry-over of missed doctors removed (2026-11-23)
+
+The rule from 2026-10-10 / 2026-11-17 / 2026-11-18 (a doctor planned and not called is owed on later days' plans and Dr Call lists, until called or month end) is **removed**. Development phase, so a clean removal with no compatibility shim.
+
+- A doctor planned on an approved Daily Plan and not called that day is **missed for that day only**. Nothing is added to later days; the next day's plan lists only what the employee picks (still max 50, assigned to them, on the day's routes unless a manager).
+- Gone: `DailyPlan.doctors[].carriedFrom`, the sync snapshot's `planning.owedDoctors`, `GET /planning/daily/carry-over`, the settings `CALL_CARRY_OVER_FOREVER` / `CALL_CARRY_OVER_DAYS`, `CarryOver` and `shared/carryOver/carryByDay.ts` (replaced by `PlanDoctorPolicy`, which only validates the picks), and submit no longer re-merges owed doctors into the plan.
+- Reports and team: Monthly Work loses "Carried in (+prev)", "Carried total", the overview "carried" line and the Doctors sheet's "Carried since" (later Daily columns shift left by two); the team day view loses carried in/on and `month.carriedNow` (the per-day missed list stays); doctor visits loses `missedSince` and `carried` (`plannedDays` and `notCalled` stay); the "Carried over" doctor filter is gone.
+- Dr Call lists only the day's planned doctors; other doctors go through Follow-up as before.
+- Old `carriedFrom` values in stored Daily Plans are ignored (Mongoose drops the field on the next write); no migration.
+- Not affected: a doctor service "carried out" (done), and a Tour Plan trip carried into next month.

@@ -51,8 +51,8 @@ describe('Daily Plan', () => {
     kit.users.add(OTHER);
     kit.routes.byUser.set(MR, [ROUTE]);
     save = new SeedDailyPlan(kit.dailyPlans, kit.views);
-    submit = new SubmitDailyPlanUseCase(kit.dailyPlans, kit.deadlines, kit.submitter, kit.approvals, kit.carryOver, kit.monthlyApproved, kit.scope);
-    get = new GetDailyPlanUseCase(kit.dailyPlans, kit.users, kit.views, kit.routes, () => kit.carryOver.directory());
+    submit = new SubmitDailyPlanUseCase(kit.dailyPlans, kit.deadlines, kit.submitter, kit.monthlyApproved, kit.scope);
+    get = new GetDailyPlanUseCase(kit.dailyPlans, kit.users, kit.views, kit.routes, () => kit.planDoctors.directory());
     status = new GetPlanStatusUseCase(kit.dailyPlans, kit.monthlyPlans, kit.approvals);
   });
 

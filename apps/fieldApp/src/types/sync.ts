@@ -23,8 +23,6 @@ export type PlanOffDay = { date: string; reason: 'WEEKLY_OFF' | 'HOLIDAY'; name:
 export type PlanningSnapshot = {
   /** Today's date in the business timezone, as of the pull. */
   today: string;
-  /** Doctors still owed from earlier days (planned, not called since), worked out by the server at every pull; callable today on any route. Absent from older servers. */
-  owedDoctors?: { doctorId: string; carriedFrom: string }[];
   /** This and next month's locked days. Absent from older servers, which lock only the weekly off day. */
   planOffDays?: PlanOffDay[];
   dailyPlans: {
@@ -33,8 +31,8 @@ export type PlanningSnapshot = {
     workingType: WorkingTypeName;
     workWith: string[];
     routeIds: string[];
-    /** The doctors to call: the MR's picks plus missed calls carried over (`carriedFrom` = the day first planned). Absent from older servers. */
-    doctors?: { doctorId: string; carriedFrom: string | null }[];
+    /** The doctors to call: the MR's picks. Absent from older servers. */
+    doctors?: { doctorId: string }[];
     /** A trip day the server wrote from the Tour Plan's `returnDate`. Absent from older servers. */
     dayKind?: 'NORMAL' | 'STAY' | 'TRANSIT';
     remarks: string | null;

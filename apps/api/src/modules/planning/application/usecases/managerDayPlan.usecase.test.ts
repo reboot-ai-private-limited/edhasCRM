@@ -45,7 +45,7 @@ describe('A manager’s Daily Plan', () => {
     kit.doctors.set(MR1, [{ id: D_MR1, routeId: R_MR1 }]);
     kit.doctors.set(MR2, [{ id: D_MR2, routeId: R_MR2 }]);
     seed = new SeedDailyPlan(kit.dailyPlans, kit.views);
-    submit = new SubmitDailyPlanUseCase(kit.dailyPlans, kit.deadlines, kit.submitter, kit.approvals, kit.carryOver, kit.monthlyApproved, kit.scope);
+    submit = new SubmitDailyPlanUseCase(kit.dailyPlans, kit.deadlines, kit.submitter, kit.monthlyApproved, kit.scope);
   });
 
   const inherit = async (userId: string, o: Partial<PlanDay> = {}) => {

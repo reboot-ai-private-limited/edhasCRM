@@ -444,11 +444,6 @@ export interface PlanPersonDto {
 export interface PlanningSnapshot {
   /** Today's date in the business timezone. */
   today: string;
-  /**
-   * Doctors still owed from earlier days, worked out when the phone pulls (never stored in a plan): planned before today and not called
-   * since. They are callable today whatever route today's plan has. A manager's list includes their downline's doctors.
-   */
-  owedDoctors?: Array<{ doctorId: string; carriedFrom: string }>;
   dailyPlans: Array<{
     id: string;
     planDate: string;
@@ -458,8 +453,8 @@ export interface PlanningSnapshot {
     /** The same colleagues as `workWith`, named (current designation). */
     workWithPeople: PlanPersonDto[];
     routeIds: string[];
-    /** The doctors to call: the MR's picks plus missed calls carried over. */
-    doctors: Array<{ doctorId: string; carriedFrom: string | null }>;
+    /** The doctors to call: the MR's picks. */
+    doctors: Array<{ doctorId: string }>;
     remarks: string | null;
     revision: number;
     status: PlanStatus;

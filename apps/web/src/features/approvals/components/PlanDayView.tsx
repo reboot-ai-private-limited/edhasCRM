@@ -2,7 +2,6 @@
 
 import type { PlanDayDto, PlannedDoctorDto } from '@edhas/contracts';
 import { Badge } from '@/components/ui/Badge';
-import { formatDate } from '@/lib/format';
 import { useDoctor } from '@/features/field-master-data/hooks/useDoctors';
 import { WorkWithName } from '@/features/people/components/EmployeePickerField';
 import { useTerritoryDirectory } from '@/features/territory/hooks/useTerritoryDirectory';
@@ -45,19 +44,12 @@ export function PlanDayView({ day }: { day: PlanDayDto & { doctors?: PlannedDoct
         <div>
           <p>
             <span className="text-text-subtle">Doctors to call: </span>
-            {day.doctors.length} ({day.doctors.filter((d) => d.carriedFrom !== null).length} carried
-            over)
+            {day.doctors.length}
           </p>
           <ul className="mt-1 list-disc space-y-0.5 pl-5">
             {day.doctors.map((d) => (
               <li key={d.doctorId}>
                 <DoctorName doctorId={d.doctorId} />
-                {d.carriedFrom ? (
-                  <span className="text-text-subtle">
-                    {' '}
-                    · missed, carried from {formatDate(d.carriedFrom)}
-                  </span>
-                ) : null}
               </li>
             ))}
           </ul>

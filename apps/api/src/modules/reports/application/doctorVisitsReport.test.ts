@@ -20,7 +20,7 @@ const doctors: Record<string, Array<{ id: string; name: string; specialty: strin
 };
 const master = { listAssignedDoctors: async (id: string) => doctors[id] ?? [] } as unknown as MasterPort;
 const fieldActivity: DoctorCallsPort = { countDoctorCalls: async () => [{ doctorId: 'd1', count: 1 }, { doctorId: 'd2', count: 5 }, { doctorId: 'd3', count: 3 }] };
-const planning: PlannedDoctorsPort = { listPlannedDoctors: async (id) => (id === 'mr1' ? [{ doctorId: 'd1', plannedDays: 2, missedSince: '2026-10-05' }] : []) };
+const planning: PlannedDoctorsPort = { listPlannedDoctors: async (id) => (id === 'mr1' ? [{ doctorId: 'd1', plannedDays: 2 }] : []) };
 const report = new DoctorVisitsReport(roster, master, fieldActivity, planning);
 
 describe('DoctorVisitsReport', () => {
@@ -29,8 +29,8 @@ describe('DoctorVisitsReport', () => {
     const mr = r.mrs[0]!;
     expect(mr).toMatchObject({ quota: 6, made: 3, missed: 3, doctors: 2, completedDoctors: 1 });
     expect(mr.rows[0]).toMatchObject({ frequency: 4, made: 1, missed: 3 });
-    expect(mr.rows[0]).toMatchObject({ plannedDays: 2, missedSince: '2026-10-05' });
-    expect(mr.rows[1]).toMatchObject({ plannedDays: 0, missedSince: null });
+    expect(mr.rows[0]).toMatchObject({ plannedDays: 2 });
+    expect(mr.rows[1]).toMatchObject({ plannedDays: 0 });
     expect(r.totals).toMatchObject({ quota: 6, made: 3, missed: 3 });
   });
 

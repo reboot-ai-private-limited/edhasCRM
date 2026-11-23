@@ -11,13 +11,13 @@ const names = { routeLabel: (id: string) => `R-${id}`, personName: (id: string) 
 describe('dailyPlanCsv', () => {
   const plan: Parameters<typeof dailyPlanCsv>[0] = {
     planDate: '2026-10-24', workingType: 'FIELD_WORK', dayKind: 'NORMAL', routeIds: ['a', 'b'], workWith: ['u1'], remarks: null, status: 'APPROVED',
-    doctors: [{ doctorId: 'd1', carriedFrom: null }, { doctorId: 'd2', carriedFrom: '2026-10-20' }] as DailyPlanDto['doctors'],
+    doctors: [{ doctorId: 'd1' }, { doctorId: 'd2' }] as DailyPlanDto['doctors'],
   };
   it('has a row per doctor, repeating the day', () => {
     const out = rows(dailyPlanCsv(plan, names));
     expect(out).toHaveLength(3);
-    expect(out[1]).toEqual(['2026-10-24', 'Field work', 'Normal', 'R-a; R-b', 'Dr d1', '', 'P-u1', '', 'APPROVED']);
-    expect(out[2]![5]).toBe('2026-10-20');
+    expect(out[1]).toEqual(['2026-10-24', 'Field work', 'Normal', 'R-a; R-b', 'Dr d1', 'P-u1', '', 'APPROVED']);
+    expect(out[2]![4]).toBe('Dr d2');
   });
   it('has one row when no doctors are planned', () => {
     expect(rows(dailyPlanCsv({ ...plan, doctors: [] }, names))).toHaveLength(2);

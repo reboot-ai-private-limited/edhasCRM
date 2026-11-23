@@ -42,7 +42,7 @@ Admin does this on the web only; the phone never edits, deactivates or deletes a
 
 ## 3. Visit targets (was "Missed calls"), current month
 
-**The phone's screen is now "Visit targets" (2026-11-17):** each doctor's monthly target (`visitFrequency`) against the calls made, as "2 of 4 made · 2 remaining". This is **not** the daily plan: a doctor planned on a day and not called is carried into the next days' Dr Call list ([`dailyplan.md`](dailyplan.md) rule 2b). A manager sees the team as a tree (direct reports, each manager's line summing everyone below them, tap to open a level down), built from `GET /team/members` (`managerId`) and this report. The field names below (`missed`, `missedSince`) are unchanged; the phone says "remaining".
+**The phone's screen is now "Visit targets" (2026-11-17):** each doctor's monthly target (`visitFrequency`) against the calls made, as "2 of 4 made · 2 remaining". This is **not** the daily plan: a doctor planned on a day and not called is missed for that day only (no carry-over, [`dailyplan.md`](dailyplan.md) rule 2b). A manager sees the team as a tree (direct reports, each manager's line summing everyone below them, tap to open a level down), built from `GET /team/members` (`managerId`) and this report. The field name below (`missed`) is unchanged; the phone says "remaining".
 
 `GET /reports/doctor-visits?month=YYYY-MM&userId=<self>` — the employee reads only themself; a manager reads themself and their downline.
 
@@ -56,11 +56,9 @@ Per employee: `quota` (sum of frequencies), `made`, `missed`, `doctors`, `comple
 | `missed` | "still to visit" = `frequency − made`, never below 0 |
 | **`stage`** | **`COMPLETE`** (all visits made), **`IN_PROGRESS`** (some made), **`NOT_STARTED`** (none yet) — drive the badge and the sort |
 | `plannedDays` | days this month the doctor was on an approved daily plan, up to yesterday |
-| `missedSince` | the day the doctor was planned and then never called on or after (a missed call carried forward); `null` if none |
 
 - Show the totals at the top ("**1 called, 3 missed**"), then the doctors, those with the most still to visit first (the server already orders them so).
 - A doctor with no `visitFrequency` is not in the report.
-- Doctors still owed visits are added to the next daily plan by the server as carried-over calls (see [`dailyplan.md`](dailyplan.md) rule 2); the phone does not add them itself.
 - The month defaults to the current business month; let the employee move back to earlier months.
 
 ## 4. Endpoints

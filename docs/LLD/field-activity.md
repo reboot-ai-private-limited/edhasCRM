@@ -323,7 +323,7 @@ doctor campaign** day is open. Each record is stamped by the server with the pla
 - Chemist call: `routeNotInPlan`. Chemist follow-up: `notInPlan` = the chemist's route is not on the plan.
 
 Flags never refuse. `ALLOW_UNPLANNED_DOCTOR_CALLS` is removed. The phone no longer sends a work type; the chemist call has none of its
-own. Follow-ups have no carry-forward: missed *planned* doctors already carry through `CarryOver`. Reports count them
+own. Follow-ups have no carry-forward (and nor do missed planned doctors, since 2026-11-23). Reports count them
 (`DcrMonthSummary.notInPlan`, `followupsNotInPlan`, `offRouteCalls`) and the approval preview shows the badges.
 
 **Meeting / Conference / Strike days still have a daily report.** `DCR_SUBMIT` carries an optional `remarks`; on a Meeting or

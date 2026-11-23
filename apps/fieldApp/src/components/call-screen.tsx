@@ -12,7 +12,6 @@ import { ScreenShell } from '@/components/screen-shell';
 import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
 import { CardSection, IconChip, InfoCard, sym } from '@/components/ui-cards';
-import { prettyDay } from '@/offline/day';
 import { WorkWithPicker } from '@/components/work-with-picker';
 import { Spacing } from '@/constants/theme';
 import { useCallDoctors } from '@/hooks/use-call-doctors';
@@ -80,15 +79,8 @@ export function CallScreen({ subject }: { subject: Subject }) {
   const madeBy = useMemo(() => new Map((visits.data?.mrs ?? []).flatMap((m) => m.rows).map((r) => [r.doctor.id, r.made])), [visits.data]);
 
   const plan = planning.data?.dailyPlans.find((p) => p.planDate === gate.today) ?? null;
-  // Dr Call offers only today's plan doctors and the ones still owed from earlier days (worked out by the server at every pull); a doctor
-  // outside both is reached through Follow-up. Nothing is "not in plan" any more. `carried` = the day a doctor was first planned and missed.
-  const carried = useMemo(() => {
-    const m = new Map<string, string>();
-    for (const d of plan?.doctors ?? []) if (d.carriedFrom) m.set(d.doctorId, d.carriedFrom);
-    for (const d of planning.data?.owedDoctors ?? []) if (!m.has(d.doctorId)) m.set(d.doctorId, d.carriedFrom);
-    return m;
-  }, [plan, planning.data]);
-  const plannedDoctorIds = useMemo(() => new Set([...(plan?.doctors ?? []).map((d) => d.doctorId), ...carried.keys()]), [plan, carried]);
+  // Dr Call offers only today's plan doctors; a doctor outside the plan is reached through Follow-up. Nothing is "not in plan" any more.
+  const plannedDoctorIds = useMemo(() => new Set((plan?.doctors ?? []).map((d) => d.doctorId)), [plan]);
   const fieldDay = plan ? isFieldDay(plan.workingType) : true;
 
   const [editing, setEditing] = useState<OutboxRecord | 'new' | null>(null);
@@ -109,12 +101,12 @@ export function CallScreen({ subject }: { subject: Subject }) {
     return (isDoctor ? p.doctorId : p.chemistId) ?? '';
   };
 
-  // Doctors: today's plan (missed ones first, oldest first, then A to Z). Chemists: every chemist assigned to me. A doctor already on a call
+  // Doctors: today's plan, A to Z. Chemists: every chemist assigned to me. A doctor already on a call
   // being edited stays pickable even if the plan has since changed.
   const outlets = useMemo(() => {
     const list: { id: string; routeId: string; name: string }[] = isDoctor ? callDoctors.filter((d) => plannedDoctorIds.has(d.id) || d.id === outletId) : (master.data?.chemists ?? []);
-    return [...list].sort((a, b) => (carried.get(a.id) ?? '9999').localeCompare(carried.get(b.id) ?? '9999') || a.name.localeCompare(b.name));
-  }, [master.data, callDoctors, isDoctor, plannedDoctorIds, carried, outletId]);
+    return [...list].sort((a, b) => a.name.localeCompare(b.name));
+  }, [master.data, callDoctors, isDoctor, plannedDoctorIds, outletId]);
   const loc = useLocationReading();
   const outletById = useMemo(
     () => new Map([...callDoctors, ...(master.data?.chemists ?? [])].map((o) => [o.id, o])),
@@ -276,7 +268,6 @@ export function CallScreen({ subject }: { subject: Subject }) {
         <OutletPicker
           label={isDoctor ? 'Doctor' : 'Chemist'}
           options={outlets.map((o) => {
-            const missedFrom = carried.get(o.id);
             const routeLabel = routeName.get(o.routeId);
             const full = outletById.get(o.id);
             const clinic = full && 'clinicName' in full && full.clinicName ? ` · ${full.clinicName}` : '';
@@ -286,7 +277,7 @@ export function CallScreen({ subject }: { subject: Subject }) {
               name: o.name,
               photoUrl: isDoctor ? (callDoctorById.get(o.id)?.photoUrl ?? null) : null,
               disabled: soon !== null,
-              subtitle: `${soon ? `${soon.short} · ` : ''}${missedFrom ? `Missed since ${prettyDay(missedFrom)} · ` : ''}${routeLabel ? `(${routeLabel}) · ` : ''}${full && 'mrLabel' in full && full.mrLabel ? `${full.mrLabel} · ` : ''}${full && 'specialty' in full ? `${full.specialty}${clinic} · ${full.address}` : (full?.address ?? '')}${
+              subtitle: `${soon ? `${soon.short} · ` : ''}${routeLabel ? `(${routeLabel}) · ` : ''}${full && 'mrLabel' in full && full.mrLabel ? `${full.mrLabel} · ` : ''}${full && 'specialty' in full ? `${full.specialty}${clinic} · ${full.address}` : (full?.address ?? '')}${
                 full && 'visitFrequency' in full && full.visitFrequency ? ` · ${madeBy.has(o.id) ? `${madeBy.get(o.id)} of ${full.visitFrequency}` : full.visitFrequency} visits${madeBy.has(o.id) ? ' this month' : ' a month'}` : ''
               }${calledIds.has(o.id) ? ' · called today' : ''}`,
             };

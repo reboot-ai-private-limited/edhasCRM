@@ -20,7 +20,7 @@ const monthlyWork = () =>
         { date: '2026-11-03', status: 'APPROVED', workingType: 'FIELD_WORK', routeIds: ['r2'], workWith: [], doctorIds: ['b'], remarks: 'moved', changedFromMonthly: true },
       ]; },
       async listMonthlyPlanDays() { return [{ date: '2026-11-02', workingType: 'FIELD_WORK', dayKind: 'NORMAL', routeIds: ['r1'] }, { date: '2026-11-03', workingType: 'FIELD_WORK', dayKind: 'NORMAL', routeIds: ['r1'] }]; },
-      async listPlannedDoctors() { return [{ doctorId: 'a', plannedDays: 1, missedSince: null }, { doctorId: 'b', plannedDays: 2, missedSince: '2026-11-02' }]; },
+      async listPlannedDoctors() { return [{ doctorId: 'a', plannedDays: 1 }, { doctorId: 'b', plannedDays: 2 }]; },
     },
     { async getActivityRange() { return [{ date: '2026-11-02', reportStatus: 'APPROVED', doctorCalls: [{ doctorId: 'a', geofence: 'PASS' }], chemistCalls: [{}, {}], followups: 1 }]; } },
     { async getMonth() { return { days: [{ date: '2026-11-01', status: 'WEEKLY_OFF' }, { date: '2026-11-02', status: 'PRESENT' }, { date: '2026-11-03', status: 'ABSENT' }] }; } },
@@ -41,12 +41,12 @@ const monthlyWork = () =>
   );
 
 describe('Monthly Work report data and workbook', () => {
-  it('the month day by day: Tour Plan against Daily Plan, planned, visited, missed, carried, and the totals', async () => {
+  it('the month day by day: Tour Plan against Daily Plan, planned, visited, missed, and the totals', async () => {
     const m = await monthlyWork().read({ actor: { id: 'admin', role: 'ADMIN' }, userId: 'mr1', month: '2026-11' });
     const d2 = m.work.rows[1]!;
-    expect(d2).toMatchObject({ date: '2026-11-02', tourWords: 'North 1', dailyWords: 'North 1', planned: 2, visited: 1, missed: 1, carriedIn: 0, chemistCalls: 2, orders: 1, ordersPaise: 150_000, report: 'Approved', kind: 'Worked' });
-    expect(m.work.rows[2]).toMatchObject({ date: '2026-11-03', tourWords: 'North 1', dailyWords: 'North 2', changed: true, planned: 1, missed: 1, carriedIn: 1, kind: 'Absent', report: 'No report' });
-    expect(m.work.overview.doctors).toMatchObject({ plannedDays: 3, visited: 1, missed: 2, carriedAtEnd: 1 });
+    expect(d2).toMatchObject({ date: '2026-11-02', tourWords: 'North 1', dailyWords: 'North 1', planned: 2, visited: 1, missed: 1, chemistCalls: 2, orders: 1, ordersPaise: 150_000, report: 'Approved', kind: 'Worked' });
+    expect(m.work.rows[2]).toMatchObject({ date: '2026-11-03', tourWords: 'North 1', dailyWords: 'North 2', changed: true, planned: 1, missed: 1, kind: 'Absent', report: 'No report' });
+    expect(m.work.overview.doctors).toMatchObject({ plannedDays: 3, visited: 1, missed: 2 });
     expect(m.work.overview.targets).toEqual({ withTarget: 2, quota: 3, made: 1, missed: 2, notCalled: 1 });
   });
 
@@ -65,15 +65,15 @@ describe('Monthly Work report data and workbook', () => {
     expect([daily.getCell('I6').value, daily.getCell('J6').value, daily.getCell('K6').value]).toEqual([1, 2, 1]);
     expect(daily.getRow(4).values).not.toContain('Visited (names)');
     expect(daily.getRow(4).values).not.toContain('Missed (names)');
-    expect([daily.getCell('R6').value, daily.getCell('S6').value, daily.getCell('T6').value]).toEqual([150, 100, 0]);
-    expect(daily.getCell('U6').value).toMatchObject({ result: 250 });
-    // 3 Nov: absent, a different route than the Tour Plan, carried in one, a flagged TA and an own claim.
-    expect([daily.getCell('C7').value, daily.getCell('E7').value, daily.getCell('F7').value, daily.getCell('G7').value, daily.getCell('L7').value]).toEqual(['Absent', 'North 2', 'Yes', 'No', 1]);
-    expect(String(daily.getCell('V7').value)).toContain('Parking');
-    expect(String(daily.getCell('V7').value)).toContain('Distance not worked out');
+    expect([daily.getCell('P6').value, daily.getCell('Q6').value, daily.getCell('R6').value]).toEqual([150, 100, 0]);
+    expect(daily.getCell('S6').value).toMatchObject({ result: 250 });
+    // 3 Nov: absent, a different route than the Tour Plan, a flagged TA and an own claim.
+    expect([daily.getCell('C7').value, daily.getCell('E7').value, daily.getCell('F7').value, daily.getCell('G7').value]).toEqual(['Absent', 'North 2', 'Yes', 'No']);
+    expect(String(daily.getCell('T7').value)).toContain('Parking');
+    expect(String(daily.getCell('T7').value)).toContain('Distance not worked out');
     expect([daily.getCell('C8').value, daily.getCell('C9').value]).toEqual(['Paid leave', 'Unpaid leave']);
     expect(daily.getCell('A35').value).toBe('TOTAL');
-    expect(daily.getCell('U35').value).toMatchObject({ result: 650 });
+    expect(daily.getCell('S35').value).toMatchObject({ result: 650 });
     const overview = wb.getWorksheet('Overview')!;
     const values = new Map<string, unknown>();
     overview.eachRow((row) => values.set(String(row.getCell(1).value), row.getCell(2).value));

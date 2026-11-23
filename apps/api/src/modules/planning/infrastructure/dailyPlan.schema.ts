@@ -19,7 +19,7 @@ export interface DailyPlanDoc extends PlanDayDoc {
   planDate: string;
   source?: PlanSource;
   plannedFrom?: PlanDayDoc | null;
-  doctors?: Array<{ doctorId: Types.ObjectId; carriedFrom: string | null }>;
+  doctors?: Array<{ doctorId: Types.ObjectId }>;
   amendments?: PlanAmendmentDoc[];
   revision: number;
   lateResubmits: number;
@@ -37,7 +37,7 @@ const dailyPlanSchema = new Schema<DailyPlanDoc>({
   plannedFrom: { type: new Schema(planDaySchemaFields, { _id: false }), default: null },
   amendments: { type: [amendmentSchema], default: [] },
   // Absent on plans from before doctor lists: read as none.
-  doctors: { type: [new Schema({ doctorId: { type: Schema.Types.ObjectId, required: true, ref: 'Doctor' }, carriedFrom: { type: String, default: null } }, { _id: false })], default: [] },
+  doctors: { type: [new Schema({ doctorId: { type: Schema.Types.ObjectId, required: true, ref: 'Doctor' } }, { _id: false })], default: [] },
   revision: { type: Number, required: true },
   lateResubmits: { type: Number, default: 0 },
   updatedAt: { type: Date, required: true },
