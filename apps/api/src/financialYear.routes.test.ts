@@ -151,6 +151,7 @@ const TIMELESS = [
   '/api/territory/users/:userId/hq',
   '/api/territory/users/:userId/coverage',
   '/api/territory/users/:userId/routes',
+  '/api/territory/users/:userId/team-hqs',
   '/api/territory/zones/:id/delete-impact',
   '/api/territory/hqs/:id/delete-impact',
   '/api/territory/routes/:id/delete-impact',

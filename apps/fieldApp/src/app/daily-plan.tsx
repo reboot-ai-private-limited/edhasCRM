@@ -10,6 +10,7 @@ import { PlanDoctorsPicker } from '@/components/plan-doctors-picker';
 import { describeDay, PlanDaySummary } from '@/components/plan-day-summary';
 import { PrimaryButton } from '@/components/primary-button';
 import { ScreenShell } from '@/components/screen-shell';
+import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
 import { CardSection, sym } from '@/components/ui-cards';
 import { useTheme } from '@/hooks/use-theme';
@@ -43,6 +44,7 @@ import { WorkWithPicker } from '@/components/work-with-picker';
 import { refreshNow, useColleagues, useOnline, useRecords, type CallPayload } from '@/offline';
 import { useCachedSource } from '@/offline/cache';
 import { useCachedFetch } from '@/offline/cached-fetch';
+import { getDailyPlanRecord, type DailyPlanRecord } from '@/lib/approvals';
 import { formatWhen, monthOf, nowMs, prettyDay, prettyMonth } from '@/offline/day';
 import { clearLocalDraft, loadLocalDraft, saveLocalDraft } from '@/offline/local-draft';
 import type { ConfigSnapshot, FieldMasterDataSnapshot, PlanningSnapshot, TerritorySnapshot } from '@/types/sync';
@@ -162,6 +164,27 @@ export default function DailyPlanScreen() {
     .map((p) => `${callDoctorById.get(p.id)?.name ?? 'A doctor'}: ${p.soon!.short.toLowerCase()}`);
 
   // The team's day (dailyplan.md section 1b). The server only answers for today or earlier, so it can't say who is away on a later day.
+  // A manager's doctors, read only, by who planned them (2026-11-28): the plan read by id says which work-with person planned each.
+  // Read again whenever the plan's people or status change.
+  const managerDoctors = useCachedFetch<DailyPlanRecord | null>(
+    isManager && existing ? `plan-record:${existing.id}:${existing.status}:${existing.workWith.join(',')}` : 'plan-record:none',
+    async () => (isManager && existing ? getDailyPlanRecord(existing.id) : null),
+  );
+  // Called today: off the list, as on an MR's (named below it). A search narrows it by doctor or by the MR who planned them.
+  const [doctorSearch, setDoctorSearch] = useState('');
+  const term = doctorSearch.trim().toLowerCase();
+  const allTeamDoctors = managerDoctors.data?.doctors ?? [];
+  const toCall = allTeamDoctors.filter((d) => !calledIds.has(d.doctorId));
+  const calledTeamNames = allTeamDoctors.filter((d) => calledIds.has(d.doctorId)).map((d) => d.name ?? 'Doctor');
+  const doctorGroups = Object.values(
+    toCall
+      .filter((d) => !term || (d.name ?? '').toLowerCase().includes(term) || (d.plannedBy?.label ?? '').toLowerCase().includes(term))
+      .reduce<Record<string, { who: string; names: string[] }>>((acc, d) => {
+        const key = d.plannedBy?.id ?? '-';
+        (acc[key] ??= { who: d.plannedBy?.label ?? 'Others', names: [] }).names.push(d.name ?? 'Doctor');
+        return acc;
+      }, {}),
+  );
   const showTeamToday = isManager && date === today;
   const teamToday = useCachedFetch<TeamDayRow[]>(showTeamToday ? `plan-team-today:${today}` : 'plan-team-today:none', async () =>
     showTeamToday ? (await getTeamToday({ date: today })).items : [],
@@ -416,6 +439,7 @@ export default function DailyPlanScreen() {
           <ThemedText type="small" themeColor="textSecondary">
             {`${dayWhere(existing, territory.data) ?? 'Your Tour Plan’s place'}. You can work with the people below you whose plan for this day is approved and goes to the same place.`}
           </ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">You call the doctors the people you work with planned. Any other doctor is a follow-up.</ThemedText>
           <FormField form={fe} name="workWith">
             <OutletPicker
               label="Who you work with"
@@ -517,7 +541,39 @@ export default function DailyPlanScreen() {
         <Notice tone="info">You’re offline. You can change who you work with and the doctors and keep them on this phone; saving and submitting need the internet.</Notice>
       ) : null}
 
-      {existing && fieldDay ? (
+      {/* A manager picks no doctors (2026-11-28): they see, read only, those the people they work with planned, by person. */}
+      {existing && fieldDay && isManager && existing.workWith.length > 0 ? (
+        <CardSection icon={sym('stethoscope', 'medical_services')} accent="blue" title="Doctors to call" count={managerDoctors.data ? toCall.length : undefined}>
+          <ThemedText type="small" themeColor="textSecondary">From the people you work with. Any other doctor is a follow-up.</ThemedText>
+          {allTeamDoctors.length > 3 ? (
+            <TextField label="Search a doctor or an MR" value={doctorSearch} onChangeText={setDoctorSearch} autoCapitalize="none" autoCorrect={false} />
+          ) : null}
+          {doctorGroups.length > 0 ? (
+            doctorGroups.map((g) => (
+              <ThemedText key={g.who} type="small">
+                <ThemedText type="smallBold">{`${g.who}: `}</ThemedText>
+                {g.names.join(', ')}
+              </ThemedText>
+            ))
+          ) : (
+            <ThemedText type="small" themeColor="textSecondary">
+              {!managerDoctors.data
+                ? online
+                  ? 'Loading…'
+                  : 'Connect to the internet to see their doctors.'
+                : term
+                  ? 'No doctor or MR matches that search.'
+                  : allTeamDoctors.length === 0
+                    ? 'They planned no doctors for this day yet.'
+                    : 'Every doctor on the plan is called.'}
+            </ThemedText>
+          )}
+          {calledTeamNames.length > 0 ? (
+            <ThemedText type="small" themeColor="textSecondary">{`Already called: ${calledTeamNames.length}`}</ThemedText>
+          ) : null}
+        </CardSection>
+      ) : null}
+      {existing && fieldDay && !isManager ? (
         editable ? (
           <CardSection icon={sym('stethoscope', 'medical_services')} accent="blue" title="Doctors to call">
             {managerDay ? (

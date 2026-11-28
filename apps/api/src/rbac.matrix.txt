@@ -222,6 +222,7 @@ GET    /api/territory/users/:userId/coverage  ADMIN,HR
 GET    /api/territory/users/:userId/hq  ADMIN,HR
 GET    /api/territory/users/:userId/routes  ADMIN,HR
 GET    /api/territory/users/:userId/team-gaps  ADMIN,HR
+GET    /api/territory/users/:userId/team-hqs  ADMIN,HR
 GET    /api/territory/zones  ACCOUNTANT,ADMIN,HR
 GET    /api/territory/zones/:id/delete-impact  ADMIN
 PATCH  /api/config/:key  ADMIN

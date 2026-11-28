@@ -70,7 +70,7 @@ export function CallScreen({ subject }: { subject: Subject }) {
   const activity = useCachedSource<FieldActivitySnapshot>('fieldActivity');
   const { records: giftDone } = useRecords(['GIFT_DONE']);
   const [givenGifts, setGivenGifts] = useState<string[]>([]);
-  const { doctors: callDoctors, byId: callDoctorById, teamMissing } = useCallDoctors();
+  const { doctors: callDoctors, byId: callDoctorById, teamMissing, isManager } = useCallDoctors();
 
   // Doctors with a visit target show how far along the month is (calls on submitted days; the Missed Calls screen shares this copy).
   const fy = useFinancialYear();
@@ -101,8 +101,9 @@ export function CallScreen({ subject }: { subject: Subject }) {
     return (isDoctor ? p.doctorId : p.chemistId) ?? '';
   };
 
-  // Doctors: today's plan, A to Z. Chemists: those at today's To place (2026-11-27; anywhere else is a follow-up), or every one I hold on an
-  // older day without places. One already on a call being edited stays pickable even if the plan has since changed.
+  // Doctors: today's plan, A to Z. For a manager that is the doctors the people they work with planned (2026-11-28), each showing whose it
+  // is; any other doctor is a follow-up. Chemists: those at today's To place (2026-11-27; anywhere else is a follow-up), or every one I hold
+  // on an older day without places. One already on a call being edited stays pickable even if the plan has since changed.
   const outlets = useMemo(() => {
     const list: { id: string; routeId: string; name: string }[] = isDoctor
       ? callDoctors.filter((d) => plannedDoctorIds.has(d.id) || d.id === outletId)
@@ -294,7 +295,7 @@ export function CallScreen({ subject }: { subject: Subject }) {
             fe.clear('outlet');
           }}
           disabled={busy}
-          emptyText={isDoctor ? 'No doctors planned today. Use Follow-up for another doctor, or ask your manager or Admin to change the plan.' : `No ${noun}s at today’s place. Use Follow-up for one elsewhere.`}
+          emptyText={isDoctor ? (isManager ? 'No doctors on your plan today. Choose who you work with on your Daily Plan; any other doctor is a follow-up.' : 'No doctors planned today. Use Follow-up for another doctor, or ask your manager or Admin to change the plan.') : `No ${noun}s at today’s place. Use Follow-up for one elsewhere.`}
           avatars={isDoctor}
         />
         </FormField>

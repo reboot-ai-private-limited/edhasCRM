@@ -249,6 +249,12 @@ export type DcrDetail = {
   chemistCalls: DcrChemistCall[];
   followups: DcrFollowup[];
   expenses: DcrExpense[];
+  /** The rest of the day (2026-11-28). Absent from older servers: read as empty. */
+  orders?: { id: string; outletType: 'CHEMIST' | 'DISTRIBUTOR'; outletName: string; status: string; totalAmountPaise: number; remarks: string | null; items: { productName: string; quantity: number; amountPaise: number }[] }[];
+  giftsGiven?: { id: string; doctorName: string; productName: string; amountPaise: number }[];
+  giftRequests?: { id: string; doctorName: string; productName: string; amountPaise: number; status: string; note: string | null }[];
+  services?: { id: string; doctorName: string; serviceType: string; amountPaise: number; remarks: string | null; status: string }[];
+  sampleRequests?: { id: string; kind: string; status: string; remarks: string | null; lines: { productName: string; quantity: number }[] }[];
 };
 export const getDcr = (id: string) => apiGet<DcrDetail>(`/field-activity/dcr/${id}`);
 
@@ -277,8 +283,9 @@ export type DailyPlanRecord = PlanDayView & {
   id: string;
   planDate: string;
   source: 'MANUAL' | 'MONTHLY';
-  /** The doctors to call. Absent from older servers. */
-  doctors?: { doctorId: string; /** Absent from older servers. */ name?: string }[];
+  /** The doctors to call. Absent from older servers. `plannedBy`: on a manager's day, which of the people they work with planned the
+   *  doctor (2026-11-28); null otherwise. */
+  doctors?: { doctorId: string; /** Absent from older servers. */ name?: string; plannedBy?: { id: string; label: string } | null }[];
   /** The plan's routes named and typed. Absent from older servers. */
   routes?: NamedRoute[];
 };
@@ -317,6 +324,8 @@ export type DoctorRecord = {
   location: { latitude: number; longitude: number } | null;
   capturedLocation: { latitude: number; longitude: number } | null;
   status: string;
+  /** Where the doctor sits, named (2026-11-28). Absent from older servers. */
+  placeName?: string | null;
 };
 export const getDoctorRecord = (id: string) => apiGet<DoctorRecord>(`/field-master-data/doctors/${id}`);
 
@@ -329,6 +338,8 @@ export type ChemistRecord = {
   location: { latitude: number; longitude: number } | null;
   capturedLocation: { latitude: number; longitude: number } | null;
   status: string;
+  /** Where the chemist sits, named (2026-11-28). Absent from older servers. */
+  placeName?: string | null;
 };
 export const getChemistReview = (id: string) => apiGet<ChemistRecord>(`/field-master-data/chemists/${id}/review`);
 
