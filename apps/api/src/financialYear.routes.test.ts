@@ -71,6 +71,8 @@ const SCOPED = [
   '/api/reports/dcr',
   '/api/reports/dcr/coverage',
   '/api/reports/doctor-visits',
+  '/api/reports/call-performance',
+  '/api/reports/call-performance/:userId/missed',
   '/api/reports/me/ta-da',
   '/api/reports/me/ta-da/days',
   '/api/reports/me/dcr',
@@ -97,6 +99,7 @@ const BY_ID = [
   '/api/reports/orders/:id',
   '/api/payroll/:id',
   '/api/approvals/:id',
+  '/api/inbox/messages/:id/recipients', // one mail's recipients (2026-11-27)
 ];
 const TIMELESS = [
   '/api/planning/daily/team-suggest', // one named day's suggestion for a manager; the day is chosen by the caller

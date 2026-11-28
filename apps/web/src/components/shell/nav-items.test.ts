@@ -92,12 +92,14 @@ describe('System settings', () => {
   });
 });
 
-describe('Devices', () => {
-  it('is an Admin-only screen, since the device API is', () => {
-    expect(navFor('ADMIN').map((i) => i.href)).toContain('/devices');
-    expect(navFor('HR').map((i) => i.href)).not.toContain('/devices');
-    expect(navFor('ACCOUNTANT').map((i) => i.href)).not.toContain('/devices');
-    expect(isRouteBuilt('/devices')).toBe(true);
+describe('Devices, Documents and Inbox (2026-11-27: HR too)', () => {
+  it('are Admin and HR screens, as their APIs are', () => {
+    for (const href of ['/devices', '/documents', '/inbox']) {
+      expect(navFor('ADMIN').map((i) => i.href)).toContain(href);
+      expect(navFor('HR').map((i) => i.href)).toContain(href);
+      expect(navFor('ACCOUNTANT').map((i) => i.href)).not.toContain(href);
+      expect(isRouteBuilt(href)).toBe(true);
+    }
   });
 });
 
@@ -211,7 +213,7 @@ describe('Reports', () => {
   it('are for Admin, apart from the sales report (Accountant and HR) and Monthly work (HR) which others read too', () => {
     const admin = navGroupsFor('ADMIN').find((g) => g.group === 'Reports');
     expect(admin?.items.map((i) => i.href)).toEqual(['/reports/sales', '/reports/secondary', '/reports/secondary-sales', '/reports/monthly-work', '/reports/stock', '/reports/dcr',
-      '/reports/doctor-visits', '/reports/ta-da', '/reports/salary']);
+      '/reports/doctor-visits', '/reports/call-performance', '/reports/ta-da', '/reports/salary']);
     expect(navGroupsFor('HR').find((g) => g.group === 'Reports')?.items.map((i) => i.href)).toEqual(['/reports/sales', '/reports/secondary-sales', '/reports/monthly-work']);
     expect(navGroupsFor('ACCOUNTANT').find((g) => g.group === 'Reports')?.items.map((i) => i.href)).toEqual(['/reports/sales']);
     expect(isRouteBuilt('/reports/sales')).toBe(true);

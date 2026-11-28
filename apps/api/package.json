@@ -60,6 +60,7 @@
         "migrate:outlet-places": "tsx src/scripts/migrate-outlet-places.ts",
         "migrate:drop-town-routes": "tsx src/scripts/migrate-drop-town-routes.ts",
         "migrate:manager-outlets": "tsx src/scripts/migrate-manager-outlets.ts",
+        "migrate:doctor-gaps": "tsx src/scripts/migrate-doctor-gaps.ts",
         "report:phone-gaps": "tsx src/scripts/report-phone-gaps.ts",
         "compliance:run": "tsx src/scripts/run-compliance.ts",
         "stock-check:run": "tsx src/scripts/run-stock-check.ts"
@@ -69,6 +70,7 @@
         "@edhas/contracts": "workspace:*",
         "bcrypt": "^5.1.1",
         "cloudinary": "^2.5.1",
+        "compression": "^1.7.5",
         "cookie-parser": "^1.4.7",
         "cors": "^2.8.5",
         "dotenv": "^16.4.7",
@@ -91,6 +93,7 @@
     "devDependencies": {
         "@edhas/config": "workspace:*",
         "@types/bcrypt": "^5.0.2",
+        "@types/compression": "^1.7.5",
         "@types/cookie-parser": "^1.4.8",
         "@types/cors": "^2.8.17",
         "@types/express": "^4.17.21",

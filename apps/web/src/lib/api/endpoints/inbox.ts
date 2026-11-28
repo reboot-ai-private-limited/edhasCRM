@@ -1,3 +1,4 @@
+import type { InboxRecipientDto } from '@edhas/contracts';
 import type {
   InboxSource,
   PaginatedDto,
@@ -31,4 +32,8 @@ export const inboxApi = {
     request<{ deleted: number }>('/inbox/messages/clear-notifications', { method: 'POST', token, body: {} }),
   retract: (token: string, id: string) =>
     request<null>(`/inbox/messages/${id}`, { method: 'DELETE', token }),
+  /** Who a mail went to and when each opened it, not opened first (2026-11-27). */
+  recipients: (token: string, id: string, signal?: AbortSignal) => request<InboxRecipientDto[]>(`/inbox/messages/${id}/recipients`, { token, signal }),
+  /** A taken-back mail, deleted for good (2026-11-27). */
+  deletePermanently: (token: string, id: string) => request<null>(`/inbox/messages/${id}/permanent`, { method: 'DELETE', token }),
 };

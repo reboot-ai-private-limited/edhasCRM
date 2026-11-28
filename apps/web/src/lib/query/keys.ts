@@ -72,6 +72,7 @@ export const keys = {
   inbox: {
     all: () => ['inbox'] as const,
     sent: (query: object) => ['inbox', 'sent', query] as const,
+    recipients: (id: string) => ['inbox', 'recipients', id] as const,
   },
   documents: { all: () => ['documents'] as const },
   managerCandidates: (q: object) => ['managerCandidates', fy(), q] as const,
@@ -120,6 +121,8 @@ export const keys = {
     salaryYear: (year: number) => [...keys.reports.all(), 'salaryYear', year] as const,
     dcrYear: (year: number) => [...keys.reports.all(), 'dcrYear', year] as const,
     doctorVisits: (userId: string | undefined, month: string) => [...keys.reports.all(), 'doctorVisits', userId ?? 'all', month] as const,
+    callPerformance: (query: object) => [...keys.reports.all(), 'callPerformance', query] as const,
+    callPerformanceMissed: (userId: string, fromMonth: string, toMonth: string) => [...keys.reports.all(), 'callPerformanceMissed', userId, fromMonth, toMonth] as const,
     dcrCoverage: (userId: string, month: string) => [...keys.reports.all(), 'dcrCoverage', userId, month] as const,
     taDaYear: (year: number) => [...keys.reports.all(), 'taDaYear', year] as const,
     taDaDays: (userId: string, month: string) => [...keys.reports.all(), 'taDaDays', userId, month] as const,

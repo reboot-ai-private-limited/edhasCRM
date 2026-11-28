@@ -131,6 +131,9 @@ export class CountDoctorCallsUseCase {
   }
 }
 
+/** Daily reports need a manager's approval unless Admin lists `DCR` in `APPROVAL_AUTO_APPROVE_KINDS`. */
+const dcrNeedsApproval = async (config: ConfigReader): Promise<boolean> => !(await kindListHas(config, 'APPROVAL_AUTO_APPROVE_KINDS', DCR_KIND));
+
 /**
  * Doctor calls per employee per day over a range (both ends inclusive), in three queries however many reports: the Attendance calendar's
  * figure. A call counts once its DCR is final — approved while daily reports need approval, submitted or later once Admin has let them through (`DCR` in `APPROVAL_AUTO_APPROVE_KINDS`).
@@ -144,7 +147,7 @@ export class CountDoctorCallsByDayUseCase {
   ) {}
 
   async execute(range: { from: string; to: string }): Promise<Array<{ userId: string; date: string; count: number }>> {
-    const approvalRequired = !(await kindListHas(this.config, 'APPROVAL_AUTO_APPROVE_KINDS', DCR_KIND));
+    const approvalRequired = await dcrNeedsApproval(this.config);
     const all = await this.dcrs.listRange(range.from, range.to);
     const requests = new Map((await this.approvals.listForRecords(DCR_KIND, all.map((d) => d.id))).map((r) => [r.recordId, r]));
     const counted = all.filter((d) => {
@@ -156,5 +159,44 @@ export class CountDoctorCallsByDayUseCase {
       const count = counts.get(d.id) ?? 0;
       return count > 0 ? [{ userId: d.userId, date: d.reportDate, count }] : [];
     });
+  }
+}
+
+/** What `CallFiguresUseCase` returns: each counted daily report's call counts, and the doctor calls per employee and Doctor. */
+export interface CallFigures {
+  /** One row per counted daily report (also one with no calls): the employee, its day, and its doctor and chemist calls. */
+  days: Array<{ userId: string; date: string; doctorCalls: number; chemistCalls: number }>;
+  /** Doctor calls per employee and Doctor over those reports. */
+  doctorCalls: Array<{ userId: string; doctorId: string; count: number }>;
+}
+
+/**
+ * The call average and coverage reports' input (2026-11-27), over a date range (both ends inclusive): the counted daily reports — final, by
+ * the same rule as `CountDoctorCallsByDayUseCase` (approved while daily reports need approval, submitted or later once Admin lets them through) — with their
+ * calls, and each employee's calls per Doctor. A handful of queries however many reports.
+ */
+export class CallFiguresUseCase {
+  constructor(
+    private readonly dcrs: DcrRepositoryPort,
+    private readonly approvals: ApprovalsPort,
+    private readonly doctorCalls: DoctorCallRepositoryPort,
+    private readonly chemistCalls: ChemistCallRepositoryPort,
+    private readonly config: ConfigReader,
+  ) {}
+
+  async execute(range: { from: string; to: string }, userIds?: string[]): Promise<CallFigures> {
+    const approvalRequired = await dcrNeedsApproval(this.config);
+    const all = userIds ? await this.dcrs.listForUsers(userIds, range.from, range.to) : await this.dcrs.listRange(range.from, range.to);
+    const requests = new Map((await this.approvals.listForRecords(DCR_KIND, all.map((d) => d.id))).map((r) => [r.recordId, r]));
+    const counted = all.filter((d) => {
+      const status = dcrStatus(requests.get(d.id) ?? null);
+      return approvalRequired ? isApprovedDcr(status) : isQualifyingDcr(status);
+    });
+    const ids = counted.map((d) => d.id);
+    const [doctor, chemist, perDoctor] = await Promise.all([this.doctorCalls.countForDcrs(ids), this.chemistCalls.countForDcrs(ids), this.doctorCalls.countByUserAndDoctor(ids)]);
+    return {
+      days: counted.map((d) => ({ userId: d.userId, date: d.reportDate, doctorCalls: doctor.get(d.id) ?? 0, chemistCalls: chemist.get(d.id) ?? 0 })),
+      doctorCalls: perDoctor,
+    };
   }
 }

@@ -35,8 +35,11 @@ export class PlanDoctorPolicy {
   /** Over a month's approved plans in `from`–`to`: per doctor, the days they were planned. */
   async plannedDays(userId: string, from: string, to: string): Promise<Array<{ doctorId: string; plannedDays: number }>> {
     const days = new Map<string, number>();
-    for (const plan of await this.plans.listForUser(userId, from, to)) {
-      const status = planStatus(await this.approvals.getForRecord('DAILY_PLAN', plan.id));
+    const plans = await this.plans.listForUser(userId, from, to);
+    // One query for every plan's approval (2026-11-27), not one each.
+    const requests = new Map((plans.length > 0 ? await this.approvals.listForRecords('DAILY_PLAN', plans.map((p) => p.id)) : []).map((r) => [r.recordId, r]));
+    for (const plan of plans) {
+      const status = planStatus(requests.get(plan.id) ?? null);
       if (status !== 'MANAGER_APPROVED' && status !== 'APPROVED') continue;
       for (const d of plan.doctors) days.set(d.doctorId, (days.get(d.doctorId) ?? 0) + 1);
     }

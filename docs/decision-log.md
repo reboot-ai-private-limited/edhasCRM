@@ -3194,3 +3194,48 @@ The rule from 2026-10-10 / 2026-11-17 / 2026-11-18 (a doctor planned and not cal
 A doctor not on today's plan, or a chemist not at today's place, is logged from Follow-up as before (no extra link on the call screens). Follow-up rules are unchanged (geofence, field days only, visit gap).
 
 **Needs a migration:** no.
+
+## 2026-11-27: Call average and coverage
+
+**Context.** The standard field-force numbers (call average; doctor coverage and frequency compliance over the MR's doctor list, the MCL) were not reported anywhere.
+
+**Decision.** Per employee over whole months (`GET /reports/call-performance?fromMonth=&toMonth=&zoneId=&hqId=&managerId=`, `…/:userId/missed`):
+- **Field working days**: counted daily reports — final by the `DCR_APPROVAL_REQUIRED` rule — whose planned day is Field Work or Doctor Campaign (a report with no plan row counts when it has calls). **Doctor / chemist call average** = calls on those days ÷ field days, one decimal.
+- **Coverage** of the doctors held now: **doctor coverage** = met at least once ÷ held; **frequency coverage** = met at least frequency × months ÷ those with a frequency; **visit compliance** = Σ min(calls, frequency × months) ÷ Σ frequency × months; **never met** listed. Only the holder's own calls count.
+- **Managers**: their own calls and averages; coverage is their team's (they hold no doctors). Totals count the MRs once.
+- Admin reads everyone; a field employee themself and their downline. Shown on the web report (Excel and CSV), the Monthly Work Excel (Overview block), and the phone's Reports and team member screens.
+- **Fix**: the Doctor visits report counted a doctor's calls by anyone; it now counts the employee's own, on counted reports (`callFigures`).
+
+**Needs a migration:** no.
+
+## 2026-11-27: Sync — stop the loop, pace the phone, cheaper pulls
+
+**Context.** Every open phone synced about every 5 s for as long as it was open: `runSync` always signalled "outbox changed", and that signal scheduled the next `runSync`. Each pull rebuilt all six snapshots (about 100–370 queries), uncompressed.
+
+**Decision.**
+- **Phone** (`offline/sync-pacing.ts`, `engine.ts`, `hooks.ts`): `runSync` signals the outbox only when records changed. Pulls happen at sign-in and reconnect, on returning to the app after 15+ minutes, every 15 minutes while open, and after a save only if the last pull is over a minute old; `refreshNow` joins a running pull and reuses one from the last 10 s. Errors back off from 30 s to 15 min. `useCachedFetch` shows a copy younger than 1 minute without refetching on open (a reload or a new `refreshKey` always fetches); an unchanged pull no longer re-renders screens; the manager's roster is refetched at most every 10 minutes.
+- **Server:** gzip (`compression`); a 60-second per-user, per-source snapshot cache in `/sync/pull`, cleared when that user pushes; settings read once and kept 30 seconds (`CachedSystemConfigRepository`, dropped on any change); daily plans and carry-over read their approvals in one query; a manager's carry-over work is skipped; distributors are no longer expanded into routes.
+- Measured (`src/scripts/measure-sync-pull.ts`, local data): an MR's pull went from 255 queries / 71 KB to 111 queries / 10 KB on the wire; a repeat pull within a minute is 4 queries.
+
+## 2026-11-27: Request screens list the right doctors, chemists and distributors
+
+- **Gifts:** the doctor picker is Doctor Services' (own for an MR, the team's for a manager); the server accepts a manager's request for a team doctor.
+- **Orders:** a manager may order for a chemist or distributor held by anyone below them (`canActOnChemist` / `canActOnDistributor`); the phone's snapshot sends a manager their team's distributors. Error text: "not assigned to you or your team".
+- **Distributors** show their places, not route names (`placeIds`; `routeIds` is sent empty). **Team doctors** carry their place (`placeName`; `routeName` holds the same for older phones). **Places** in the phone's cache carry their HQ name. Doctor Services' offline team list is cached per manager flag.
+
+**Needs a migration:** no.
+
+## 2026-11-27: HR runs Devices, Documents and Inbox; mail recipients; tidying the phone inbox
+
+- **HR** gets Devices (approvals), Documents (upload, delete, whole library) and Inbox messages (compose, sent list, take back) — sidebar, page and API.
+- **Who opened a mail:** `GET /inbox/messages/:id/recipients` (Admin, HR) lists each recipient with when they opened it, not opened first; the message dialog shows "Not opened yet" and "Opened", and the "n of m" cell opens it. A taken-back mail's copies are gone, so it lists nobody.
+- **Delete a mail** for good only after it was taken back (`DELETE /inbox/messages/:id/permanent`, 409 otherwise).
+- **Compose** says Send / Sending… (`FormDialog` `pendingLabel`).
+- **Phone inbox:** automatic notifications can be removed — one, several ticked (Select or long-press), or all (`POST /inbox/remove`, `/inbox/clear-notifications`); mail from the office is never removed: it is marked done and kept under Done (`POST /inbox/done`, `InboxReceipt.doneAt`, `GET /inbox?show=done`), and can be moved back. Items carry `source` (ADMIN / SYSTEM) and `done`.
+
+## 2026-11-27: Doctor details and the phone's carousel
+
+- **Doctors:** visit frequency, area, phone and qualification were already required on create and edit (API, web, phone). The web frequency picker shows "Choose…" only as a placeholder. `migrate:doctor-gaps` reports active doctors from before these rules that lack one (report only).
+- **Home carousel:** shows the active Campaign creative and Branding pictures when there are any, otherwise the product pictures (`carouselVisuals`). The web Visuals page filters by category and explains the rule. Visuals have no dates: a campaign's pictures show while Admin keeps them active.
+
+**Needs a migration:** no (`migrate:doctor-gaps` only reports).
