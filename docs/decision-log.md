@@ -3261,3 +3261,9 @@ Measured on local data (Admin, queries per request): dashboard 1,468 → 475; at
 **Decision.** Call average = calls on counted daily reports ÷ **working days**: every day of the period except the person's weekly off, the holidays that apply to them and their approved leave (a half day counts 0.5), from the day they joined. In the current month the days run to yesterday, and include today once today's report counts, so the average does not drop every morning. Calls on every counted report count, whatever the day was planned as. A manager's own row follows the same rule; totals are total calls ÷ total working days. Chemist call average uses the same days. `workingDays` is added to `CallPerformanceRowDto`; `fieldDays` stays for older clients. The web Call Performance page, its export, the Monthly Work sheet and the phone (Reports card, Visit targets) read the new figure.
 
 **Needs a migration:** no.
+
+## Synced to greynote `f0f43aaa` (2026-11-28)
+
+- The greynote entries of 2026-11-23 to 2026-11-28 above apply here **without carry-over**: where they mention `CarryOver`, owed or carried-in doctors, `owedDoctors` or `carriedFrom`, none of that exists in Edhas (see "Carry-over of missed doctors removed"). The doctor rules are `PlanDoctorPolicy`.
+- Where they say a daily report counts "while `DCR_APPROVAL_REQUIRED` is on", Edhas reads `DCR` in `APPROVAL_AUTO_APPROVE_KINDS`.
+- greynote's iOS `enableSceneSupport` flag is not set: Expo SDK 58 includes the scene life cycle.

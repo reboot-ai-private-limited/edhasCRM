@@ -29,7 +29,7 @@ async function main(): Promise<void> {
   const distributors = (await db.collection('distributors').find({}, fields).toArray()) as unknown as MigDistributor[];
   const plan = planOutletPlaces({ routes, doctors, chemists, distributors });
 
-  for (const u of plan.unplaced) logger.warn(u + ' — its route has no place: set one in the portal');
+  for (const u of plan.unplaced) logger.warn({ record: u }, 'its route has no place: set one in the portal');
   const report = { doctors: plan.doctors.length, chemists: plan.chemists.length, distributors: plan.distributors.length, unplaced: plan.unplaced.length };
   if (report.doctors + report.chemists + report.distributors === 0) {
     logger.info(report, 'nothing to do — already migrated');
