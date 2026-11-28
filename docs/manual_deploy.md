@@ -185,7 +185,7 @@ docker compose -f docker-compose.prod.yml exec api node dist/scripts/migrate-inh
 ```
 
 Employees still submit each day. A fresh database has nothing to convert. Also: `MONTHLY_STOCK_GRACE_DAYS` is gone, replaced
-by `MONTHLY_STOCK_DEADLINE_DAY`. **Re-run the seed (Step 8; safe to repeat) so the three new settings (`DCR_APPROVAL_REQUIRED`, `APPROVAL_SLA_DAYS`, `MONTHLY_STOCK_DEADLINE_DAY`) appear in System settings** — it only adds missing keys. Schedule the stock check for the day after the deadline day.
+by `MONTHLY_STOCK_DEADLINE_DAY`. **Re-run the seed (Step 8; safe to repeat) so the three new settings (`APPROVAL_SLA_DAYS`, `MONTHLY_STOCK_DEADLINE_DAY`; the daily-report switch `DCR_APPROVAL_REQUIRED` was later folded into `APPROVAL_AUTO_APPROVE_KINDS`, run `migrate:dcr-approval` before deploying that change) appear in System settings** — it only adds missing keys. Schedule the stock check for the day after the deadline day.
 
 ## Step 9c-1 — Expense deadlines (once, when upgrading past 2026-10-12)
 

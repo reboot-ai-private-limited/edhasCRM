@@ -23,9 +23,9 @@ function toPlan(doc: DailyPlanDoc & { _id: unknown }): DailyPlan {
 }
 
 export class MongoDailyPlanAdapter implements DailyPlanRepositoryPort {
-  async findById(id: string): Promise<DailyPlan | null> {
+  async findById(id: string, ctx?: TransactionContext): Promise<DailyPlan | null> {
     if (!Types.ObjectId.isValid(id)) return null;
-    const doc = await DailyPlanModel.findById(id).lean();
+    const doc = await DailyPlanModel.findById(id, null, ctx !== undefined ? { session: ctx as ClientSession } : {}).lean();
     return doc ? toPlan(doc) : null;
   }
 

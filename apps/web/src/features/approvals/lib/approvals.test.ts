@@ -76,6 +76,12 @@ describe('stageLabel', () => {
   it('says either approver can decide a one-approval request', () => {
     expect(stageLabel({ kind: 'MONTHLY_PLAN', status: 'SUBMITTED', workflow: 'MANAGER_ONLY' })).toBe('Waiting on the manager, HR or Admin');
   });
+  it('says whose turn it is on a request that goes up every layer', () => {
+    const chain = { kind: 'DOCTOR_SERVICE', status: 'SUBMITTED' as const, workflow: 'MANAGER_CHAIN' as const };
+    expect(stageLabel({ ...chain, awaiting: { id: 'a', employeeCode: 'E1', name: 'Asha' }, level: 1 })).toBe('Waiting on Asha');
+    expect(stageLabel({ ...chain, awaiting: { id: 'r', employeeCode: 'E2', name: 'Ravi' }, level: 2 })).toBe('Waiting on Ravi (step 2)');
+    expect(stageLabel(chain)).toBe('Waiting on the next manager');
+  });
   it('says how a decided one ended', () => {
     expect(stageLabel(item('APPROVED'))).toBe('Approved');
     expect(stageLabel(item('WITHDRAWN'))).toBe('Withdrawn by the employee');
@@ -87,6 +93,9 @@ describe('skipsManager', () => {
     expect(skipsManager({ status: 'SUBMITTED', workflow: 'MANAGER_THEN_FINAL' }, 'ADMIN')).toBe(true);
     expect(skipsManager({ status: 'MANAGER_APPROVED', workflow: 'MANAGER_THEN_FINAL' }, 'ADMIN')).toBe(false);
     expect(skipsManager({ status: 'SUBMITTED', workflow: 'MANAGER_THEN_FINAL' }, 'HR')).toBe(true);
+  });
+  it('does not warn for a request that goes up every layer: nobody can decide in a manager’s place', () => {
+    expect(skipsManager({ status: 'SUBMITTED', workflow: 'MANAGER_CHAIN' }, 'ADMIN')).toBe(false);
   });
   it('does not warn for a one-approval request: Admin deciding first is the ordinary path', () => {
     expect(skipsManager({ status: 'SUBMITTED', workflow: 'MANAGER_ONLY' }, 'ADMIN')).toBe(false);

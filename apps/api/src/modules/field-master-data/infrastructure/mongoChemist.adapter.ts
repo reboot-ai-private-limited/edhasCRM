@@ -92,9 +92,9 @@ export class MongoChemistAdapter implements ChemistRepositoryPort {
     return (await ChemistModel.find({ _id: { $in: valid.map((id) => new Types.ObjectId(id)) } }).lean()).map(toChemist);
   }
 
-  async findById(id: string): Promise<Chemist | null> {
+  async findById(id: string, ctx?: TransactionContext): Promise<Chemist | null> {
     if (!Types.ObjectId.isValid(id)) return null;
-    const doc = await ChemistModel.findById(id).lean();
+    const doc = await ChemistModel.findById(id, null, ctx !== undefined ? { session: ctx as ClientSession } : {}).lean();
     return doc ? toChemist(doc) : null;
   }
 

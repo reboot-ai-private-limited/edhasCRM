@@ -115,12 +115,12 @@ describe('UpdateConfigValueUseCase', () => {
       await useCase.execute('admin-1', 'ADMIN', 'FY_START_MONTH', ' january ');
       await useCase.execute('admin-1', 'ADMIN', 'DCR_MISS_BLOCK_ENABLED', 'FALSE');
       await useCase.execute('admin-1', 'ADMIN', 'GEO_FENCE_RADIUS_METERS', ' 0150 ');
-      await useCase.execute('admin-1', 'ADMIN', 'APPROVAL_MANAGER_ONLY_KINDS', 'daily_plan, leave');
+      await useCase.execute('admin-1', 'ADMIN', 'APPROVAL_MANAGER_ONLY_KINDS', 'dcr, leave');
       expect(repository.updates.map((u) => [u.key, u.value])).toEqual([
         ['FY_START_MONTH', 'JANUARY'],
         ['DCR_MISS_BLOCK_ENABLED', 'false'],
         ['GEO_FENCE_RADIUS_METERS', '150'],
-        ['APPROVAL_MANAGER_ONLY_KINDS', 'DAILY_PLAN,LEAVE'],
+        ['APPROVAL_MANAGER_ONLY_KINDS', 'DCR,LEAVE'],
       ]);
     });
 
@@ -160,6 +160,48 @@ describe('UpdateConfigValueUseCase', () => {
       await expect(useCase.execute('a', 'ADMIN', 'DCR_SUBMIT_CUTOFF_DAY', '5')).resolves.toBeDefined();
       await expect(useCase.execute('a', 'ADMIN', 'SALARY_RUN_DAY', '3')).resolves.toBeDefined();
       await expect(useCase.execute('a', 'ADMIN', 'DCR_SUBMIT_CUTOFF_DAY', '0')).resolves.toBeDefined(); // 0 = no deadline
+    });
+  });
+
+  describe('the approval routing lists', () => {
+    it('accepts a supported kind in the full-chain and auto-approve lists, and normalises the case', async () => {
+      const { repository, useCase } = build();
+      await expect(useCase.execute('a', 'ADMIN', 'APPROVAL_FULL_CHAIN_KINDS', 'doctor_service')).resolves.toBeDefined();
+      expect(repository.updates[0]?.value).toBe('DOCTOR_SERVICE');
+      await expect(useCase.execute('a', 'ADMIN', 'APPROVAL_FULL_CHAIN_KINDS', 'NONE')).resolves.toBeDefined();
+    });
+
+    it('refuses a kind the setting does not offer (plans, leave) and a made-up one', async () => {
+      const { repository, useCase } = build();
+      await expect(useCase.execute('a', 'ADMIN', 'APPROVAL_FULL_CHAIN_KINDS', 'DAILY_PLAN')).rejects.toMatchObject({ statusCode: 400 });
+      await expect(useCase.execute('a', 'ADMIN', 'APPROVAL_AUTO_APPROVE_KINDS', 'DOCTOR_SERVICE,LEAVE')).rejects.toMatchObject({ statusCode: 400 });
+      await expect(useCase.execute('a', 'ADMIN', 'APPROVAL_AUTO_APPROVE_KINDS', 'DOCTOR_SERVIC')).rejects.toMatchObject({ statusCode: 400 });
+      expect(repository.updates).toHaveLength(0);
+    });
+
+    it('lets daily reports, plans, doctors and expenses be approved on submission, and says why leave cannot', async () => {
+      const { repository, useCase } = build();
+      await expect(useCase.execute('a', 'ADMIN', 'APPROVAL_AUTO_APPROVE_KINDS', 'DCR,NEW_DOCTOR,DAILY_PLAN,EXPENSE_MONTH')).resolves.toBeDefined();
+      expect(repository.updates[0]?.value).toBe('DCR,NEW_DOCTOR,DAILY_PLAN,EXPENSE_MONTH');
+      await expect(useCase.execute('a', 'ADMIN', 'APPROVAL_AUTO_APPROVE_KINDS', 'LEAVE')).rejects.toMatchObject({ statusCode: 400, message: expect.stringMatching(/Leave: .*real decision/) });
+      await expect(useCase.execute('a', 'ADMIN', 'APPROVAL_FULL_CHAIN_KINDS', 'DCR')).rejects.toMatchObject({ statusCode: 400 });
+    });
+
+    it('lets New doctor and New chemist go up every layer, and ends-at-the-manager apply only to approvals that have a final stage', async () => {
+      const { useCase } = build();
+      await expect(useCase.execute('a', 'ADMIN', 'APPROVAL_FULL_CHAIN_KINDS', 'NEW_DOCTOR,NEW_CHEMIST')).resolves.toBeDefined();
+      await expect(useCase.execute('a', 'ADMIN', 'APPROVAL_MANAGER_ONLY_KINDS', 'NEW_DOCTOR')).rejects.toMatchObject({ statusCode: 400, message: expect.stringMatching(/manager alone/) });
+    });
+
+    it('keeps a kind in only one of the lists', async () => {
+      const { repository, useCase } = build();
+      repository.others.set('APPROVAL_AUTO_APPROVE_KINDS', 'DOCTOR_SERVICE');
+      await expect(useCase.execute('a', 'ADMIN', 'APPROVAL_FULL_CHAIN_KINDS', 'DOCTOR_SERVICE')).rejects.toMatchObject({ statusCode: 400 });
+      repository.others.set('APPROVAL_AUTO_APPROVE_KINDS', 'NONE');
+      repository.others.set('APPROVAL_MANAGER_ONLY_KINDS', 'DOCTOR_SERVICE');
+      await expect(useCase.execute('a', 'ADMIN', 'APPROVAL_FULL_CHAIN_KINDS', 'DOCTOR_SERVICE')).rejects.toMatchObject({ statusCode: 400 });
+      repository.others.set('APPROVAL_MANAGER_ONLY_KINDS', 'NONE');
+      await expect(useCase.execute('a', 'ADMIN', 'APPROVAL_FULL_CHAIN_KINDS', 'DOCTOR_SERVICE')).resolves.toBeDefined();
     });
   });
 

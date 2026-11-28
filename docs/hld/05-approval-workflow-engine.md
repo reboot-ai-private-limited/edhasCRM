@@ -37,7 +37,8 @@ One `ApprovalRequest` per `(kind, recordId)`, ever — a resubmission reuses it.
 | `recordId` | the owning module's record |
 | `submitterId` | who submitted |
 | `status` | see §3 |
-| `workflow` | `MANAGER_THEN_FINAL` or `MANAGER_ONLY`, snapshotted at each (re)submission (§6) |
+| `workflow` | `MANAGER_THEN_FINAL`, `MANAGER_ONLY` or `MANAGER_CHAIN`, snapshotted at each (re)submission (§6) |
+| `lastApproverId` | `MANAGER_CHAIN` only: who approved last this cycle; the next approver is that person's current manager (§6.1) |
 | `cycle` | 1, then +1 per resubmission |
 | `submittedAt` / `decidedAt` | the current cycle's submission; when it was decided |
 | `history[]` | every action: `action`, `authority`, `actorId`, `actorRole`, `comment`, `at`, `resultingStatus`, `cycle` |
@@ -113,6 +114,16 @@ goes manager → final approver (client §19.3). It is read at each submission a
 and snapshotted on the request, so a change applies from the next cycle and never re-routes a
 request already in flight. One list key rather than a key per kind, because kinds register at
 runtime and `SystemConfig` only lets Admin edit keys that were seeded.
+
+### 6.1 Going up every layer (`APPROVAL_FULL_CHAIN_KINDS`)
+
+A kind that declares `routableAs: ['FULL_CHAIN']` can be listed in `APPROVAL_FULL_CHAIN_KINDS` (and, with `AUTO_APPROVE`, in `APPROVAL_AUTO_APPROVE_KINDS`);
+`resolveRouting` picks auto-approve, then full chain, then manager-only, then manager-then-final. On `MANAGER_CHAIN` a request stays `SUBMITTED` while it climbs:
+the manager whose turn it is approves, `lastApproverId` records them, and the next turn is theirs-manager's (live, so a re-org is followed); the approver with no
+manager above decides it (`APPROVED`). Only that manager may act: there is no Admin/HR override while a manager is still to act, and they act only when the chain has
+run out (`TOP_OF_CHAIN`). Any reject is final and a resubmission restarts the chain. The write is conditional on the status, the cycle **and** `lastApproverId`, so two
+approvals of one layer cannot both advance it. `onStatusChange` runs for the final answer only; `approval.advanced` tells the next manager and the employee.
+A manager's inbox is "my reports' requests at the first step, plus chain requests a report passed up" (`awaitingManagerOf`).
 
 ## 7. How an owning module plugs in
 

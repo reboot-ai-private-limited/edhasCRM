@@ -1,6 +1,6 @@
 import { parseWeeklyOffSchedule, type RoleName } from '@edhas/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
-import { findConfigDefinition, validateConfigValue } from '../../domain/configDefinitions.js';
+import { approvalKindChoices, AUTO_APPROVE_KINDS_KEY, FULL_CHAIN_KINDS_KEY, MANAGER_ONLY_KINDS_KEY, findConfigDefinition, validateConfigValue } from '../../domain/configDefinitions.js';
 import type { SystemConfigEntry } from '../../domain/systemConfig.entity.js';
 import type { SystemConfigRepositoryPort } from '../../domain/systemConfig.repository.port.js';
 
@@ -49,6 +49,7 @@ export class UpdateConfigValueUseCase {
     await this.assertStationKmInOrder(key, checked.value);
     await this.assertReportCutoffNotAfterSalaryDay(key, checked.value);
     await this.assertWeeklyOffHistoryKept(key, checked.value);
+    await this.assertApprovalRoutingConsistent(key, checked.value);
 
     const updated = await this.repository.updateValue(key, checked.value, actingUserId);
     if (!updated) {
@@ -82,6 +83,30 @@ export class UpdateConfigValueUseCase {
     for (const n of next.schedule) {
       if (n.effectiveFrom < today && !old.schedule.some((v) => same(v, n))) {
         throw AppError.badRequest(`A new set of days off can't start in the past (${n.effectiveFrom}). Start it today or later.`, { field: 'value', key });
+      }
+    }
+  }
+
+  /**
+   * A kind has one routing: it may be in only one of the three approval lists, and only kinds the setting offers may be named in it (a
+   * plan cannot be sent up every layer, a leave cannot be left unreviewed). The screen offers exactly these; this keeps the rule if the
+   * API is called any other way.
+   */
+  private async assertApprovalRoutingConsistent(key: string, value: string): Promise<void> {
+    const lists = [FULL_CHAIN_KINDS_KEY, AUTO_APPROVE_KINDS_KEY, MANAGER_ONLY_KINDS_KEY];
+    if (!lists.includes(key)) return;
+    const parse = (v: string | undefined) => (v ?? 'NONE').split(',').map((k) => k.trim().toUpperCase()).filter((k) => k !== '' && k !== 'NONE');
+    const mine = parse(value);
+    const routing = findConfigDefinition(key)?.routing;
+    const refused = routing ? approvalKindChoices(routing).filter((c) => c.disabledReason !== undefined && mine.includes(c.value)) : [];
+    if (refused.length > 0) {
+      throw AppError.badRequest(`${refused.map((c) => `${c.label}: ${c.disabledReason}`).join(' ')}`, { field: 'value', key });
+    }
+    for (const other of lists.filter((k) => k !== key)) {
+      const theirs = parse((await this.repository.findByKey(other))?.value);
+      const clash = mine.find((k) => theirs.includes(k));
+      if (clash) {
+        throw AppError.badRequest(`${clash} is already chosen in another approval setting. An approval has only one way of being approved: remove it there first.`, { field: 'value', key });
       }
     }
   }

@@ -34,7 +34,8 @@ export type AssignedDoctor = Doctor & { assignedUserId: string };
 
 export interface DoctorRepositoryPort {
   list(filter: DoctorFilter): Promise<PaginatedResult<Doctor>>;
-  findById(id: string): Promise<Doctor | null>;
+  /** `ctx`: read inside the caller's transaction, so a record it wrote there is seen (an approval follow-up run at submit). */
+  findById(id: string, ctx?: TransactionContext): Promise<Doctor | null>;
   /** Several at once; an id that is not there is left out. */
   findByIds(ids: string[]): Promise<Doctor[]>;
   create(input: Omit<Doctor, 'id'>): Promise<Doctor>;

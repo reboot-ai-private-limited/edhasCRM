@@ -1,4 +1,5 @@
-import { parseSlabs, parseWeeklyOffSchedule, serialiseSlabs, serialiseWeeklyOffSchedule, type ConfigSettingDto, type ConfigType } from '@edhas/contracts';
+import { APPROVAL_KIND_LABEL, parseSlabs, parseWeeklyOffSchedule, serialiseSlabs, serialiseWeeklyOffSchedule, type ConfigSettingDto, type ConfigType } from '@edhas/contracts';
+import type { MultiSelectOption } from '@/components/ui/MultiSelect';
 import { summariseSlabs } from './slabRows';
 import { summariseSchedule } from './weeklyOffRows';
 import { istDate } from '@/lib/dates';
@@ -67,14 +68,61 @@ export function sectionTone(module: string): SectionTone {
   return SPARE_TONES[h % SPARE_TONES.length]!;
 }
 
-/** Sections start open unless the person folded them (their choice is kept); a search or an invalid value never hides one. */
-export const sectionOpenByDefault = (chosen: boolean | undefined, searching: boolean): boolean => (searching ? true : (chosen ?? true));
+/** The tab that holds the Financial year card: first, and always there (it is not one of the server's settings). */
+export const FINANCIAL_YEAR_TAB = 'FINANCIAL_YEAR';
 
-/** Matches the name, the description, the key and the group, ignoring case; an empty term matches everything. */
-export function searchSettings<T extends Pick<ConfigSettingDto, 'key' | 'label' | 'description' | 'moduleLabel'>>(settings: readonly T[], term: string): T[] {
-  const needle = term.trim().toLowerCase();
-  if (needle === '') return [...settings];
-  return settings.filter((s) => [s.label, s.description, s.key, s.moduleLabel].some((text) => text.toLowerCase().includes(needle)));
+/** The tab to show: the one asked for (from the address) when it exists, otherwise the first. */
+export function resolveTab(requested: string, groups: readonly Pick<SettingGroup, 'module'>[]): string {
+  return requested === FINANCIAL_YEAR_TAB || groups.some((g) => g.module === requested) ? requested : FINANCIAL_YEAR_TAB;
+}
+
+/** What a search found: the setting, which of its parts matched (said to the person), and how good the match is (lower is better). */
+export interface SettingHit<T> {
+  setting: T;
+  matchedIn: string;
+  rank: number;
+}
+
+type Searchable = Pick<ConfigSettingDto, 'key' | 'label' | 'description' | 'moduleLabel' | 'type' | 'unit' | 'value' | 'default' | 'impact' | 'isDefault' | 'valid'>;
+
+/** The words a person may use to find a setting, best place first. A word matched in the name beats one matched only in the description or the value. */
+function searchFields(s: Searchable): Array<[string, string]> {
+  const status = [s.impact === 'HIGH' ? 'high impact' : '', !s.isDefault ? 'changed from default' : '', !s.valid ? 'invalid' : ''].filter(Boolean).join(' ');
+  return [
+    ['name', s.label],
+    ['key', `${s.key} ${s.key.replace(/_/g, ' ')}`],
+    ['description', s.description],
+    ['current value', `${displayValue(s, s.value)} ${s.value}`],
+    ['default value', `${displayValue(s, s.default)} ${s.default}`],
+    ['group', s.moduleLabel],
+    ['status', `${status} ${s.unit ?? ''}`],
+  ];
+}
+
+/**
+ * Finds settings by what a person remembers of them: the name, the key, any word of the description, the value it holds now, the
+ * default it came with, its group, or whether it is high impact or changed. Every word typed must match somewhere. Best matches first
+ * (a name before a description before a value), the server's order within the same quality. An empty term finds nothing here: the
+ * caller shows the whole list instead.
+ */
+export function searchSettings<T extends Searchable>(settings: readonly T[], term: string): SettingHit<T>[] {
+  const words = term.trim().toLowerCase().split(/\s+/).filter((w) => w !== '');
+  if (words.length === 0) return [];
+  const hits: Array<SettingHit<T> & { order: number }> = [];
+  settings.forEach((setting, order) => {
+    const fields = searchFields(setting).map(([name, text]) => [name, text.toLowerCase()] as const);
+    let rank = 0;
+    let matchedIn = '';
+    for (const word of words) {
+      const at = fields.findIndex(([, text]) => text.includes(word));
+      if (at === -1) return;
+      // Matching the start of the name is better than matching a word inside it.
+      rank += at * 10 + (fields[at]?.[1].startsWith(word) ? 0 : 1);
+      if (matchedIn === '') matchedIn = fields[at]?.[0] ?? '';
+    }
+    hits.push({ setting, matchedIn, rank, order });
+  });
+  return hits.sort((a, b) => a.rank - b.rank || a.order - b.order).map(({ setting, matchedIn, rank }) => ({ setting, matchedIn, rank }));
 }
 
 export const invalidSettings = (settings: readonly Pick<ConfigSettingDto, 'valid'>[]): number => settings.filter((s) => !s.valid).length;
@@ -94,7 +142,7 @@ export function displayValue(s: Pick<ConfigSettingDto, 'type' | 'unit'>, value: 
     case 'WEEKDAY':
       return TITLE(value);
     case 'KIND_LIST':
-      return value === 'NONE' ? 'None' : value.split(',').join(', ');
+      return value === 'NONE' ? 'None' : value.split(',').map((k) => APPROVAL_KIND_LABEL[k] ?? k).join(', ');
     case 'SLAB_LIST':
       return summariseSlabs(value);
     case 'WEEKLY_OFF_SCHEDULE':
@@ -122,7 +170,7 @@ export function rangeHint(s: Pick<ConfigSettingDto, 'type' | 'min' | 'max' | 'un
     case 'TIMEZONE':
       return 'An IANA timezone, e.g. Asia/Kolkata';
     case 'KIND_LIST':
-      return 'NONE, or approval kinds separated by commas, e.g. DAILY_PLAN,LEAVE';
+      return 'Choose the approvals this applies to, or none';
     case 'SLAB_LIST':
       return 'Salary bands with an amount each; the first band is the lowest salary allowed';
     case 'WEEKLY_OFF_SCHEDULE':
@@ -131,6 +179,26 @@ export function rangeHint(s: Pick<ConfigSettingDto, 'type' | 'min' | 'max' | 'un
 }
 
 // ── Editing ────────────────────────────────────────────────────────────────────────────────
+
+/** The kinds a KIND_LIST draft names (`NONE` and an empty draft name none). */
+export const kindsFromDraft = (draft: string): string[] => (draft.trim().toUpperCase() === 'NONE' ? [] : draft.split(',').map((k) => k.trim().toUpperCase()).filter((k) => k !== ''));
+/** The draft for a chosen set of kinds: `NONE` when nothing is chosen, as the server stores it. */
+export const draftFromKinds = (kinds: readonly string[]): string => (kinds.length === 0 ? 'NONE' : [...new Set(kinds)].join(','));
+
+/**
+ * What a KIND_LIST setting offers: every approval by the name people know it by. One the server says cannot be chosen here is greyed out
+ * with its reason, and so is one another approval setting already holds (an approval has only one way of being approved, and the server
+ * refuses a second).
+ */
+export function kindOptions(setting: Pick<ConfigSettingDto, 'key' | 'choices'>, all: readonly Pick<ConfigSettingDto, 'key' | 'label' | 'type' | 'value'>[]): MultiSelectOption[] {
+  const holder = new Map<string, string>();
+  for (const other of all) {
+    if (other.type !== 'KIND_LIST' || other.key === setting.key) continue;
+    for (const kind of kindsFromDraft(other.value)) holder.set(kind, other.label);
+  }
+  // The server's own reason (this approval cannot be switched this way) comes first; otherwise the one about another list.
+  return (setting.choices ?? []).map((c) => ({ value: c.value, label: c.label, disabledReason: c.disabledReason ?? (holder.has(c.value) ? `already in “${holder.get(c.value)}”` : undefined) }));
+}
 
 /** What a control starts with: the stored value, as the control shows it. */
 export const valueToDraft = (s: Pick<ConfigSettingDto, 'value'>): string => s.value;

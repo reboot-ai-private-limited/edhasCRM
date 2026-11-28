@@ -28,7 +28,7 @@ export async function mirrorDayIntoMonth(daily: DailyPlan, actorId: string, mont
 export function makeDailyPlanMirrorHandler(daily: DailyPlanRepositoryPort, monthly: MonthlyPlanRepositoryPort, deadlines: { now(): Date }) {
   return async (change: ApprovalStatusChange, ctx: TransactionContext): Promise<void> => {
     if (change.status !== 'MANAGER_APPROVED' && change.status !== 'APPROVED') return;
-    const plan = await daily.findById(change.recordId);
+    const plan = await daily.findById(change.recordId, ctx);
     // A day whose routes are not its Tour Plan's can't be approved (decision-log 2026-11-19): the Tour Plan is changed first.
     if (plan && change.previousStatus !== 'MANAGER_APPROVED') await assertRoutesMatchTourPlan(monthly, plan.userId, plan.planDate, plan.routeIds, plan.workingType);
     if (plan) await mirrorDayIntoMonth(plan, change.action.actorId, monthly, deadlines.now(), ctx);

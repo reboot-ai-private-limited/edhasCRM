@@ -18,10 +18,11 @@ export const APPROVAL_STATUSES = [
 export type ApprovalStatus = (typeof APPROVAL_STATUSES)[number];
 
 /**
- * Whether a request needs the final stage at all. Per kind, Admin-editable through the
- * `APPROVAL_MANAGER_ONLY_KINDS` config key; every kind not listed there is `MANAGER_THEN_FINAL`.
+ * How a request is routed. Per kind, Admin-editable through the `APPROVAL_MANAGER_ONLY_KINDS` and `APPROVAL_FULL_CHAIN_KINDS` config keys;
+ * every kind in neither is `MANAGER_THEN_FINAL`. `MANAGER_CHAIN` goes up through every manager above the submitter, one after another, and
+ * the last one's approval is the decision; nobody can approve in place of a manager on the way.
  */
-export const APPROVAL_WORKFLOWS = ['MANAGER_THEN_FINAL', 'MANAGER_ONLY'] as const;
+export const APPROVAL_WORKFLOWS = ['MANAGER_THEN_FINAL', 'MANAGER_ONLY', 'MANAGER_CHAIN'] as const;
 export type ApprovalWorkflow = (typeof APPROVAL_WORKFLOWS)[number];
 
 export const APPROVAL_ACTIONS = ['SUBMIT', 'APPROVE', 'REJECT', 'WITHDRAW', 'RESUBMIT', 'REOPEN'] as const;
@@ -66,6 +67,11 @@ export interface ApprovalRequest {
   workflow: ApprovalWorkflow;
   /** 1 on first submission, +1 on each resubmission. */
   cycle: number;
+  /**
+   * `MANAGER_CHAIN` only: the manager who approved last in this cycle, so the next approver is that person's manager (resolved live, so a
+   * re-org mid-chain is followed). Null/absent before the first approval and on every other workflow; a resubmission starts again.
+   */
+  lastApproverId?: string | null;
   /** When the current cycle was submitted. */
   submittedAt: Date;
   decidedAt: Date | null;

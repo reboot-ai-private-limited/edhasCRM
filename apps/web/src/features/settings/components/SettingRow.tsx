@@ -8,14 +8,14 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { EmployeeName } from '@/features/people/components/EmployeePickerField';
 import { formatDateTime } from '@/lib/format';
 import { useUpdateSetting } from '../hooks/useSettings';
-import { canSave, confirmCopy, displayValue, draftError, isChanged, isDefaultDraft, rangeHint, valueToDraft } from '../lib/settings';
+import { canSave, confirmCopy, displayValue, draftError, isChanged, isDefaultDraft, kindOptions, rangeHint, valueToDraft } from '../lib/settings';
 import { SettingControl } from './SettingControl';
 
 /**
  * One setting: its name and meaning, a control for its type, and Save. Saved on its own, never automatically. A high-impact setting says
  * what moves and asks first; the server's own message is shown beside the control if it disagrees with the quick check.
  */
-export function SettingRow({ setting, readOnly }: { setting: ConfigSettingDto; readOnly: boolean }) {
+export function SettingRow({ setting, all, readOnly }: { setting: ConfigSettingDto; /** Every setting, so a kind chosen elsewhere can be shown as taken. */ all: readonly ConfigSettingDto[]; readOnly: boolean }) {
   const hintId = useId();
   const [draft, setDraft] = useState(valueToDraft(setting));
   const [serverError, setServerError] = useState<string | null>(null);
@@ -49,7 +49,7 @@ export function SettingRow({ setting, readOnly }: { setting: ConfigSettingDto; r
   }
 
   return (
-    <li className="grid gap-4 px-5 py-4 lg:grid-cols-[1fr_auto] lg:items-start">
+    <li id={`setting-${setting.key}`} data-setting={setting.key} className="grid scroll-mt-24 gap-4 px-5 py-4 lg:grid-cols-[1fr_auto] lg:items-start">
       <div className="min-w-0 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="text-sm font-medium text-text">{setting.label}</h3>
@@ -74,7 +74,7 @@ export function SettingRow({ setting, readOnly }: { setting: ConfigSettingDto; r
       </div>
 
       <div className="space-y-2 lg:w-80">
-        <SettingControl setting={setting} draft={draft} onChange={(v) => { setDraft(v); setServerError(null); }} disabled={readOnly || save.isPending} invalid={Boolean(quickError || serverError)} describedBy={hintId} />
+        <SettingControl setting={setting} draft={draft} onChange={(v) => { setDraft(v); setServerError(null); }} disabled={readOnly || save.isPending} invalid={Boolean(quickError || serverError)} describedBy={hintId} kindChoices={setting.type === 'KIND_LIST' ? kindOptions(setting, all) : []} />
         {quickError || serverError ? (
           <p role="alert" className="text-[13px] text-danger-fg">
             {serverError ?? quickError}

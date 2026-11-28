@@ -6,7 +6,7 @@ import type { Actor } from '../../domain/approvalRules.js';
 import type { UserDirectoryPort } from '../../domain/userDirectory.port.js';
 import type { ApprovalKindRegistry } from '../approvalKindRegistry.js';
 import type { ConfigProviderPort } from '../../domain/configProvider.port.js';
-import { canActOn, dueAt, loadPeople, loadSlaDays, loadSubjects, toListItem, type ApprovalListItem } from '../approvalViews.js';
+import { canActOn, dueAt, loadPeople, loadSlaDays, loadSubjects, toListItem, turnHolderId, type ApprovalListItem } from '../approvalViews.js';
 
 const OPEN: ApprovalStatus[] = ['SUBMITTED', 'MANAGER_APPROVED'];
 /** What the reviewed list holds. A reopened request is here too: it left the waiting list for the employee, so this is where Admin finds it. */
@@ -82,7 +82,10 @@ export class ListApprovalsUseCase {
   async inbox(actor: Actor, filters: ApprovalQueryFilters, page: PageQuery): Promise<PaginatedResult<ApprovalListItem>> {
     const isManager = actor.role !== 'ADMIN' && actor.role !== 'HR';
     const reportIds = isManager ? (await this.users.getDirectReports(actor.id)).map((r) => r.id) : undefined;
-    const common = await this.commonFilter(filters, reportIds);
+    // A manager is not scoped to their reports' own requests: a request that goes up every layer also waits on them once one of their
+    // reports has passed it up. `awaitingManagerOf` covers both, on every workflow.
+    if (isManager && reportIds?.length === 0) return buildPaginatedResult([], 0, page);
+    const common = await this.commonFilter(filters);
     if (common === null) return buildPaginatedResult([], 0, page);
 
     if (actor.role === 'ADMIN') {
@@ -98,7 +101,7 @@ export class ListApprovalsUseCase {
       return this.filterInMemory(actor, items, page);
     }
 
-    return this.page(actor, { ...common, statuses: ['SUBMITTED'] }, page, 'asc');
+    return this.page(actor, { ...common, statuses: ['SUBMITTED'], awaitingManagerOf: reportIds }, page, 'asc');
   }
 
   /**
@@ -111,7 +114,7 @@ export class ListApprovalsUseCase {
     const days = await loadSlaDays(this.config);
     const now = Date.now();
     return items.flatMap((r) => {
-      const managerId = people.get(r.submitterId)?.managerId;
+      const managerId = turnHolderId(r, people);
       const due = dueAt(r, days);
       if (!managerId || !due) return [];
       return [{ requestId: r.id, kind: r.kind, recordId: r.recordId, cycle: r.cycle, submitterId: r.submitterId, managerId, submittedAt: r.submittedAt, dueAt: due, overdue: now > due.getTime() }];
@@ -235,7 +238,7 @@ export class ListApprovalsUseCase {
   ): Promise<PaginatedResult<ApprovalListItem>> {
     const people = await loadPeople(this.users, candidates);
     const sla = { days: await loadSlaDays(this.config), now: new Date() };
-    const actionable = candidates.filter((r) => canActOn(r, actor, people.get(r.submitterId), this.kinds.find(r.kind)));
+    const actionable = candidates.filter((r) => canActOn(r, actor, people, this.kinds.find(r.kind)));
     const start = (page.page - 1) * page.pageSize;
     const shown = actionable.slice(start, start + page.pageSize);
     const subjects = await loadSubjects(this.kinds, shown);

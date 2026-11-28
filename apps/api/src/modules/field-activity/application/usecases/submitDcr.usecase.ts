@@ -5,7 +5,6 @@ import type { ApprovalsPort } from '../../domain/approvals.port.js';
 import type { DcrRepositoryPort } from '../../domain/dcr.repository.port.js';
 import type { PlanningPort } from '../../domain/planning.port.js';
 import type { LoggingGate } from '../loggingGate.js';
-import { readConfig, parseBoolean, type ConfigReader } from '@/shared/config/readConfig.js';
 import { DCR_KIND, isOpenForLogging } from '../dcrStatus.js';
 import type { DcrLatePort } from '../dcrLate.port.js';
 import type { TaDaLifecycle } from './taDaLifecycle.usecase.js';
@@ -24,8 +23,8 @@ import type { TaDaLifecycle } from './taDaLifecycle.usecase.js';
  *
  * A day past `DCR_SUBMIT_CUTOFF_DAY` needs Admin's exception (`DCR_SUBMIT_LATE`), which this submit spends.
  *
- * With `DCR_APPROVAL_REQUIRED` off the request is recorded already approved (nobody reviews it), and the TA/DA
- * the approval hook would have generated is generated here, in the same transaction.
+ * When Admin has let daily reports through unreviewed (`DCR` in `APPROVAL_AUTO_APPROVE_KINDS`) the approval engine records the request
+ * already approved (nobody reviews it), and the TA/DA the approval hook would have generated is generated here, in the same transaction.
  */
 export class SubmitDcrUseCase {
   constructor(
@@ -33,7 +32,6 @@ export class SubmitDcrUseCase {
     private readonly dcrs: DcrRepositoryPort,
     private readonly approvals: ApprovalsPort,
     private readonly taDa: TaDaLifecycle,
-    private readonly config: ConfigReader,
     private readonly planning: PlanningPort,
     private readonly late: DcrLatePort | null = null,
   ) {}
@@ -52,9 +50,9 @@ export class SubmitDcrUseCase {
     // A report past its cutoff spends Admin's exception here, in the sync transaction: a throw rolls the submit back.
     if (lateGrant && this.late) await this.late.consume(lateGrant, dcr.id, ctx);
     await this.dcrs.setRemarks(dcr.id, remarks, ctx);
-    const autoApprove = !(await readConfig(this.config, 'DCR_APPROVAL_REQUIRED', parseBoolean));
-    const request = await this.approvals.submit({ kind: DCR_KIND, recordId: dcr.id, submitterId: userId, autoApprove }, ctx);
-    if (autoApprove) await this.taDa.onStatusChange(dcr.id, request.status, ctx, recordedAt);
+    // The approval engine decides whether anyone has to review it; a request that comes back approved had no reviewer.
+    const request = await this.approvals.submit({ kind: DCR_KIND, recordId: dcr.id, submitterId: userId }, ctx);
+    if (request.status === 'APPROVED') await this.taDa.onStatusChange(dcr.id, request.status, ctx, recordedAt);
     return { dcrId: dcr.id, request };
   }
 }

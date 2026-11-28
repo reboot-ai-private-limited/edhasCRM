@@ -4,6 +4,8 @@ import type { ConfigSettingDto } from '@edhas/contracts';
 import { useId, useRef } from 'react';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
+import { MultiSelect, type MultiSelectOption } from '@/components/ui/MultiSelect';
+import { draftFromKinds, kindsFromDraft } from '../lib/settings';
 import { Button } from '@/components/ui/Button';
 import { draftFromRows, rowsFromDraft } from '../lib/slabRows';
 import { describeRules, draftFromRows as scheduleDraft, newVersionRow, rowsFromDraft as scheduleRows, toggleWeek, type VersionRow } from '../lib/weeklyOffRows';
@@ -21,6 +23,7 @@ export function SettingControl({
   disabled,
   invalid,
   describedBy,
+  kindChoices = [],
 }: {
   setting: ConfigSettingDto;
   draft: string;
@@ -28,6 +31,8 @@ export function SettingControl({
   disabled: boolean;
   invalid: boolean;
   describedBy: string;
+  /** KIND_LIST only: what to offer, with any kind another setting already holds shown disabled. */
+  kindChoices?: MultiSelectOption[];
 }) {
   const id = useId();
   const aria = { 'aria-label': setting.label, 'aria-invalid': invalid ? true : undefined, 'aria-describedby': describedBy } as const;
@@ -93,7 +98,18 @@ export function SettingControl({
     case 'WEEKLY_OFF_SCHEDULE':
       return <WeeklyOffEditor label={setting.label} draft={draft} onChange={onChange} disabled={disabled} invalid={invalid} describedBy={describedBy} />;
     case 'KIND_LIST':
-      return <Input {...aria} value={draft} disabled={disabled} onChange={(e) => onChange(e.target.value)} className="w-72" />;
+      return (
+        <MultiSelect
+          value={kindsFromDraft(draft)}
+          onValueChange={(kinds) => onChange(draftFromKinds(kinds))}
+          options={kindChoices}
+          placeholder="None chosen"
+          disabled={disabled}
+          aria-label={setting.label}
+          aria-invalid={invalid ? true : undefined}
+          aria-describedby={describedBy}
+        />
+      );
   }
 }
 

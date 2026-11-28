@@ -1,4 +1,4 @@
-import { DEFAULT_PTAX_SLABS, DEFAULT_WEEKLY_OFF_SCHEDULE, parseSlabs, parseWeeklyOffSchedule, serialiseSlabs, serialiseWeeklyOffSchedule } from '@edhas/contracts';
+import { APPROVAL_KIND_ROUTING, DEFAULT_PTAX_SLABS, DEFAULT_WEEKLY_OFF_SCHEDULE, parseSlabs, parseWeeklyOffSchedule, serialiseSlabs, serialiseWeeklyOffSchedule } from '@edhas/contracts';
 import { MONTH_NAMES, WEEKDAY_NAMES, assertTimeZone, parseTimeOfDay } from '@/shared/time/businessTime.js';
 
 /**
@@ -10,6 +10,24 @@ import { MONTH_NAMES, WEEKDAY_NAMES, assertTimeZone, parseTimeOfDay } from '@/sh
  * a value this accepts is one the system will accept when it reads it back. Change a reader's limit and change it here too: a test
  * checks that every default passes its own definition, and the readers' own tests cover their side.
  */
+/** The three approval-routing lists, which must not name the same kind twice (a kind has one way of being approved). */
+export const FULL_CHAIN_KINDS_KEY = 'APPROVAL_FULL_CHAIN_KINDS';
+export const AUTO_APPROVE_KINDS_KEY = 'APPROVAL_AUTO_APPROVE_KINDS';
+export const MANAGER_ONLY_KINDS_KEY = 'APPROVAL_MANAGER_ONLY_KINDS';
+
+export type ApprovalRouting = 'MANAGER_ONLY' | 'FULL_CHAIN' | 'AUTO_APPROVE';
+
+/**
+ * What a routing list offers: every approval, in the Approvals screen's order, each with the reason it cannot be chosen when it cannot
+ * (`APPROVAL_KIND_ROUTING` in contracts is the one table; the owners register their kinds from it too).
+ */
+export function approvalKindChoices(routing: ApprovalRouting): Array<{ value: string; label: string; disabledReason?: string }> {
+  return Object.entries(APPROVAL_KIND_ROUTING).map(([value, r]) => {
+    const reason = routing === 'MANAGER_ONLY' ? (r.managerOnly === 'always' ? 'Always decided by the manager alone.' : undefined) : routing === 'FULL_CHAIN' ? (r.chain === true ? undefined : r.chain) : r.autoApprove === true ? undefined : r.autoApprove;
+    return reason === undefined ? { value, label: r.label } : { value, label: r.label, disabledReason: reason };
+  });
+}
+
 export const CONFIG_TYPES = ['BOOLEAN', 'INTEGER', 'TIME', 'MONTH', 'WEEKDAY', 'TIMEZONE', 'KIND_LIST', 'YEAR_LIST', 'SLAB_LIST', 'WEEKLY_OFF_SCHEDULE'] as const;
 export type ConfigType = (typeof CONFIG_TYPES)[number];
 
@@ -30,6 +48,8 @@ export interface ConfigDefinition {
   max?: number;
   /** A word for the number: `days`, `minutes`, `meters`, `bytes`. */
   unit?: string;
+  /** KIND_LIST only: which routing this list switches approvals to. Every approval is offered; `APPROVAL_KIND_ROUTING` says which may be chosen. */
+  routing?: ApprovalRouting;
   /** `HIGH` changes how the whole system reads dates or who can act, so the screen asks for a deliberate confirmation. */
   impact: ConfigImpact;
   /** What moves when a `HIGH` setting changes, said before it does. */
@@ -105,11 +125,6 @@ export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
     impact: 'HIGH',
     impactNote: 'Turning this off stops blocking anyone who misses a daily report, from the next check onward. Turning it on can block employees who have already missed days.',
   },
-  {
-    ...toggle('DCR_APPROVAL_REQUIRED', 'FIELD_ACTIVITY', 'Daily reports need approval', 'Whether a submitted DCR waits for the manager (and Admin) to approve it. Off: a DCR is approved the moment it is submitted and its TA/DA is generated then.', true),
-    impact: 'HIGH',
-    impactNote: 'Applies to reports submitted from now on. Off: nobody reviews a daily report before its TA/DA is generated. Reports already waiting keep their current approval path.',
-  },
   { key: 'TEAM_NOT_STARTED_AFTER', module: 'FIELD_ACTIVITY', label: 'Manager sees “not started” after', description: 'Time of day after which a field employee with no calls or follow-ups logged for the day shows as “not started” on their manager’s Team screen. Display only: nothing is blocked or flagged to anyone else.', type: 'TIME', default: '11:00', impact: 'NORMAL' },
   integer('DCR_MISS_GRACE_DAYS', 'FIELD_ACTIVITY', 'Missed-report grace', 'Missed working days allowed before the compliance block. Set 0 for the rule "a daily report not submitted by the next day start blocks the employee until a manager or Admin unblocks them"; the seeded 1 allows one miss.', 1, 0, 365, 'days'),
   integer('DCR_SUBMIT_CUTOFF_DAY', 'FIELD_ACTIVITY', 'Daily report deadline day', 'A day’s report must be submitted before this day of the next month begins (1 = by the end of the month’s last day, in time for the salary run on the 1st). After it, only an Admin exception lets that day’s report be recorded and submitted. Must not be later than the salary day. 0 = no deadline.', 1, 0, 28),
@@ -165,12 +180,35 @@ export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
   {
     key: 'APPROVAL_MANAGER_ONLY_KINDS',
     module: 'APPROVAL',
+    routing: 'MANAGER_ONLY',
     label: 'Approvals that end at the manager',
-    description: 'Comma-separated approval kinds that end at the manager (no Admin/HR final stage), e.g. "DAILY_PLAN". NONE = every kind goes manager, then final approver. Applies from the next submission.',
+    description: 'The approvals that end at the manager, with no Admin/HR final stage. Nothing chosen: every approval offered here goes manager, then HR or Admin. Plans, services, expenses and new doctors and chemists are always decided by the manager alone, so they are not offered. Applies from the next submission.',
     type: 'KIND_LIST',
     default: 'NONE',
     impact: 'HIGH',
     impactNote: 'Requests of a listed kind submitted from now on are decided by the manager alone, with no Admin or HR check. Requests already in progress are not affected.',
+  },
+  {
+    key: 'APPROVAL_FULL_CHAIN_KINDS',
+    module: 'APPROVAL',
+    routing: 'FULL_CHAIN',
+    label: 'Approvals that go up every layer',
+    description: 'The approvals that go through every manager above the requester, one after another (MR, then ASM, then RSM, then ZSM, up to the top). Nothing chosen: none does. Only approvals that support it are offered. Applies from the next submission.',
+    type: 'KIND_LIST',
+    default: 'NONE',
+    impact: 'HIGH',
+    impactNote: 'Requests of a chosen kind submitted from now on need approval from every manager up the chain, and Admin or HR cannot approve them in place of a manager. Requests already in progress are not affected.',
+  },
+  {
+    key: 'APPROVAL_AUTO_APPROVE_KINDS',
+    module: 'APPROVAL',
+    routing: 'AUTO_APPROVE',
+    label: 'Approvals that need no approver',
+    description: 'The approvals that are approved the moment they are submitted, with nobody reviewing them. Nothing chosen: every approval is reviewed. Only approvals that support it are offered. Applies from the next submission.',
+    type: 'KIND_LIST',
+    default: 'NONE',
+    impact: 'HIGH',
+    impactNote: 'Requests of a chosen kind submitted from now on are approved without anyone reviewing them. For a daily report that includes its TA/DA, which is generated the moment it is sent. Requests already in progress are not affected.',
   },
 
   toggle('TEAM_ALERTS_ENABLED', 'APPROVAL', 'Tell managers about their team’s requests', 'Whether a manager is sent an Inbox message for a new leave, monthly-expenses or new-doctor request from their team, for any request waiting past the approval turnaround, and when someone on their team is blocked for missed reports.', true),
@@ -331,6 +369,8 @@ export function validateConfigValue(def: ConfigDefinition, raw: string): ConfigV
       if (kinds.length === 0) return fail('Use NONE, or a comma-separated list of approval kinds.');
       if (kinds.some((k) => !/^[A-Z][A-Z0-9_]*$/.test(k))) return fail('Approval kinds are capital letters, digits and underscores, e.g. DAILY_PLAN.');
       if (kinds.includes('NONE')) return fail('NONE cannot be mixed with kinds.');
+      const unknown = kinds.filter((k) => !(k in APPROVAL_KIND_ROUTING));
+      if (unknown.length > 0) return fail(`${unknown.join(', ')} ${unknown.length === 1 ? 'is not an approval' : 'are not approvals'} the system knows. Choose from: ${Object.keys(APPROVAL_KIND_ROUTING).join(', ')}.`);
       const unique = [...new Set(kinds)];
       return unique.length > 20 ? fail('At most 20 kinds.') : { ok: true, value: unique.join(',') };
     }

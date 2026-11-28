@@ -1,6 +1,6 @@
 import { appEvents } from '@/shared/events/appEvents.js';
 import { logger } from '@/shared/logging/logger.js';
-import { readBusinessDay, type ConfigReader } from '@/shared/config/readConfig.js';
+import { parseBoolean, readBusinessDay, readConfigOr, type ConfigReader } from '@/shared/config/readConfig.js';
 import type { InboxPublicContract } from '@/modules/inbox/inbox.public.js';
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
@@ -14,6 +14,7 @@ const KINDS: Record<string, { label: string; route: string }> = {
   EXPENSE_MONTH: { label: 'monthly expenses', route: '/expenses' },
   SECONDARY_SALES: { label: 'secondary sales', route: '/secondary' },
   NEW_DOCTOR: { label: 'new doctor', route: '/doctors' },
+  NEW_CHEMIST: { label: 'new chemist', route: '/chemists' },
   DOCTOR_SERVICE: { label: 'doctor service', route: '/services' },
 };
 
@@ -41,6 +42,23 @@ export function registerPushEvents(inbox: InboxPublicContract, config: ConfigRea
       route: kind.route,
       recordId: e.recordId,
       status: e.status,
+    });
+  });
+
+  // A request that goes up every layer: the next manager is told it is their turn (an Inbox message like a team alert, so the same switch),
+  // and the employee is told how far it has got.
+  appEvents.on('approval.advanced', async (e) => {
+    const kind = KINDS[e.kind] ?? { label: 'request', route: '/inbox' };
+    await send(e.submitterId, `Your ${kind.label} was approved by a manager`, 'It has gone to the next manager for approval.', {
+      type: `ADVANCED_${e.kind}`,
+      route: kind.route,
+      recordId: e.recordId,
+    });
+    if (!(await readConfigOr(config, 'TEAM_ALERTS_ENABLED', parseBoolean, true))) return;
+    await send(e.nextApproverId, `A ${kind.label} is waiting for you`, 'A manager below you approved it. It needs your approval next.', {
+      type: `APPROVAL_TURN_${e.kind}`,
+      route: '/team/approvals',
+      recordId: e.recordId,
     });
   });
 

@@ -31,7 +31,7 @@ interface ServiceInput {
 
 /**
  * An MR asks for a service for one of their Doctors (LLD field-activity.md, *Doctor Service and Gift*): it is
- * stored and submitted as a `DOCTOR_SERVICE` approval request (Employee → Manager → Admin) in the sync engine's
+ * stored and submitted as a `DOCTOR_SERVICE` approval request (the manager's approval, or Admin's in their place; Admin may route it up every manager instead) in the sync engine's
  * transaction. Not part of the day's DCR, so no Plan or day gate — but not for a blocked MR, and only for a Doctor
  * the MR is still assigned to, checked as it is now.
  */

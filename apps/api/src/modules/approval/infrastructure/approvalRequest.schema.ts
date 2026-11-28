@@ -29,6 +29,8 @@ export interface ApprovalRequestDoc {
   status: ApprovalStatus;
   workflow: ApprovalWorkflow;
   cycle: number;
+  /** `MANAGER_CHAIN`: who approved last this cycle; absent on every older request. */
+  lastApproverId?: Types.ObjectId | null;
   submittedAt: Date;
   decidedAt: Date | null;
   history: ApprovalActionDoc[];
@@ -57,6 +59,7 @@ const approvalRequestSchema = new Schema<ApprovalRequestDoc>({
   status: { type: String, required: true, enum: APPROVAL_STATUSES },
   workflow: { type: String, required: true, enum: APPROVAL_WORKFLOWS },
   cycle: { type: Number, required: true },
+  lastApproverId: { type: Schema.Types.ObjectId, ref: 'User', default: null },
   submittedAt: { type: Date, required: true },
   decidedAt: { type: Date, default: null },
   history: { type: [actionSchema], required: true },
@@ -68,5 +71,7 @@ approvalRequestSchema.index({ kind: 1, recordId: 1 }, { unique: true });
 approvalRequestSchema.index({ submitterId: 1, status: 1, submittedAt: -1 });
 // Admin/HR queues: open requests by status and kind, newest first.
 approvalRequestSchema.index({ status: 1, kind: 1, submittedAt: -1 });
+// "Waiting on the manager of …": a chain request whose last approver is one of a manager's reports.
+approvalRequestSchema.index({ lastApproverId: 1, status: 1 }, { sparse: true });
 
 export const ApprovalRequestModel = model<ApprovalRequestDoc>('ApprovalRequest', approvalRequestSchema);

@@ -90,10 +90,15 @@ export function finalApproverLabel(_kind: string): string {
 
 /** Who a request is waiting on, or how it ended. */
 export function stageLabel(
-  item: Pick<ApprovalInboxItemDto, 'kind' | 'status' | 'workflow'>,
+  item: Pick<ApprovalInboxItemDto, 'kind' | 'status' | 'workflow'> & Partial<Pick<ApprovalInboxItemDto, 'awaiting' | 'level'>>,
 ): string {
   switch (item.status) {
     case 'SUBMITTED':
+      // Goes up every manager in turn: say whose turn it is. Nobody can decide in their place, Admin and HR included.
+      if (item.workflow === 'MANAGER_CHAIN') {
+        const step = item.level && item.level > 1 ? ` (step ${item.level})` : '';
+        return item.awaiting ? `Waiting on ${item.awaiting.name}${step}` : 'Waiting on the next manager';
+      }
       // One approval kinds: the manager decides, and Admin may decide in their place.
       return item.workflow === 'MANAGER_ONLY' ? 'Waiting on the manager, HR or Admin' : 'Waiting on the manager';
     case 'MANAGER_APPROVED':
@@ -119,7 +124,7 @@ export function skipsManager(
   actorRole: string | undefined,
 ): boolean {
   // A one-approval request is decided by the manager or Admin, so Admin acting first skips nothing.
-  return item.status === 'SUBMITTED' && item.workflow !== 'MANAGER_ONLY' && (actorRole === 'ADMIN' || actorRole === 'HR');
+  return item.status === 'SUBMITTED' && item.workflow === 'MANAGER_THEN_FINAL' && (actorRole === 'ADMIN' || actorRole === 'HR');
 }
 
 // ── History ────────────────────────────────────────────────────────────────────────────────

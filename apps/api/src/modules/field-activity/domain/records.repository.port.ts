@@ -165,7 +165,8 @@ export interface ExpenseMonthRecord {
 }
 export interface ExpenseMonthRepositoryPort {
   find(userId: string, month: string): Promise<ExpenseMonthRecord | null>;
-  findById(id: string): Promise<ExpenseMonthRecord | null>;
+  /** `ctx`: read inside the caller's transaction, so a record it wrote there is seen (an approval follow-up run at submit). */
+  findById(id: string, ctx?: TransactionContext): Promise<ExpenseMonthRecord | null>;
   /** Creates the month's record if needed and marks it submitted with the totals sent. */
   markSubmitted(userId: string, month: string, totals: { taPaise: number; daPaise: number; otherPaise: number }, at: Date, ctx: TransactionContext): Promise<ExpenseMonthRecord>;
   /** Finalizes the month's record: one conditional update, only while it is not finalized. False if it already is, or there is no record. */

@@ -42,7 +42,7 @@ export class GetApprovalDetailUseCase {
     const people = await loadPeople(this.users, [request]);
     return {
       ...toListItem(request, actor, people, this.kinds, { days: await loadSlaDays(this.config), now: new Date() }),
-      canAct: canActOn(request, actor, people.get(request.submitterId), kind),
+      canAct: canActOn(request, actor, people, kind),
       history: request.history.map(({ actorId, ...rest }) => ({ ...rest, actor: toPersonRef(people.get(actorId)) })),
       canWithdraw: actor.id === request.submitterId && request.status === 'SUBMITTED',
       canReopen: request.status === 'APPROVED' && (actor.role === 'ADMIN' || (kind?.managerReopen === true && actor.role === 'FIELD' && actor.id !== request.submitterId)),

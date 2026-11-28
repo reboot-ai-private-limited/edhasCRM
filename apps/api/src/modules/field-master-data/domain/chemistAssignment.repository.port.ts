@@ -1,3 +1,4 @@
+import type { TransactionContext } from '@/shared/db/transaction.port.js';
 import type { ChemistAssignment } from './chemistAssignment.entity.js';
 
 export interface ChemistAssignmentRepositoryPort {
@@ -11,7 +12,7 @@ export interface ChemistAssignmentRepositoryPort {
   listForChemist(chemistId: string): Promise<ChemistAssignment[]>;
   isAssigned(userId: string, chemistId: string): Promise<boolean>;
   /** Idempotent: assigning someone who already holds the Chemist returns the existing row. */
-  assign(input: { chemistId: string; userId: string; assignedBy: string }): Promise<ChemistAssignment>;
+  assign(input: { chemistId: string; userId: string; assignedBy: string }, ctx?: TransactionContext): Promise<ChemistAssignment>;
   /** Ends this one MR's assignment only; `false` if they had none. */
   unassign(chemistId: string, userId: string, by: string): Promise<boolean>;
   /** Ends every active assignment of a leaving employee; returns how many. */

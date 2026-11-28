@@ -1,3 +1,4 @@
+import { approvalRoutableAs } from '@edhas/contracts';
 import { BulkAssignChemistsUseCase, BulkAssignDistributorsUseCase, BulkAssignDoctorsUseCase } from './application/usecases/bulkAssign.usecase.js';
 import { makeBulkAssignControllers } from './interface/bulkAssign.route.js';
 import type { Router } from 'express';
@@ -114,8 +115,11 @@ export function buildFieldMasterDataContainer(
     overrideRoles: ['HR', 'ADMIN'],
     // The manager's approval is the decision (Admin can still decide at any time); no second stage.
     managerOnly: true,
+    routableAs: approvalRoutableAs(NEW_DOCTOR_KIND),
     describeRecords: makeDoctorDescriber(doctors, territory),
     onStatusChange: makeDoctorApprovalHandler(doctors, assignments, users, territory, config),
+    // Approved at submit (Admin's setting): the doctor becomes active and is assigned all the same.
+    onAutoApproved: makeDoctorApprovalHandler(doctors, assignments, users, territory, config),
   });
 
   // An employee-added Chemist: the same route as a Doctor (Employee → Manager → Admin); approval makes it active.
@@ -124,8 +128,10 @@ export function buildFieldMasterDataContainer(
     finalApproverRoles: ['HR', 'ADMIN'],
     overrideRoles: ['HR', 'ADMIN'],
     managerOnly: true,
+    routableAs: approvalRoutableAs(NEW_CHEMIST_KIND),
     describeRecords: makeChemistDescriber(chemists, territory),
     onStatusChange: makeChemistApprovalHandler(chemists, chemistAssignments),
+    onAutoApproved: makeChemistApprovalHandler(chemists, chemistAssignments),
   });
 
   // 2. Use cases

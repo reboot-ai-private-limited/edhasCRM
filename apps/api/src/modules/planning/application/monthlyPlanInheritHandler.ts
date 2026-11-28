@@ -118,7 +118,7 @@ export function makeMonthlyPlanInheritHandler(
 ) {
   return async (change: ApprovalStatusChange, ctx: TransactionContext): Promise<void> => {
     if (change.status !== 'MANAGER_APPROVED' && change.status !== 'APPROVED') return;
-    let plan = await monthly.findById(change.recordId);
+    let plan = await monthly.findById(change.recordId, ctx);
     if (!plan) throw AppError.internal('INTERNAL', { reason: 'MONTHLY_PLAN_NOT_FOUND', recordId: change.recordId });
     const today = await deadlines.today();
     if (locks) {

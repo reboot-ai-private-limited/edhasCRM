@@ -451,8 +451,8 @@ export class MongoExpenseMonthAdapter implements ExpenseMonthRepositoryPort {
     const doc = await ExpenseMonthModel.findOne({ userId: oid(userId), month }).lean();
     return doc ? toExpenseMonth(doc) : null;
   }
-  async findById(id: string): Promise<ExpenseMonthRecord | null> {
-    const doc = await ExpenseMonthModel.findById(id).lean();
+  async findById(id: string, ctx?: TransactionContext): Promise<ExpenseMonthRecord | null> {
+    const doc = await ExpenseMonthModel.findById(id, null, ctx !== undefined ? { session: ctx as ClientSession } : {}).lean();
     return doc ? toExpenseMonth(doc) : null;
   }
   async markSubmitted(userId: string, month: string, totals: { taPaise: number; daPaise: number; otherPaise: number }, at: Date, ctx: TransactionContext): Promise<ExpenseMonthRecord> {

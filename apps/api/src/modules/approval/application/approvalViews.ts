@@ -1,7 +1,7 @@
 import { parsePositiveInt, readConfig } from '@/shared/config/readConfig.js';
 import type { ApprovalKindDefinition, ApprovalSubject } from '../domain/approvalKind.js';
 import { isOpen, type ApprovalAction, type ApprovalRequest } from '../domain/approvalRequest.entity.js';
-import { resolveAuthority, type Actor } from '../domain/approvalRules.js';
+import { resolveAuthority, turnHolderManagerId, type Actor } from '../domain/approvalRules.js';
 import { APPROVAL_SLA_DAYS_KEY, type ConfigProviderPort } from '../domain/configProvider.port.js';
 import type { DirectoryUser, UserDirectoryPort } from '../domain/userDirectory.port.js';
 import type { ApprovalKindRegistry } from './approvalKindRegistry.js';
@@ -28,6 +28,9 @@ export interface ApprovalListItem {
   lastAction: Omit<ApprovalAction, 'actorId'> & { actor: PersonRef | null };
   /** Whether the caller may approve/reject it right now. */
   canAct: boolean;
+  /** `MANAGER_CHAIN` only, while open: whose turn it is, and which step that is (1 = the submitter's own manager). Null/1 otherwise. */
+  awaiting: PersonRef | null;
+  level: number;
   /** When the current approver's turn ends (`APPROVAL_SLA_DAYS` after it began); null once decided. */
   dueAt: Date | null;
   /** Past `dueAt` and still open. Only a flag: nothing is approved or re-routed because of it. */
@@ -43,11 +46,13 @@ const DAY_MS = 86_400_000;
 
 /**
  * The current stage's clock starts when the request was submitted (waiting on the manager) or when the manager
- * approved it (waiting on the final approver, the last history entry).
+ * approved it (waiting on the final approver, the last history entry). On a chain each layer gets its own turnaround: it starts when
+ * the manager below passed the request up.
  */
 export function dueAt(request: ApprovalRequest, slaDays: number): Date | null {
   if (!isOpen(request.status)) return null;
-  const since = request.status === 'SUBMITTED' ? request.submittedAt : (request.history.at(-1)?.at ?? request.submittedAt);
+  const firstStep = request.status === 'SUBMITTED' && !request.lastApproverId;
+  const since = firstStep ? request.submittedAt : (request.history.at(-1)?.at ?? request.submittedAt);
   return new Date(since.getTime() + slaDays * DAY_MS);
 }
 
@@ -56,19 +61,28 @@ const ref = (u: DirectoryUser | undefined): PersonRef | null =>
 
 /** Everyone the rows mention, in one batched Identity call. */
 export async function loadPeople(users: UserDirectoryPort, requests: ApprovalRequest[]): Promise<Map<string, DirectoryUser>> {
-  const ids = requests.flatMap((r) => [r.submitterId, ...r.history.map((h) => h.actorId)]);
+  const ids = requests.flatMap((r) => [r.submitterId, ...r.history.map((h) => h.actorId), ...(r.lastApproverId ? [r.lastApproverId] : [])]);
   if (ids.length === 0) return new Map();
-  return new Map((await users.getUserSummaries(ids)).map((u) => [u.id, u]));
+  const people = new Map((await users.getUserSummaries(ids)).map((u) => [u.id, u]));
+  // A chain request waits on the manager of its last approver, who may not be mentioned anywhere else on the row.
+  const next = requests.flatMap((r) => (r.workflow === 'MANAGER_CHAIN' && isOpen(r.status) ? [turnHolderId(r, people)] : [])).filter((id): id is string => !!id && !people.has(id));
+  if (next.length > 0) for (const u of await users.getUserSummaries([...new Set(next)])) people.set(u.id, u);
+  return people;
+}
+
+/** The manager whose turn it is on `request`, from people already loaded (null: nobody above, or not loaded). */
+export function turnHolderId(request: ApprovalRequest, people: Map<string, DirectoryUser>): string | null {
+  return turnHolderManagerId(request, people.get(request.submitterId)?.managerId ?? null, request.lastApproverId ? (people.get(request.lastApproverId)?.managerId ?? null) : null);
 }
 
 export function canActOn(
   request: ApprovalRequest,
   actor: Actor,
-  submitter: DirectoryUser | undefined,
+  people: Map<string, DirectoryUser>,
   kind: ApprovalKindDefinition | undefined,
 ): boolean {
   if (!kind || !isOpen(request.status)) return false;
-  return resolveAuthority(request, actor, submitter?.managerId ?? null, kind) !== null;
+  return resolveAuthority(request, actor, turnHolderId(request, people), kind) !== null;
 }
 
 export function toListItem(
@@ -95,7 +109,9 @@ export function toListItem(
     submitter: ref(submitter),
     subject: subjects.get(request.id) ?? null,
     lastAction: { ...lastRest, actor: ref(people.get(actorId)) },
-    canAct: canActOn(request, actor, submitter, kinds.find(request.kind)),
+    canAct: canActOn(request, actor, people, kinds.find(request.kind)),
+    awaiting: request.workflow === 'MANAGER_CHAIN' && request.status === 'SUBMITTED' ? ref(people.get(turnHolderId(request, people) ?? '')) : null,
+    level: request.workflow !== 'MANAGER_CHAIN' ? 1 : request.history.filter((h) => h.cycle === request.cycle && h.action === 'APPROVE').length + 1,
     dueAt: due,
     overdue: due !== null && sla.now.getTime() > due.getTime(),
   };

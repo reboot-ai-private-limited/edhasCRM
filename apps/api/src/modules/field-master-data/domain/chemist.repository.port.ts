@@ -17,7 +17,8 @@ export interface ChemistFilter extends PageQuery {
 
 export interface ChemistRepositoryPort {
   list(filter: ChemistFilter): Promise<PaginatedResult<Chemist>>;
-  findById(id: string): Promise<Chemist | null>;
+  /** `ctx`: read inside the caller's transaction, so a record it wrote there is seen (an approval follow-up run at submit). */
+  findById(id: string, ctx?: TransactionContext): Promise<Chemist | null>;
   /** Batched; an id that is not there is skipped. */
   findByIds(ids: string[]): Promise<Chemist[]>;
   /** Every active one, by name — a report's list of who should have reported. */

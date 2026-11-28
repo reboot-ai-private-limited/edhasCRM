@@ -24,6 +24,8 @@ export interface ConfigSettingDto {
   unit: string | null;
   /** The names a MONTH or WEEKDAY setting chooses from. */
   options: string[] | null;
+  /** What a KIND_LIST setting offers: the kinds of approval it may name, with the name people know each by. `null` for every other type. */
+  choices: Array<{ value: string; label: string; /** Why it cannot be chosen (greyed out on the screen); absent when it can. */ disabledReason?: string }> | null;
   default: string;
   impact: ConfigImpact;
   /** What moves when a HIGH setting changes. */

@@ -2,7 +2,7 @@ import type { WorkingType } from '@edhas/contracts';
 import type { ApprovalKindDefinition, ApprovalRequest, ApprovalStatus } from '@/modules/approval/approval.public.js';
 import { isEditableBySubmitter } from '@/modules/approval/approval.public.js';
 import { AppError } from '@/shared/errors/AppError.js';
-import type { ConfigReader } from '@/shared/config/readConfig.js';
+import { kindListHas, type ConfigReader } from '@/shared/config/readConfig.js';
 import type { ApprovalsPort } from '../../domain/approvals.port.js';
 import type { Dcr } from '../../domain/dcr.entity.js';
 import type { DcrRepositoryPort } from '../../domain/dcr.repository.port.js';
@@ -119,6 +119,8 @@ export class FakePlanning implements PlanningPort {
 
 export class FakeApprovals implements ApprovalsPort {
   requests = new Map<string, ApprovalRequest>();
+  /** Where the engine reads `APPROVAL_AUTO_APPROVE_KINDS` from; set by `faKit`. Without it nothing is auto-approved. */
+  autoApprove: ConfigReader | null = null;
   kinds = new Map<string, ApprovalKindDefinition>();
   registerKind(d: ApprovalKindDefinition) {
     this.kinds.set(d.kind, d);
@@ -130,12 +132,13 @@ export class FakeApprovals implements ApprovalsPort {
     const key = `${input.kind}:${input.recordId}`;
     const existing = this.requests.get(key);
     if (existing && !isEditableBySubmitter(existing.status)) throw AppError.conflict('Already waiting.');
+    const auto = input.autoApprove === true || (this.autoApprove !== null && (await kindListHas(this.autoApprove, 'APPROVAL_AUTO_APPROVE_KINDS', input.kind)));
     const request: ApprovalRequest = {
       id: existing?.id ?? `req-${this.requests.size + 1}`,
       kind: input.kind,
       recordId: input.recordId,
       submitterId: input.submitterId,
-      status: input.autoApprove ? 'APPROVED' : 'SUBMITTED',
+      status: auto ? 'APPROVED' : 'SUBMITTED',
       workflow: 'MANAGER_THEN_FINAL',
       cycle: (existing?.cycle ?? 0) + 1,
       submittedAt: new Date(),
@@ -183,7 +186,7 @@ export class FakeDcrs implements DcrRepositoryPort {
 }
 
 export class FakeConfig implements ConfigReader {
-  values: Record<string, string> = { BUSINESS_TIMEZONE: 'Asia/Kolkata', DAY_START_TIME: '00:00', GEO_FENCE_RADIUS_METERS: '100', GEO_MAX_ACCURACY_METERS: '100', DCR_APPROVAL_REQUIRED: 'true', TA_MAX_KM: '99', EXPENSE_PAYOUT_DAY: '15', FY_START_MONTH: 'APRIL', FY_CLOSED_YEARS: 'NONE', DOCTOR_VISIT_GAP_DAYS: '0' };
+  values: Record<string, string> = { BUSINESS_TIMEZONE: 'Asia/Kolkata', DAY_START_TIME: '00:00', GEO_FENCE_RADIUS_METERS: '100', GEO_MAX_ACCURACY_METERS: '100', APPROVAL_AUTO_APPROVE_KINDS: 'NONE', TA_MAX_KM: '99', EXPENSE_PAYOUT_DAY: '15', FY_START_MONTH: 'APRIL', FY_CLOSED_YEARS: 'NONE', DOCTOR_VISIT_GAP_DAYS: '0' };
   async get(key: string) {
     const v = this.values[key];
     // Like the real Config: an unseeded key is a CONFIG_KEY_MISSING fault.
@@ -613,6 +616,7 @@ export function faKit(nowIso = '2026-10-05T06:30:00Z') {
   const approvals = new FakeApprovals();
   const dcrs = new FakeDcrs();
   const config = new FakeConfig();
+  approvals.autoApprove = config;
   const clock = { current: new Date(nowIso) };
   const dcrClock = new DcrClock(config, () => clock.current);
   const gate = new LoggingGate(users, planning, approvals, dcrs, dcrClock);
@@ -631,7 +635,7 @@ export function faKit(nowIso = '2026-10-05T06:30:00Z') {
   const logFollowup = new LogFollowupUseCase(gate, checks, geofence, fmd, followups, visitGap);
   const logExpense = new LogExpenseUseCase(gate, expenses);
   const taDa = new TaDaLifecycle(dcrs, planning, territory, users, expenses, config);
-  const submit = new SubmitDcrUseCase(gate, dcrs, approvals, taDa, config, planning);
+  const submit = new SubmitDcrUseCase(gate, dcrs, approvals, taDa, planning);
   const listExpenses = new ListExpensesUseCase(expenses, users);
   const markPaid = new MarkExpensePaidUseCase(expenses, config, () => new Date(clock.current));
   const paidTaDa = new GetPaidTaDaTotalUseCase(expenses, dcrClock);

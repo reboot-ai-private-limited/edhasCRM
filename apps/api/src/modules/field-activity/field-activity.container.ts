@@ -1,3 +1,4 @@
+import { approvalRoutableAs } from '@edhas/contracts';
 import { monthRange } from '@/shared/time/businessTime.js';
 import type { Router } from 'express';
 import type { ConfigReader } from '@/shared/config/readConfig.js';
@@ -124,6 +125,8 @@ export function buildFieldActivityContainer(
     kind: DCR_KIND,
     finalApproverRoles: ['HR', 'ADMIN'],
     overrideRoles: ['HR', 'ADMIN'],
+    // Admin may let daily reports through unreviewed (APPROVAL_AUTO_APPROVE_KINDS); the approval engine decides at submit.
+    routableAs: approvalRoutableAs(DCR_KIND),
     describeRecords: describeEach((id) => dcrs.findById(id), (dcr) => ({ title: dayTitle(dcr.reportDate), subtitle: null })),
     onStatusChange: async (change, ctx) => {
       const dcr = await dcrs.findById(change.recordId);
@@ -133,7 +136,7 @@ export function buildFieldActivityContainer(
   });
 
   // A Service an MR asks for is approved once, by the manager or Admin; nothing else happens on approval — the status is its request's.
-  approvals.registerKind({ kind: DOCTOR_SERVICE_KIND, finalApproverRoles: ['HR', 'ADMIN'], overrideRoles: ['HR', 'ADMIN'], managerOnly: true, describeRecords: describeEach((id) => services.findById(id), (service) => ({ title: serviceTypeTitle(service.serviceType), subtitle: null })) });
+  approvals.registerKind({ kind: DOCTOR_SERVICE_KIND, finalApproverRoles: ['HR', 'ADMIN'], overrideRoles: ['HR', 'ADMIN'], managerOnly: true, routableAs: approvalRoutableAs(DOCTOR_SERVICE_KIND), describeRecords: describeEach((id) => services.findById(id), (service) => ({ title: serviceTypeTitle(service.serviceType), subtitle: null })) });
 
   // 2. Use cases
   const clock = new DcrClock(config);
@@ -143,11 +146,11 @@ export function buildFieldActivityContainer(
   const expenseGrants = new LateGrantsExpenseAdapter(lateGrants);
   const expenseAdjustments = new MongoExpenseAdjustmentAdapter();
   const monthService = new ExpenseMonthService(expenses, expenseMonths, users, approvals, clock, config, new MongooseTransactionRunner(), proofStorage, expenseGrants, new ExpenseMonthDeadlines(config));
-  approvals.registerKind({ kind: EXPENSE_MONTH_KIND, finalApproverRoles: ['HR', 'ADMIN'], overrideRoles: ['HR', 'ADMIN'], managerOnly: true, describeRecords: describeEach((id) => expenseMonths.findById(id), (record) => ({ title: monthTitle(record.month), subtitle: null })), onStatusChange: (change, ctx) => monthService.onStatusChange(change.recordId, change.status, ctx) });
+  approvals.registerKind({ kind: EXPENSE_MONTH_KIND, finalApproverRoles: ['HR', 'ADMIN'], overrideRoles: ['HR', 'ADMIN'], managerOnly: true, routableAs: approvalRoutableAs(EXPENSE_MONTH_KIND), describeRecords: describeEach((id) => expenseMonths.findById(id), (record) => ({ title: monthTitle(record.month), subtitle: null })), onStatusChange: (change, ctx) => monthService.onStatusChange(change.recordId, change.status, ctx), onAutoApproved: (change, ctx) => monthService.onStatusChange(change.recordId, change.status, ctx, true) });
   const dcrLate = new LateGrantsDcrAdapter(lateGrants, dcrDeadline, clock.now);
   const gate = new LoggingGate(users, planning, approvals, dcrs, clock, dcrLate, monthLock);
   const views = new DcrViews(approvals);
-  const submitDcr = new SubmitDcrUseCase(gate, dcrs, approvals, taDa, config, planning, dcrLate);
+  const submitDcr = new SubmitDcrUseCase(gate, dcrs, approvals, taDa, planning, dcrLate);
   const hasQualifyingDcr = new HasQualifyingDcrUseCase(dcrs, approvals);
   const listReportedDates = new ListReportedDatesUseCase(dcrs, approvals);
   const summarizeDcrs = new SummarizeDcrsUseCase(dcrs, approvals, doctorCalls, chemistCalls, followups, clock);

@@ -113,7 +113,7 @@ describe('doctor calls per day for the Attendance calendar', () => {
 
   it('approval not required: counts submitted reports too, still not drafts', async () => {
     const config = new FakeConfig();
-    config.values.DCR_APPROVAL_REQUIRED = 'false';
+    config.values.APPROVAL_AUTO_APPROVE_KINDS = 'DCR';
     const w = await setup(config);
     expect(await w.byDay.execute(range)).toEqual([
       { userId: 'u1', date: '2026-10-05', count: 2 },

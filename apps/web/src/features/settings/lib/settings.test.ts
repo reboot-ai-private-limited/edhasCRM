@@ -12,7 +12,10 @@ import {
   normalizeDraft,
   rangeHint,
   searchSettings,
-  sectionOpenByDefault,
+  draftFromKinds,
+  kindOptions,
+  kindsFromDraft,
+  resolveTab,
   sectionTone,
 } from './settings';
 
@@ -27,6 +30,7 @@ const setting = (over: Partial<ConfigSettingDto> = {}): ConfigSettingDto => ({
   max: 100000,
   unit: 'meters',
   options: null,
+  choices: null,
   default: '100',
   impact: 'NORMAL',
   impactNote: null,
@@ -51,11 +55,30 @@ describe('groupSettings / searchSettings', () => {
     expect(groups[1]?.label).toBe('Phone sync');
   });
   it('searches the name, description, key and group without regard to case', () => {
-    expect(searchSettings(list, 'radius').map((s) => s.key)).toEqual(['GEO_FENCE_RADIUS_METERS']);
-    expect(searchSettings(list, 'PHONE SYNC').map((s) => s.key)).toEqual(['SYNC_MAX_BATCH']);
-    expect(searchSettings(list, 'sync_max').length).toBe(1);
-    expect(searchSettings(list, '  ').length).toBe(3);
-    expect(searchSettings(list, 'nothing like this')).toEqual([]);
+    const keys = (term: string) => searchSettings(list, term).map((h) => h.setting.key);
+    expect(keys('radius')).toEqual(['GEO_FENCE_RADIUS_METERS']);
+    expect(keys('PHONE SYNC')).toEqual(['SYNC_MAX_BATCH']);
+    expect(keys('sync_max')).toHaveLength(1);
+    expect(keys('nothing like this')).toEqual([]);
+  });
+  it('finds nothing for an empty term: the screen shows the whole list instead', () => {
+    expect(searchSettings(list, '  ')).toEqual([]);
+  });
+  it('finds a setting by the value it holds now and by its default, and says which matched', () => {
+    const changed = [setting({ value: '250', isDefault: false }), setting({ key: 'SYNC_MAX_BATCH', module: 'SYNC', moduleLabel: 'Phone sync', label: 'Most records per push', description: 'Most records the app may send in one push.', default: '100', value: '100' })];
+    expect(searchSettings(changed, '250 meters').map((h) => [h.setting.key, h.matchedIn])).toEqual([['GEO_FENCE_RADIUS_METERS', 'current value']]);
+    // The default of the changed one is 100 as well, but a name or value hit ranks first: only the second has 100 as its value.
+    expect(searchSettings(changed, '100')[0]?.setting.key).toBe('SYNC_MAX_BATCH');
+    expect(searchSettings(changed, 'changed from default').map((h) => h.setting.key)).toEqual(['GEO_FENCE_RADIUS_METERS']);
+    expect(searchSettings([month], 'high impact')[0]?.matchedIn).toBe('status');
+  });
+  it('wants every word to match somewhere, and puts a name match before a description match', () => {
+    expect(searchSettings(list, 'radius meters').map((h) => h.setting.key)).toEqual(['GEO_FENCE_RADIUS_METERS']);
+    expect(searchSettings(list, 'radius banana')).toEqual([]);
+    const ordered = searchSettings(list, 'reading').map((h) => h.setting.key);
+    expect(ordered).toEqual(['GEO_MAX_ACCURACY_METERS']);
+    const both = [setting({ key: 'A', label: 'Zeta', description: 'about deadline' }), setting({ key: 'B', label: 'Deadline', description: 'x' })];
+    expect(searchSettings(both, 'deadline').map((h) => h.setting.key)).toEqual(['B', 'A']);
   });
   it('counts the stored values that break their own rules', () => {
     expect(invalidSettings([setting(), setting({ valid: false })])).toBe(1);
@@ -70,7 +93,7 @@ describe('displayValue / rangeHint', () => {
     expect(displayValue(setting({ type: 'BOOLEAN' }), 'false')).toBe('Off');
     expect(displayValue(month, 'JANUARY')).toBe('January');
     expect(displayValue(setting({ type: 'KIND_LIST' }), 'NONE')).toBe('None');
-    expect(displayValue(setting({ type: 'KIND_LIST' }), 'DAILY_PLAN,LEAVE')).toBe('DAILY_PLAN, LEAVE');
+    expect(displayValue(setting({ type: 'KIND_LIST' }), 'DAILY_PLAN,LEAVE')).toBe('Daily plan, Leave');
     expect(displayValue(setting({ type: 'TIME' }), '10:00')).toBe('10:00');
   });
   it('says what a value may be', () => {
@@ -171,10 +194,41 @@ describe('sectionTone', () => {
   });
 });
 
-describe('sectionOpenByDefault', () => {
-  it('starts open, keeps a fold the person chose, and a search opens everything it matched', () => {
-    expect(sectionOpenByDefault(undefined, false)).toBe(true);
-    expect(sectionOpenByDefault(false, false)).toBe(false);
-    expect(sectionOpenByDefault(false, true)).toBe(true);
+describe('tabs', () => {
+  const groups = [{ module: 'PLANNING' }, { module: 'APPROVAL' }];
+  it('shows the tab asked for, and the Financial year tab when it is missing or unknown', () => {
+    expect(resolveTab('APPROVAL', groups)).toBe('APPROVAL');
+    expect(resolveTab('FINANCIAL_YEAR', groups)).toBe('FINANCIAL_YEAR');
+    expect(resolveTab('', groups)).toBe('FINANCIAL_YEAR');
+    expect(resolveTab('NOPE', groups)).toBe('FINANCIAL_YEAR');
+  });
+});
+
+describe('kind lists', () => {
+  const kinds = (key: string, value: string, label = key): ConfigSettingDto =>
+    setting({ key, label, type: 'KIND_LIST', value, default: 'NONE', choices: [{ value: 'DOCTOR_SERVICE', label: 'Doctor service' }, { value: 'DCR', label: 'Daily report' }] });
+  it('turns the stored text into chosen kinds and back, NONE meaning nothing chosen', () => {
+    expect(kindsFromDraft('NONE')).toEqual([]);
+    expect(kindsFromDraft(' none ')).toEqual([]);
+    expect(kindsFromDraft('DCR, doctor_service')).toEqual(['DCR', 'DOCTOR_SERVICE']);
+    expect(draftFromKinds([])).toBe('NONE');
+    expect(draftFromKinds(['DCR', 'DOCTOR_SERVICE', 'DCR'])).toBe('DCR,DOCTOR_SERVICE');
+  });
+  it('offers each kind by its name, and shows a kind another list holds as taken', () => {
+    const chain = kinds('APPROVAL_FULL_CHAIN_KINDS', 'NONE', 'Approvals that go up every layer');
+    const auto = kinds('APPROVAL_AUTO_APPROVE_KINDS', 'DOCTOR_SERVICE', 'Approvals that need no approver');
+    expect(kindOptions(chain, [chain, auto])).toEqual([
+      { value: 'DOCTOR_SERVICE', label: 'Doctor service', disabledReason: 'already in “Approvals that need no approver”' },
+      { value: 'DCR', label: 'Daily report', disabledReason: undefined },
+    ]);
+    expect(kindOptions(auto, [chain, auto]).every((o) => o.disabledReason === undefined)).toBe(true);
+  });
+  it('greys out an approval the server says cannot be chosen, with the server’s reason first', () => {
+    const chain = setting({ key: 'APPROVAL_FULL_CHAIN_KINDS', label: 'Every layer', type: 'KIND_LIST', value: 'NONE', default: 'NONE', choices: [{ value: 'LEAVE', label: 'Leave', disabledReason: 'HR still gives the final approval.' }, { value: 'NEW_DOCTOR', label: 'New doctor' }] });
+    const auto = setting({ key: 'APPROVAL_AUTO_APPROVE_KINDS', label: 'No approver', type: 'KIND_LIST', value: 'LEAVE', default: 'NONE', choices: null });
+    expect(kindOptions(chain, [chain, auto])).toEqual([
+      { value: 'LEAVE', label: 'Leave', disabledReason: 'HR still gives the final approval.' },
+      { value: 'NEW_DOCTOR', label: 'New doctor', disabledReason: undefined },
+    ]);
   });
 });

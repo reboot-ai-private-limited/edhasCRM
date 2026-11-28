@@ -40,6 +40,12 @@ export interface ApprovalKindDefinition {
    */
   managerOnly?: boolean;
   /**
+   * Which other routings Admin may switch this kind to (`APPROVAL_FULL_CHAIN_KINDS`, `APPROVAL_AUTO_APPROVE_KINDS`). A kind that does not
+   * declare a mode is never routed that way, whatever those settings hold. The kind's own routing with both settings off is `managerOnly`, or
+   * manager-then-final. Keep in step with `ROUTABLE_APPROVAL_KINDS` in the config module, which stops an unsuitable kind being listed at all.
+   */
+  routableAs?: Array<'FULL_CHAIN' | 'AUTO_APPROVE'>;
+  /**
    * A field manager may reopen an approved request of someone below them, not only Admin (decision-log 2026-11-19): the Tour Plan, which the employee then
    * edits and sends again. Other kinds stay with Admin and the roles in `overrideRoles`.
    */
@@ -54,4 +60,12 @@ export interface ApprovalKindDefinition {
    * notifications or other external side effects here.
    */
   onStatusChange?: (change: ApprovalStatusChange, ctx: TransactionContext) => Promise<void>;
+  /**
+   * Runs when a request is recorded already approved at submit (`APPROVAL_AUTO_APPROVE_KINDS`), where no decision follows and so
+   * `onStatusChange` never fires: the same follow-up the owner does on an approval (a doctor becomes active, a plan is copied into its
+   * Tour Plan, a month of expenses becomes payable). Same rules as `onStatusChange`: write through `ctx`, throwing rolls the submit back, no
+   * external side effects. `change.status` is `APPROVED`, the action's authority is `AUTO`, and the submitter is the actor. Leave it unset for a
+   * kind with nothing to do, or whose own submit already does it (the daily report).
+   */
+  onAutoApproved?: (change: ApprovalStatusChange, ctx: TransactionContext) => Promise<void>;
 }

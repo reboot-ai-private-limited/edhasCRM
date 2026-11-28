@@ -5,8 +5,10 @@ export interface ApprovalTransition {
   status: ApprovalStatus;
   decidedAt: Date | null;
   action: ApprovalAction;
-  /** Set only by a resubmission, which starts a new cycle. */
+  /** Set only by a resubmission, which starts a new cycle (and so starts a chain again from the first manager). */
   newCycle?: { cycle: number; workflow: ApprovalWorkflow; submittedAt: Date };
+  /** `MANAGER_CHAIN`: an approval that passes the request up to the next manager records who approved. */
+  lastApproverId?: string;
 }
 
 /**
@@ -16,6 +18,8 @@ export interface ApprovalTransition {
 export interface ExpectedState {
   status: ApprovalStatus;
   cycle: number;
+  /** The chain position the decision was made at, so two approvals of the same level can't both advance it. Null/absent = no one has approved yet. */
+  lastApproverId?: string | null;
 }
 
 export interface ApprovalListFilter {
@@ -26,6 +30,11 @@ export interface ApprovalListFilter {
   submittedTo?: Date | undefined;
   /** `auto`: approved automatically (approval not required); `person`: every request that was not. */
   approval?: 'auto' | 'person' | undefined;
+  /**
+   * Requests whose turn is with the manager of one of these people: a request still at the first step (its submitter is one of them), or a chain
+   * request whose last approver is. A manager passes their direct reports here to get exactly what waits on them, on every workflow.
+   */
+  awaitingManagerOf?: string[] | undefined;
 }
 
 export interface ApprovalListPage {

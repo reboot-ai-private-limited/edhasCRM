@@ -32,7 +32,7 @@ export function makeChemistDescriber(chemists: ChemistRepositoryPort, territory:
 export function makeChemistApprovalHandler(chemists: ChemistRepositoryPort, assignments: ChemistAssignmentRepositoryPort) {
   return async (change: ApprovalStatusChange, ctx: TransactionContext): Promise<void> => {
     if (change.status !== 'APPROVED' && change.status !== 'REOPENED') return;
-    const chemist = await chemists.findById(change.recordId);
+    const chemist = await chemists.findById(change.recordId, ctx);
     if (!chemist) throw AppError.internal('INTERNAL', { reason: 'CHEMIST_NOT_FOUND', recordId: change.recordId });
     if (change.status === 'REOPENED') {
       await chemists.update(chemist.id, { status: 'pending', approvedAt: null }, ctx);
@@ -40,6 +40,6 @@ export function makeChemistApprovalHandler(chemists: ChemistRepositoryPort, assi
     }
     await chemists.update(chemist.id, { status: 'active', approvedAt: new Date() }, ctx);
     // The employee who added it holds it, like a Doctor they added (and, being many-MR, without displacing anyone).
-    if (chemist.addedBy) await assignments.assign({ chemistId: chemist.id, userId: chemist.addedBy, assignedBy: chemist.addedBy });
+    if (chemist.addedBy) await assignments.assign({ chemistId: chemist.id, userId: chemist.addedBy, assignedBy: chemist.addedBy }, ctx);
   };
 }

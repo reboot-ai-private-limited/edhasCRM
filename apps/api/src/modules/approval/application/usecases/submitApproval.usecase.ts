@@ -6,8 +6,8 @@ import {
   type ApprovalWorkflow,
 } from '../../domain/approvalRequest.entity.js';
 import type { ApprovalRequestRepositoryPort } from '../../domain/approvalRequest.repository.port.js';
-import { parseManagerOnlyKinds } from '../../domain/approvalRules.js';
-import { MANAGER_ONLY_KINDS_KEY, type ConfigProviderPort } from '../../domain/configProvider.port.js';
+import { parseManagerOnlyKinds, resolveRouting } from '../../domain/approvalRules.js';
+import { AUTO_APPROVE_KINDS_KEY, FULL_CHAIN_KINDS_KEY, MANAGER_ONLY_KINDS_KEY, type ConfigProviderPort } from '../../domain/configProvider.port.js';
 import type { UserDirectoryPort } from '../../domain/userDirectory.port.js';
 import type { ApprovalKindRegistry } from '../approvalKindRegistry.js';
 
@@ -43,14 +43,30 @@ export class SubmitApprovalUseCase {
     if (!submitter) throw AppError.badRequest('No such employee.', { field: 'submitterId' });
 
     const existing = await this.requests.findByRecord(input.kind, input.recordId);
-    const workflow = await this.workflowFor(input.kind);
+    const routing = await this.routingFor(input.kind);
+    // An auto-approved request keeps the kind's ordinary workflow: nobody is routed anywhere, and it reads like any other approved one.
+    const workflow: ApprovalWorkflow = routing === 'AUTO_APPROVE' ? (this.kinds.get(input.kind).managerOnly ? 'MANAGER_ONLY' : 'MANAGER_THEN_FINAL') : routing;
     const now = new Date();
-    const auto = input.autoApprove === true;
+    const auto = input.autoApprove === true || routing === 'AUTO_APPROVE';
     const status = auto ? 'APPROVED' : 'SUBMITTED';
     const authority = auto ? 'AUTO' : 'SUBMITTER';
 
+    const record = async (request: ApprovalRequest): Promise<ApprovalRequest> => {
+      // Approved by the engine, so no decision will ever reach the owner's `onStatusChange`: run the follow-up it declared for this case.
+      const onAutoApproved = this.kinds.get(input.kind).onAutoApproved;
+      if (auto && onAutoApproved) {
+        const action = request.history.at(-1);
+        if (!action) throw AppError.internal('INTERNAL', { reason: 'APPROVAL_AUTO_WITHOUT_HISTORY' });
+        await onAutoApproved(
+          { requestId: request.id, kind: request.kind, recordId: request.recordId, submitterId: request.submitterId, previousStatus: 'SUBMITTED', status: 'APPROVED', action, request },
+          ctx,
+        );
+      }
+      return request;
+    };
+
     if (!existing) {
-      return this.requests.create(
+      return record(await this.requests.create(
         {
           kind: input.kind,
           recordId: input.recordId,
@@ -74,7 +90,7 @@ export class SubmitApprovalUseCase {
           ],
         },
         ctx,
-      );
+      ));
     }
 
     if (existing.submitterId !== input.submitterId) {
@@ -91,7 +107,7 @@ export class SubmitApprovalUseCase {
     const cycle = existing.cycle + 1;
     const updated = await this.requests.transition(
       existing.id,
-      { status: existing.status, cycle: existing.cycle },
+      { status: existing.status, cycle: existing.cycle, lastApproverId: existing.lastApproverId ?? null },
       {
         status,
         decidedAt: auto ? now : null,
@@ -111,12 +127,20 @@ export class SubmitApprovalUseCase {
       ctx,
     );
     if (!updated) throw AppError.conflict('This request changed while you were resubmitting. Reload it.');
-    return updated;
+    return record(updated);
   }
 
-  private async workflowFor(kind: string): Promise<ApprovalWorkflow> {
-    if (this.kinds.get(kind).managerOnly) return 'MANAGER_ONLY';
-    const managerOnly = parseManagerOnlyKinds(await this.config.get(MANAGER_ONLY_KINDS_KEY));
-    return managerOnly.has(kind.toUpperCase()) ? 'MANAGER_ONLY' : 'MANAGER_THEN_FINAL';
+  /** Re-read on every submit, so a settings change applies from the next submission on and never to one in flight. */
+  private async routingFor(kind: string) {
+    const [managerOnly, fullChain, autoApprove] = await Promise.all([
+      this.config.get(MANAGER_ONLY_KINDS_KEY),
+      this.config.get(FULL_CHAIN_KINDS_KEY),
+      this.config.get(AUTO_APPROVE_KINDS_KEY),
+    ]);
+    return resolveRouting(this.kinds.get(kind), {
+      managerOnly: parseManagerOnlyKinds(managerOnly),
+      fullChain: parseManagerOnlyKinds(fullChain),
+      autoApprove: parseManagerOnlyKinds(autoApprove),
+    });
   }
 }

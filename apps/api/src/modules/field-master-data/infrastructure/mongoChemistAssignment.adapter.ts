@@ -1,4 +1,5 @@
-import { Types } from 'mongoose';
+import { Types, type ClientSession } from 'mongoose';
+import type { TransactionContext } from '@/shared/db/transaction.port.js';
 import type { ChemistAssignment } from '../domain/chemistAssignment.entity.js';
 import type { ChemistAssignmentRepositoryPort } from '../domain/chemistAssignment.repository.port.js';
 import { ChemistAssignmentModel, type ChemistAssignmentDoc } from './chemistAssignment.schema.js';
@@ -41,17 +42,18 @@ export class MongoChemistAssignmentAdapter implements ChemistAssignmentRepositor
     return (await ChemistAssignmentModel.exists({ chemistId: oid(chemistId), userId: oid(userId), status: 'active' })) !== null;
   }
 
-  async assign(input: { chemistId: string; userId: string; assignedBy: string }): Promise<ChemistAssignment> {
+  async assign(input: { chemistId: string; userId: string; assignedBy: string }, ctx?: TransactionContext): Promise<ChemistAssignment> {
     const where = { chemistId: oid(input.chemistId), userId: oid(input.userId), status: 'active' as const };
-    const existing = await ChemistAssignmentModel.findOne(where).lean();
+    const opts = ctx !== undefined ? { session: ctx as ClientSession } : {};
+    const existing = await ChemistAssignmentModel.findOne(where, null, opts).lean();
     if (existing) return toAssignment(existing);
     try {
-      const doc = await ChemistAssignmentModel.create({ ...where, assignedAt: new Date(), assignedBy: oid(input.assignedBy) });
-      return toAssignment(doc.toObject());
+      const [doc] = await ChemistAssignmentModel.create([{ ...where, assignedAt: new Date(), assignedBy: oid(input.assignedBy) }], opts);
+      return toAssignment(doc!.toObject());
     } catch (err) {
       if (!isDuplicateKey(err)) throw err;
       // A concurrent assign won; the row it made is the answer.
-      return toAssignment((await ChemistAssignmentModel.findOne(where).lean())!);
+      return toAssignment((await ChemistAssignmentModel.findOne(where, null, opts).lean())!);
     }
   }
 

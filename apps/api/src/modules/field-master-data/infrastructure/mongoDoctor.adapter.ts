@@ -98,9 +98,9 @@ export class MongoDoctorAdapter implements DoctorRepositoryPort {
     return res.modifiedCount;
   }
 
-  async findById(id: string): Promise<Doctor | null> {
+  async findById(id: string, ctx?: TransactionContext): Promise<Doctor | null> {
     if (!Types.ObjectId.isValid(id)) return null;
-    const doc = await DoctorModel.findById(id).lean();
+    const doc = await DoctorModel.findById(id, null, ctx !== undefined ? { session: ctx as ClientSession } : {}).lean();
     return doc ? toDoctor(doc) : null;
   }
 

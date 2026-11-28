@@ -32,6 +32,7 @@ interface ApprovalKindDefinition {
   finalApproverRoles: RoleName[];                // must include 'ADMIN'; Leave: ['HR', 'ADMIN']
   managerOnly?: boolean;                         // never a final stage, whatever APPROVAL_MANAGER_ONLY_KINDS says
   onStatusChange?: (change: ApprovalStatusChange, ctx: TransactionContext) => Promise<void>;
+  onAutoApproved?: (change: ApprovalStatusChange, ctx: TransactionContext) => Promise<void>; // same follow-up for a request approved at submit (APPROVAL_AUTO_APPROVE_KINDS)
 }
 ```
 
@@ -63,6 +64,10 @@ imports it back — the callback is how it's told.
   or `NONE` (HLD 05 §6).
   Kinds registered `managerOnly` (expense month, secondary sales, new doctor, and since 2026-10-23 monthly
   plan, daily plan and doctor service) need no entry.
+- **Config** (tier 0): `APPROVAL_FULL_CHAIN_KINDS` and `APPROVAL_AUTO_APPROVE_KINDS` — kinds routed up
+  every manager (workflow `MANAGER_CHAIN`) or approved on submission, or `NONE`. A kind is moved only to a
+  mode it declares in `routableAs`, taken from the `APPROVAL_KIND_ROUTING` table in contracts (the same table the settings screen is built from); precedence auto-approve > full chain >
+  manager-only (`resolveRouting`). Decision log 2026-11-23.
 
 ## HTTP surface
 

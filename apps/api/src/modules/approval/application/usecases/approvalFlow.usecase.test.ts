@@ -33,6 +33,10 @@ class FakeRequests implements ApprovalRequestRepositoryPort {
           (!filter.statuses || filter.statuses.includes(r.status)) &&
           (!filter.kinds || filter.kinds.includes(r.kind)) &&
           (!filter.submitterIds || filter.submitterIds.includes(r.submitterId)) &&
+          (!filter.awaitingManagerOf ||
+            (r.workflow !== 'MANAGER_CHAIN' || !r.lastApproverId
+              ? filter.awaitingManagerOf.includes(r.submitterId)
+              : filter.awaitingManagerOf.includes(r.lastApproverId))) &&
           (!filter.approval || r.history.some((h) => h.authority === 'AUTO') === (filter.approval === 'auto')),
       )
       .sort((a, b) => (a.submittedAt.getTime() - b.submittedAt.getTime()) * (page.sortOrder === 'asc' ? 1 : -1));
@@ -58,10 +62,11 @@ class FakeRequests implements ApprovalRequestRepositoryPort {
   }
   async transition(id: string, expected: ExpectedState, change: Parameters<ApprovalRequestRepositoryPort['transition']>[2]) {
     const row = this.rows.get(id);
-    if (!row || row.status !== expected.status || row.cycle !== expected.cycle) return null;
+    if (!row || row.status !== expected.status || row.cycle !== expected.cycle || (row.lastApproverId ?? null) !== (expected.lastApproverId ?? null)) return null;
     const updated = {
       ...row,
       ...change.newCycle,
+      lastApproverId: change.newCycle ? null : (change.lastApproverId ?? row.lastApproverId ?? null),
       status: change.status,
       decidedAt: change.decidedAt,
       history: [...row.history, change.action],
@@ -95,7 +100,7 @@ class FakeTransactions implements TransactionRunnerPort {
 
 /** nsm (top) → asm → mr; plus an HR user and an Admin. Mutable, to reassign managers mid-test. */
 let managerOf: Record<string, string | null>;
-const ROLE: Record<string, Actor['role']> = { nsm: 'FIELD', asm: 'FIELD', asm2: 'FIELD', mr: 'FIELD', hr: 'HR', admin: 'ADMIN' };
+const ROLE: Record<string, Actor['role']> = { nsm: 'FIELD', zsm: 'FIELD', rsm: 'FIELD', asm: 'FIELD', asm2: 'FIELD', mr: 'FIELD', hr: 'HR', admin: 'ADMIN' };
 const person = (id: string): DirectoryUser => ({
   id,
   employeeCode: id.toUpperCase(),
@@ -125,6 +130,8 @@ const as = (id: string): Actor => ({ id, role: ROLE[id]! });
 
 /** Everything the owning module was told, and a switch to make its handler fail. */
 let changes: Array<{ change: ApprovalStatusChange; ctx: unknown }>;
+/** What the owner was told about requests approved at submit. */
+let autoChanges: Array<{ change: ApprovalStatusChange; ctx: unknown }>;
 let handlerFails: boolean;
 const onStatusChange = async (change: ApprovalStatusChange, ctx: unknown) => {
   if (handlerFails) throw new Error('owning module write failed');
@@ -140,11 +147,18 @@ const LEAVE: ApprovalKindDefinition = { kind: 'TEST_LEAVE', finalApproverRoles: 
 const HR_PLAN: ApprovalKindDefinition = { kind: 'TEST_HR_PLAN', finalApproverRoles: ['HR', 'ADMIN'], overrideRoles: ['HR', 'ADMIN'], managerOnly: true };
 const TOUR: ApprovalKindDefinition = { kind: 'TEST_TOUR', finalApproverRoles: ['ADMIN'], managerOnly: true, managerReopen: true };
 const CHANGE: ApprovalKindDefinition = { kind: 'TEST_CHANGE', finalApproverRoles: ['ADMIN'], managerOnly: true };
+/** Like a doctor service: one approval by default, and Admin may send it up every layer or let it through unseen. */
+const SERVICE: ApprovalKindDefinition = { kind: 'TEST_SERVICE', finalApproverRoles: ['HR', 'ADMIN'], overrideRoles: ['HR', 'ADMIN'], managerOnly: true, routableAs: ['FULL_CHAIN', 'AUTO_APPROVE'], onStatusChange, onAutoApproved: async (change, ctx) => { if (handlerFails) throw new Error('owning module write failed'); autoChanges.push({ change, ctx }); } };
 
 /** The `APPROVAL_MANAGER_ONLY_KINDS` value; TEST_QUICK skips the final stage. */
 let managerOnlyKinds: string;
 let slaDays = '3';
-const config: ConfigProviderPort = { get: async (key) => (key === 'APPROVAL_SLA_DAYS' ? slaDays : managerOnlyKinds) };
+let fullChainKinds = 'NONE';
+let autoApproveKinds = 'NONE';
+const config: ConfigProviderPort = {
+  get: async (key) =>
+    key === 'APPROVAL_SLA_DAYS' ? slaDays : key === 'APPROVAL_FULL_CHAIN_KINDS' ? fullChainKinds : key === 'APPROVAL_AUTO_APPROVE_KINDS' ? autoApproveKinds : managerOnlyKinds,
+};
 
 let requests: FakeRequests;
 let transactions: FakeTransactions;
@@ -163,12 +177,15 @@ beforeEach(() => {
   managerOf = { mr: 'asm', asm: 'nsm', asm2: 'nsm', nsm: null };
   managerOnlyKinds = ' test_quick , NONE';
   slaDays = '3';
+  fullChainKinds = 'NONE';
+  autoApproveKinds = 'NONE';
   changes = [];
+  autoChanges = [];
   handlerFails = false;
   requests = new FakeRequests();
   transactions = new FakeTransactions(requests);
   const kinds = new ApprovalKindRegistry();
-  [PLAN, QUICK, LEAVE, CHANGE, HR_PLAN, TOUR].forEach((k) => kinds.register(k));
+  [PLAN, QUICK, LEAVE, CHANGE, HR_PLAN, TOUR, SERVICE].forEach((k) => kinds.register(k));
   submit = new SubmitApprovalUseCase(requests, users, kinds, config);
   decide = new DecideApprovalUseCase(requests, users, kinds, transactions);
   withdraw = new WithdrawApprovalUseCase(requests, kinds, transactions);
@@ -780,5 +797,167 @@ describe('autoApprove submit', () => {
     expect(auto.items.map((i) => i.recordId)).toEqual(['auto-2']);
     const person = await lists.all(as('admin'), { decided: true, approval: 'person' }, PAGE);
     expect(person.items.map((i) => i.recordId)).toEqual(['manual-1']);
+  });
+});
+
+describe('a kind switched to go up every layer (APPROVAL_FULL_CHAIN_KINDS)', () => {
+  /** mr → asm → rsm → zsm, with zsm at the top. */
+  beforeEach(() => {
+    managerOf = { mr: 'asm', asm: 'rsm', rsm: 'zsm', zsm: null };
+    fullChainKinds = 'TEST_SERVICE';
+  });
+  const inboxOf = async (id: string) => (await lists.inbox(as(id), {}, PAGE)).items.map((i) => i.recordId);
+
+  it('with every setting off the kind is exactly what it always was: one approval by the manager', async () => {
+    fullChainKinds = 'NONE';
+    const req = await submitAs('mr', SERVICE.kind);
+    expect(req.workflow).toBe('MANAGER_ONLY');
+    expect((await approve(req.id, 'asm')).status).toBe('APPROVED');
+  });
+
+  it('goes up one manager at a time and is decided by the top one', async () => {
+    const req = await submitAs('mr', SERVICE.kind);
+    expect(req.workflow).toBe('MANAGER_CHAIN');
+    expect(await inboxOf('asm')).toEqual(['rec-mr']);
+    expect(await inboxOf('rsm')).toEqual([]);
+
+    const first = await approve(req.id, 'asm', 'OK from me');
+    expect(first).toMatchObject({ status: 'SUBMITTED', lastApproverId: 'asm' });
+    expect(await inboxOf('asm')).toEqual([]);
+    expect(await inboxOf('rsm')).toEqual(['rec-mr']);
+
+    expect((await approve(req.id, 'rsm')).status).toBe('SUBMITTED');
+    expect(await inboxOf('zsm')).toEqual(['rec-mr']);
+    const done = await approve(req.id, 'zsm');
+    expect(done.status).toBe('APPROVED');
+    expect(done.history.map((h) => [h.action, h.authority, h.actorId, h.resultingStatus])).toEqual([
+      ['SUBMIT', 'SUBMITTER', 'mr', 'SUBMITTED'],
+      ['APPROVE', 'MANAGER', 'asm', 'SUBMITTED'],
+      ['APPROVE', 'MANAGER', 'rsm', 'SUBMITTED'],
+      ['APPROVE', 'MANAGER', 'zsm', 'APPROVED'],
+    ]);
+  });
+
+  it('lets only the manager whose turn it is act: not a manager above or below, not HR, not Admin', async () => {
+    const req = await submitAs('mr', SERVICE.kind);
+    for (const who of ['rsm', 'zsm', 'hr', 'admin']) await expect(approve(req.id, who)).rejects.toMatchObject({ statusCode: 403 });
+    await approve(req.id, 'asm');
+    for (const who of ['asm', 'zsm', 'hr', 'admin']) await expect(approve(req.id, who)).rejects.toMatchObject({ statusCode: 403 });
+    expect(await detail.execute(req.id, as('rsm'))).toMatchObject({ canAct: true });
+    expect(await detail.execute(req.id, as('admin'))).toMatchObject({ canAct: false });
+  });
+
+  it('shows whose turn it is and which step, and starts each layer’s turnaround when the one below passed it up', async () => {
+    const req = await submitAs('mr', SERVICE.kind);
+    const [first] = (await lists.inbox(as('asm'), {}, PAGE)).items;
+    expect(first).toMatchObject({ level: 1, awaiting: { id: 'asm' } });
+    await approve(req.id, 'asm');
+    const [second] = (await lists.inbox(as('rsm'), {}, PAGE)).items;
+    expect(second).toMatchObject({ level: 2, awaiting: { id: 'rsm' }, overdue: false });
+    requests.rows.set(req.id, { ...requests.rows.get(req.id)!, submittedAt: new Date(Date.now() - 40 * 86_400_000) });
+    // The request is old, but this layer only just got it.
+    expect((await lists.inbox(as('rsm'), {}, PAGE)).items[0]?.overdue).toBe(false);
+  });
+
+  it('a rejection at any layer is final; the resubmission starts again at the first manager', async () => {
+    const req = await submitAs('mr', SERVICE.kind);
+    await approve(req.id, 'asm');
+    expect((await reject(req.id, 'rsm', 'Not needed')).status).toBe('REJECTED');
+    const again = await submitAs('mr', SERVICE.kind);
+    expect(again).toMatchObject({ status: 'SUBMITTED', cycle: 2, lastApproverId: null });
+    expect(await inboxOf('asm')).toEqual(['rec-mr']);
+    expect(await inboxOf('rsm')).toEqual([]);
+  });
+
+  it('the owner hears about the final answer only, not about each layer', async () => {
+    const req = await submitAs('mr', SERVICE.kind);
+    await approve(req.id, 'asm');
+    await approve(req.id, 'rsm');
+    expect(changes).toHaveLength(0);
+    await approve(req.id, 'zsm');
+    expect(changes.map((c) => c.change.status)).toEqual(['APPROVED']);
+  });
+
+  it('follows a manager reassigned mid-chain: the next one up is whoever manages the last approver now', async () => {
+    const req = await submitAs('mr', SERVICE.kind);
+    await approve(req.id, 'asm');
+    managerOf.asm = 'zsm';
+    await expect(approve(req.id, 'rsm')).rejects.toMatchObject({ statusCode: 403 });
+    expect((await approve(req.id, 'zsm')).status).toBe('APPROVED');
+  });
+
+  it('a submitter with nobody above goes straight to the final approvers, so it can always be decided', async () => {
+    const req = await submitAs('zsm', SERVICE.kind);
+    expect((await approve(req.id, 'admin')).history.at(-1)?.authority).toBe('TOP_OF_CHAIN');
+  });
+
+  it('two approvals of the same layer at once: one advances it, the other is refused', async () => {
+    const req = await submitAs('mr', SERVICE.kind);
+    transactions.beforeNextRun = async () => {
+      await approve(req.id, 'asm');
+    };
+    await expect(approve(req.id, 'asm')).rejects.toMatchObject({ statusCode: 409 });
+    expect(requests.rows.get(req.id)?.history).toHaveLength(2);
+  });
+
+  it('the submitter can withdraw it at any layer', async () => {
+    const req = await submitAs('mr', SERVICE.kind);
+    await approve(req.id, 'asm');
+    expect((await withdraw.execute(req.id, as('mr'))).status).toBe('WITHDRAWN');
+  });
+
+  it('a setting change reaches only the next submission, never one in flight', async () => {
+    const req = await submitAs('mr', SERVICE.kind);
+    fullChainKinds = 'NONE';
+    expect((await approve(req.id, 'asm')).status).toBe('SUBMITTED');
+    const other = await submitAs('mr', SERVICE.kind, 'rec-2');
+    expect(other.workflow).toBe('MANAGER_ONLY');
+  });
+
+  it('a kind that did not declare the mode is never routed that way, whatever the setting says', async () => {
+    fullChainKinds = 'TEST_CHANGE';
+    expect((await submitAs('mr', CHANGE.kind)).workflow).toBe('MANAGER_ONLY');
+  });
+});
+
+describe('a kind switched to need no approver (APPROVAL_AUTO_APPROVE_KINDS)', () => {
+  it('is approved on submission with AUTO authority, and a resubmission is too', async () => {
+    autoApproveKinds = 'TEST_SERVICE';
+    const req = await submitAs('mr', SERVICE.kind);
+    expect(req).toMatchObject({ status: 'APPROVED', workflow: 'MANAGER_ONLY' });
+    expect(req.history.map((h) => h.authority)).toEqual(['AUTO']);
+    expect((await lists.inbox(as('asm'), {}, PAGE)).items).toHaveLength(0);
+  });
+
+  it('runs the owner’s follow-up for a request approved at submit, in the caller’s transaction, as the submitter', async () => {
+    autoApproveKinds = 'TEST_SERVICE';
+    const req = await submit.execute({ kind: SERVICE.kind, recordId: 'rec-mr', submitterId: 'mr' }, 'tx-1');
+    expect(autoChanges).toHaveLength(1);
+    expect(autoChanges[0]).toMatchObject({ ctx: 'tx-1', change: { requestId: req.id, recordId: 'rec-mr', previousStatus: 'SUBMITTED', status: 'APPROVED', action: { authority: 'AUTO', actorId: 'mr' } } });
+    // The ordinary hook is for decisions: nothing was decided.
+    expect(changes).toHaveLength(0);
+  });
+
+  it('runs it again for a resubmission that is approved at submit', async () => {
+    const first = await submitAs('mr', SERVICE.kind);
+    await reject(first.id, 'asm', 'No');
+    autoApproveKinds = 'TEST_SERVICE';
+    await submitAs('mr', SERVICE.kind);
+    expect(autoChanges).toHaveLength(1);
+    expect(autoChanges[0]?.change.action).toMatchObject({ action: 'RESUBMIT', authority: 'AUTO' });
+  });
+
+  it('does not run it for a request that goes to a manager, and a failing follow-up fails the submit', async () => {
+    await submitAs('mr', SERVICE.kind);
+    expect(autoChanges).toHaveLength(0);
+    autoApproveKinds = 'TEST_SERVICE';
+    handlerFails = true;
+    await expect(submitAs('asm', SERVICE.kind)).rejects.toThrow('owning module write failed');
+  });
+
+  it('beats the full-chain setting if a kind is somehow in both', async () => {
+    autoApproveKinds = 'TEST_SERVICE';
+    fullChainKinds = 'TEST_SERVICE';
+    expect((await submitAs('mr', SERVICE.kind)).status).toBe('APPROVED');
   });
 });

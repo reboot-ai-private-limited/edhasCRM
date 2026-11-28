@@ -49,7 +49,7 @@ describe('the monthly cutoff of a daily report', () => {
     finalized = new Set();
     monthLock.bind(async (userId, month) => finalized.has(`${userId}:${month}`));
     gate = new LoggingGate(kit.users, kit.planning, kit.approvals, kit.dcrs, clock, late, monthLock);
-    submit = new SubmitDcrUseCase(gate, kit.dcrs, kit.approvals, kit.taDa, kit.config, kit.planning, late);
+    submit = new SubmitDcrUseCase(gate, kit.dcrs, kit.approvals, kit.taDa, kit.planning, late);
   });
 
   const refusal = async (p: Promise<unknown>): Promise<GateRefusal> => {

@@ -14,13 +14,17 @@ export async function applyTransition(
   deps: { requests: ApprovalRequestRepositoryPort; kinds: ApprovalKindRegistry; transactions: TransactionRunnerPort },
   request: ApprovalRequest,
   change: ApprovalTransition,
+  /** `MANAGER_CHAIN` advance only: the manager whose turn it now is, for the announcement. */
+  nextApproverId: string | null = null,
 ): Promise<ApprovalRequest> {
   const kind = deps.kinds.get(request.kind);
   const updated = await deps.transactions.run(async (ctx) => {
-    const expected = { status: request.status, cycle: request.cycle };
+    const expected = { status: request.status, cycle: request.cycle, lastApproverId: request.lastApproverId ?? null };
     const updated = await deps.requests.transition(request.id, expected, change, ctx);
     if (!updated) throw AppError.conflict('Someone else acted on this request first. Reload it.');
-    await kind.onStatusChange?.(
+    // A chain request passed up to the next manager has not changed status: the owning module is told of the final answer only.
+    const passedUp = request.workflow === 'MANAGER_CHAIN' && !!change.lastApproverId && updated.status === 'SUBMITTED';
+    if (!passedUp) await kind.onStatusChange?.(
       {
         requestId: updated.id,
         kind: updated.kind,
@@ -46,6 +50,10 @@ export async function applyTransition(
       actorId: change.action.actorId,
       auto: change.action.authority === 'AUTO',
     });
+  }
+  // A chain request passed up to the next manager: tell that manager it is their turn, and the submitter where it is.
+  if (updated.workflow === 'MANAGER_CHAIN' && change.lastApproverId && updated.status === 'SUBMITTED' && nextApproverId) {
+    appEvents.emit('approval.advanced', { kind: updated.kind, recordId: updated.recordId, submitterId: updated.submitterId, actorId: change.action.actorId, nextApproverId, comment: change.action.comment });
   }
   if (updated.status === 'REOPENED') {
     appEvents.emit('approval.reopened', { kind: updated.kind, recordId: updated.recordId, submitterId: updated.submitterId, actorId: change.action.actorId, comment: change.action.comment });

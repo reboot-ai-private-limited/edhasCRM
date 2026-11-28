@@ -3,7 +3,8 @@ import type { DailyPlan, PlanAmendment } from './dailyPlan.entity.js';
 import type { PlanDay, PlannedDoctor, PlanSource } from './plan.js';
 
 export interface DailyPlanRepositoryPort {
-  findById(id: string): Promise<DailyPlan | null>;
+  /** `ctx`: read inside the caller's transaction, so a record it wrote there is seen (an approval follow-up run at submit). */
+  findById(id: string, ctx?: TransactionContext): Promise<DailyPlan | null>;
   findByUserAndDate(userId: string, planDate: string): Promise<DailyPlan | null>;
   /** Both ends inclusive, oldest first. */
   listForUser(userId: string, from: string, to: string): Promise<DailyPlan[]>;

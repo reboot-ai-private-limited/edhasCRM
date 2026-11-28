@@ -20,6 +20,7 @@ function toRequest(doc: ApprovalRequestDoc & { _id: unknown }): ApprovalRequest 
     status: doc.status,
     workflow: doc.workflow,
     cycle: doc.cycle,
+    lastApproverId: doc.lastApproverId ? String(doc.lastApproverId) : null,
     submittedAt: doc.submittedAt,
     decidedAt: doc.decidedAt,
     history: doc.history.map((a) => ({
@@ -46,6 +47,15 @@ export class MongoApprovalRequestAdapter implements ApprovalRequestRepositoryPor
     if (filter.statuses) query['status'] = { $in: filter.statuses };
     if (filter.kinds) query['kind'] = { $in: filter.kinds };
     if (filter.submitterIds) query['submitterId'] = { $in: filter.submitterIds.map((id) => new Types.ObjectId(id)) };
+    if (filter.awaitingManagerOf) {
+      const ids = filter.awaitingManagerOf.map((id) => new Types.ObjectId(id));
+      // Still at the first step (the submitter is one of them), or passed up by one of them: a chain request's last approver.
+      query['$or'] = [
+        { workflow: { $ne: 'MANAGER_CHAIN' }, submitterId: { $in: ids } },
+        { workflow: 'MANAGER_CHAIN', lastApproverId: null, submitterId: { $in: ids } },
+        { workflow: 'MANAGER_CHAIN', lastApproverId: { $in: ids } },
+      ];
+    }
     if (filter.approval) query['history.authority'] = filter.approval === 'auto' ? 'AUTO' : { $ne: 'AUTO' };
     if (filter.submittedFrom || filter.submittedTo) {
       query['submittedAt'] = {
@@ -105,9 +115,16 @@ export class MongoApprovalRequestAdapter implements ApprovalRequestRepositoryPor
     ctx?: TransactionContext,
   ): Promise<ApprovalRequest | null> {
     const doc = await ApprovalRequestModel.findOneAndUpdate(
-      { _id: id, status: expected.status, cycle: expected.cycle },
+      // `null` matches a request with no last approver, including every one written before the field existed.
+      { _id: id, status: expected.status, cycle: expected.cycle, lastApproverId: expected.lastApproverId ? new Types.ObjectId(expected.lastApproverId) : null },
       {
-        $set: { status: change.status, decidedAt: change.decidedAt, ...change.newCycle },
+        $set: {
+          status: change.status,
+          decidedAt: change.decidedAt,
+          ...change.newCycle,
+          // A resubmission starts the chain again; an approval that passes the request up records who passed it.
+          ...(change.newCycle ? { lastApproverId: null } : change.lastApproverId ? { lastApproverId: new Types.ObjectId(change.lastApproverId) } : {}),
+        },
         $push: { history: toActionDoc(change.action) },
       },
       { new: true, session: session(ctx) },

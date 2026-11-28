@@ -3,6 +3,7 @@ import type { RoleName } from '@edhas/contracts';
 import {
   CONFIG_DEFINITIONS,
   CONFIG_MODULE_LABEL,
+  approvalKindChoices,
   validateConfigValue,
   type ConfigDefinition,
 } from '../../domain/configDefinitions.js';
@@ -22,6 +23,8 @@ export interface ConfigSettingView {
   unit: string | null;
   /** The names a MONTH or WEEKDAY setting chooses from; otherwise `null`. */
   options: readonly string[] | null;
+  /** What a KIND_LIST setting offers, each kind with the name people know it by; otherwise `null`. */
+  choices: Array<{ value: string; label: string; disabledReason?: string }> | null;
   default: string;
   impact: ConfigDefinition['impact'];
   impactNote: string | null;
@@ -69,6 +72,7 @@ export class ListConfigUseCase {
         max: def.max ?? null,
         unit: def.unit ?? null,
         options: OPTIONS[def.type] ?? null,
+        choices: def.routing ? approvalKindChoices(def.routing) : null,
         default: def.default,
         impact: def.impact,
         impactNote: def.impactNote ?? null,

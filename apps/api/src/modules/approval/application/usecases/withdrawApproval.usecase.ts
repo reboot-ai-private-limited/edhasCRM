@@ -22,7 +22,7 @@ export class WithdrawApprovalUseCase {
     if (!request) throw AppError.notFound();
     if (request.submitterId !== actor.id) throw AppError.forbidden('Only the employee who submitted this can withdraw it.');
     if (request.status !== 'SUBMITTED') {
-      throw AppError.conflict('Your manager has already acted on this, so it can no longer be withdrawn.');
+      throw AppError.conflict('It has already been decided, so it can no longer be withdrawn.');
     }
 
     return applyTransition({ requests: this.requests, kinds: this.kinds, transactions: this.transactions }, request, {

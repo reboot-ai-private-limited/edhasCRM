@@ -20,7 +20,7 @@ and the **logging gate**, the DCR's **Final Submission** as the sync kind `DCR_S
 - **The DCR** (`Dcr`: `userId`, `reportDate`) is one row per user per day — a unique index — created lazily
   by the first record of the day or by the submit, in one atomic upsert, so simultaneous first records (two
   phones, two pushes) share one envelope. It has no status of its own: it is `DRAFT` until it has a `DCR`
-  approval request (Employee → Manager → Admin), then that request's status.
+  approval request (the manager's approval, or Admin's in their place; Admin may route it up every manager instead), then that request's status.
 - **The gate** (`LoggingGate`) is the one check every write of the day goes through, in this order: the
   employee isn't compliance-blocked (`USER_BLOCKED`); the day isn't in the future (`DATE_IN_FUTURE`) and is
   the day the record was made — `clientCreatedAt` read in `BUSINESS_TIMEZONE`, so a record made at 00:30 IST
@@ -78,7 +78,7 @@ and the **logging gate**, the DCR's **Final Submission** as the sync kind `DCR_S
   - **Doctor Service.** The sync kind `DOCTOR_SERVICE`, payload `{ doctorId, serviceType, amountPaise, remarks? }`,
     `serviceType` one of `HONORARIUM`, `CME`, `TRAINING`, `ONLINE_PROMOTION`, `OTHERS` (H4, changed 2026-11-19; `TOUR_PACKAGE` and `GIFT` stay valid on old rows), whole paise above zero. The Doctor
     must be an active one the MR is still assigned to (`DOCTOR_NOT_FOUND` / `DOCTOR_NOT_ASSIGNED`). It is stored and
-    submitted as a `DOCTOR_SERVICE` approval request (Employee → Manager → Admin) in the engine's transaction; its
+    submitted as a `DOCTOR_SERVICE` approval request (the manager's approval, or Admin's in their place; Admin may route it up every manager instead) in the engine's transaction; its
     status is the request's, not stored. Admin's `POST /admin/doctor-services` (same fields) creates one with no
     request — effective at once, `origin: ADMIN`, shown as `APPROVED` — tied to the Doctor's assigned MR at that
     moment, read from Field Master Data's new `getAssignedUserId`; a Doctor with no assigned MR is a 409.
@@ -305,8 +305,8 @@ the computed distance.
 
 ## The DCR can be set not to need approval (decision-log 2026-10-03)
 
-`DCR_APPROVAL_REQUIRED` (seed `true`) is read at submit. When it is `false`, `SubmitDcrUseCase` submits with
-`autoApprove`: the approval request is recorded already `APPROVED` (history `SUBMIT`, authority `AUTO`; nobody
+Since 2026-11-23 the switch is `DCR` in `APPROVAL_AUTO_APPROVE_KINDS` (it was `DCR_APPROVAL_REQUIRED`, now retired). The approval engine
+decides at submit; when `DCR` is listed the request is recorded already `APPROVED` (history `SUBMIT`, authority `AUTO`; nobody
 is asked) and the TA/DA step below runs in the same transaction, since no status change will call it later. All
 gate checks, including the approved Daily Plan, still apply, so there is no TA/DA without an approved Plan and
 a submitted DCR. When `true`, nothing changes.

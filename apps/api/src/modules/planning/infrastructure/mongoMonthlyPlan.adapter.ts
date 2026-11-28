@@ -25,9 +25,9 @@ function toPlan(doc: MonthlyPlanDoc & { _id: unknown }): MonthlyPlan {
 const toEntryDocs = (entries: MonthlyPlanEntry[]) => entries.map((e) => ({ planDate: e.planDate, returnDate: e.returnDate, ...toDayDoc(e) }));
 
 export class MongoMonthlyPlanAdapter implements MonthlyPlanRepositoryPort {
-  async findById(id: string): Promise<MonthlyPlan | null> {
+  async findById(id: string, ctx?: TransactionContext): Promise<MonthlyPlan | null> {
     if (!Types.ObjectId.isValid(id)) return null;
-    const doc = await MonthlyPlanModel.findById(id).lean();
+    const doc = await MonthlyPlanModel.findById(id, null, ctx !== undefined ? { session: ctx as ClientSession } : {}).lean();
     return doc ? toPlan(doc) : null;
   }
 

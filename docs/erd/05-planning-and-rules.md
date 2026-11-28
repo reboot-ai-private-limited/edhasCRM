@@ -110,7 +110,7 @@ erDiagram
   - `DCR_MISS_GRACE_DAYS` = `1` (Module 1/4, HLD 10) — how many consecutive days without a submitted DCR (and without an approved Leave covering them) are allowed before the block triggers; `0` = the first missed day blocks
   - `TEAM_NOT_STARTED_AFTER` = `11:00` (Module 4, 2026-10-12) — the time of day after which a field employee with no calls or follow-ups logged shows as "not started" on their manager's Team screen. Display only; blocks and flags nothing.
   - `ALLOW_UNPLANNED_DOCTOR_CALLS` — **removed 2026-10-12**: a call to a doctor off the day's list is always saved and flagged (decision-log 2026-10-12)
-  - `DCR_APPROVAL_REQUIRED` = `true` (Module 4, decision-log 2026-10-03) — off: a submitted DCR is approved at once (authority `AUTO`) and its TA/DA generated then
+  - `DCR_APPROVAL_REQUIRED` (retired 2026-11-23, now `DCR` in `APPROVAL_AUTO_APPROVE_KINDS`; was seed `true`, decision-log 2026-10-03) — off: a submitted DCR is approved at once (authority `AUTO`) and its TA/DA generated then
   - `APPROVAL_SLA_DAYS` = `3` (Module 1/approval) — days an approver has before a request is flagged overdue; flag only, nothing is auto-approved
   - `MONTHLY_STOCK_DEADLINE_DAY` = `5` (Module 6) — month *M*'s opening/closing stock is due by this day of the following month (replaces `MONTHLY_STOCK_GRACE_DAYS`)
   - `SystemConfig` values are Admin-writable at runtime, not just seed defaults — a `PATCH` per key, ADMIN-only, so e.g. `DCR_MISS_GRACE_DAYS` can be moved from its seeded `1` to `0` (block on the first miss) or `2` without a redeploy (decision-log 2026-09-24)

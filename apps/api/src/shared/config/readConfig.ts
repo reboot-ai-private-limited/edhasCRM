@@ -32,6 +32,12 @@ export async function readConfigOr<T>(config: ConfigReader, key: string, parse: 
   }
 }
 
+/** A routing setting's value (`NONE`, or kinds separated by commas) → whether it names `kind`. A key not yet seeded names nothing. */
+export async function kindListHas(config: ConfigReader, key: string, kind: string): Promise<boolean> {
+  const value = await readConfigOr(config, key, (v) => v, 'NONE');
+  return value.split(',').some((k) => k.trim().toUpperCase() === kind.toUpperCase());
+}
+
 export function parseBoolean(value: string): boolean {
   if (value === 'true') return true;
   if (value === 'false') return false;

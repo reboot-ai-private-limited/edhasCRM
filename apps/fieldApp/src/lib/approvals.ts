@@ -27,7 +27,7 @@ export type ApprovalItem = {
   kind: string;
   recordId: string;
   status: ApprovalStatus;
-  workflow: 'MANAGER_THEN_FINAL' | 'MANAGER_ONLY';
+  workflow: 'MANAGER_THEN_FINAL' | 'MANAGER_ONLY' | 'MANAGER_CHAIN';
   cycle: number;
   submittedAt: string;
   decidedAt: string | null;
@@ -37,6 +37,9 @@ export type ApprovalItem = {
   lastAction: ApprovalAction;
   /** The caller may approve or reject it right now. */
   canAct: boolean;
+  /** `MANAGER_CHAIN` (a request that goes up every manager in turn): whose turn it is now, and which step. Absent from older servers. */
+  awaiting?: PersonRef | null;
+  level?: number;
   dueAt: string | null;
   overdue: boolean;
 };
@@ -79,7 +82,11 @@ export const STATUS_LABEL: Record<ApprovalStatus, string> = {
 const ONE_APPROVAL_KINDS = ['MONTHLY_PLAN', 'DAILY_PLAN', 'DOCTOR_SERVICE'];
 
 /** A request decided by one approval: by its kind, or by the workflow the server stamped on it. */
-export const isOneApproval = (r: { kind: string; workflow?: string }) => r.workflow === 'MANAGER_ONLY' || ONE_APPROVAL_KINDS.includes(r.kind);
+export const isOneApproval = (r: { kind: string; workflow?: string }) =>
+  r.workflow !== 'MANAGER_CHAIN' && (r.workflow === 'MANAGER_ONLY' || ONE_APPROVAL_KINDS.includes(r.kind));
+
+/** A request that goes up every manager in turn (Admin's setting for some kinds): each one approves, and the last one's approval decides. */
+export const isChain = (r: { workflow?: string }) => r.workflow === 'MANAGER_CHAIN';
 
 /**
  * The status in words. A one-approval request waits "for approval" (the manager or Admin) and is never "with Admin"; an older one
@@ -88,8 +95,9 @@ export const isOneApproval = (r: { kind: string; workflow?: string }) => r.workf
 /** A request nobody had to decide (the daily report is approved by the system when it is sent): shown "Auto-approved", not "Approved". */
 export const isAutoApproved = (r: { status: ApprovalStatus; lastAction?: { authority: string } | null }) => r.status === 'APPROVED' && r.lastAction?.authority === 'AUTO';
 
-export function statusLabel(r: { kind: string; workflow?: string; status: ApprovalStatus; lastAction?: { authority: string } | null }): string {
+export function statusLabel(r: { kind: string; workflow?: string; status: ApprovalStatus; awaiting?: { name: string } | null; lastAction?: { authority: string } | null }): string {
   if (isAutoApproved(r)) return 'Auto-approved';
+  if (isChain(r) && r.status === 'SUBMITTED') return r.awaiting ? `Waiting on ${r.awaiting.name}` : 'Waiting for the next manager';
   if (!isOneApproval(r)) return STATUS_LABEL[r.status];
   if (r.status === 'SUBMITTED') return 'Waiting for approval';
   if (r.status === 'MANAGER_APPROVED') return 'Approved';

@@ -115,14 +115,15 @@ export class ExpenseMonthService {
   }
 
   /** Runs inside the approval's transaction: approval makes the month's rows payable; sending it back takes that away. */
-  async onStatusChange(recordId: string, status: ApprovalStatus, ctx: TransactionContext): Promise<void> {
-    const record = await this.months.findById(recordId);
+  async onStatusChange(recordId: string, status: ApprovalStatus, ctx: TransactionContext, auto = false): Promise<void> {
+    const record = await this.months.findById(recordId, ctx);
     if (!record) return;
     // A finalized month is closed: it cannot be sent back, reopened or withdrawn (decision-log 2026-10-13).
     if (record.finalizedAt && status !== 'APPROVED') throw AppError.conflict('This month has been finalized, so it can no longer be reopened.', { code: 'EXPENSE_MONTH_FINALIZED' });
     if (status === 'APPROVED') {
-      // Past the approval deadline only an exception lets the approval through; a throw here rolls the approval back.
-      const grant = await this.lateException(record.userId, record.month, 'APPROVE', 'EXPENSE_APPROVAL_LATE', 'The deadline to approve this month’s expenses has passed. Ask Admin to allow it.');
+      // Past the approval deadline only an exception lets the approval through; a throw here rolls the approval back. Not asked of an
+      // auto-approved month (`auto`): nobody is approving, so there is no approval to be late, and a late-submit exception must not make the submit throw.
+      const grant = auto ? null : await this.lateException(record.userId, record.month, 'APPROVE', 'EXPENSE_APPROVAL_LATE', 'The deadline to approve this month’s expenses has passed. Ask Admin to allow it.');
       if (grant && !(await this.grants.consume(grant.id, this.deadlines.now(), ctx))) throw AppError.conflict('That exception was used or ended just now. Try again.', { code: 'EXPENSE_APPROVAL_LATE' });
       await this.expenses.setMonthApproved(record.userId, monthRange(record.month), true, ctx);
     } else if (status === 'REOPENED' && (await monthHasPaidRows(this.expenses, record.userId, record.month))) {

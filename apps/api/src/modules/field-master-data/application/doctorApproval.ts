@@ -45,7 +45,7 @@ export function makeDoctorApprovalHandler(
 ) {
   return async (change: ApprovalStatusChange, ctx: TransactionContext): Promise<void> => {
     if (change.status !== 'APPROVED' && change.status !== 'REOPENED') return;
-    const doctor = await doctors.findById(change.recordId);
+    const doctor = await doctors.findById(change.recordId, ctx);
     if (!doctor) throw AppError.internal('INTERNAL', { reason: 'DOCTOR_NOT_FOUND', recordId: change.recordId });
 
     if (change.status === 'REOPENED') {

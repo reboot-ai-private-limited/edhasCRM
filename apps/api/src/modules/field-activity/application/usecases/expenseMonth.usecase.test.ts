@@ -171,6 +171,15 @@ describe('the monthly expense statement (decision-log 2026-10-10)', () => {
       expect(grants.rows[0]!.status).toBe('USED');
     });
 
+    it('makes a month approved at submit payable without asking for an approval exception, even past the approval deadline', async () => {
+      await svc.submit('mr1', '2026-09');
+      const id = months.rows[0]!.id;
+      kit.clock.current = new Date('2026-10-11T09:00:00+05:30');
+      await svc.onStatusChange(id, 'APPROVED', new Tx(), true);
+      expect(kit.expenses.rows[0]).toMatchObject({ monthApproved: true });
+      expect(grants.rows).toHaveLength(0);
+    });
+
     it('does not grant an exception once any of the month is paid, and a manager only while allowed', async () => {
       await svc.submit('mr1', '2026-09');
       await svc.onStatusChange(months.rows[0]!.id, 'APPROVED', new Tx());

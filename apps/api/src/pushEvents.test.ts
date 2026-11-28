@@ -27,6 +27,20 @@ describe('immediate push events', () => {
     expect(sent[0]?.title).toBe('Your leave request was approved');
   });
 
+  it('tells the next manager it is their turn, and the employee how far it got', async () => {
+    registerPushEvents(inbox as never, { get: async (key: string) => (key === 'TEAM_ALERTS_ENABLED' ? 'true' : (config.get(key) as unknown as string)) });
+    appEvents.emit('approval.advanced', { kind: 'DOCTOR_SERVICE', recordId: 's1', submitterId: 'u1', actorId: 'asm', nextApproverId: 'rsm', comment: null });
+    await settle();
+    expect(sent.map((s) => [s.to, s.title])).toEqual([[['u1'], 'Your doctor service was approved by a manager'], [['rsm'], 'A doctor service is waiting for you']]);
+  });
+
+  it('does not tell the next manager when team alerts are off, but still tells the employee', async () => {
+    registerPushEvents(inbox as never, { get: async (key: string) => (key === 'TEAM_ALERTS_ENABLED' ? 'false' : (config.get(key) as unknown as string)) });
+    appEvents.emit('approval.advanced', { kind: 'DOCTOR_SERVICE', recordId: 's1', submitterId: 'u1', actorId: 'asm', nextApproverId: 'rsm', comment: null });
+    await settle();
+    expect(sent.map((s) => s.to)).toEqual([['u1']]);
+  });
+
   it('says until when a late exception lasts, in business time', async () => {
     registerPushEvents(inbox as never, config);
     appEvents.emit('submit.exception.granted', { userId: 'u1', kind: 'DAILY_PLAN', planKey: '2026-10-15', expiresAt: new Date('2026-10-15T12:30:00Z'), grantedBy: 'm1' });

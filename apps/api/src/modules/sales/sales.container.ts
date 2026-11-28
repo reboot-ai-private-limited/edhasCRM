@@ -1,3 +1,4 @@
+import { approvalRoutableAs } from '@edhas/contracts';
 import type { Router } from 'express';
 import type { ConfigReader } from '@/shared/config/readConfig.js';
 import type { SyncPublicContract } from '@/modules/sync/sync.public.js';
@@ -81,6 +82,7 @@ export function buildSalesContainer(users: UserDirectoryPort, master: FieldMaste
     finalApproverRoles: ['HR', 'ADMIN'],
     overrideRoles: ['HR', 'ADMIN'],
     managerOnly: true,
+    routableAs: approvalRoutableAs(SECONDARY_SALES_KIND),
     describeRecords: async (ids) => new Map(ids.map((id) => [id, { title: `${monthTitle(id.split(':')[1] ?? '')}${parseSecondaryRecord(id)?.team ? ' · team report' : ''}`, subtitle: null }])),
     onStatusChange: async (change, ctx) => {
       await (parseSecondaryRecord(change.recordId)?.team ? teamStatus : mrStatus)(change, ctx);

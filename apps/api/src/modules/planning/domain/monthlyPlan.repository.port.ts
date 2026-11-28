@@ -3,7 +3,8 @@ import type { MonthlyPlan, MonthlyPlanAmendment, MonthlyPlanEntry } from './mont
 
 /** Same revision contract as `DailyPlanRepositoryPort`. */
 export interface MonthlyPlanRepositoryPort {
-  findById(id: string): Promise<MonthlyPlan | null>;
+  /** `ctx`: read inside the caller's transaction, so a record it wrote there is seen (an approval follow-up run at submit). */
+  findById(id: string, ctx?: TransactionContext): Promise<MonthlyPlan | null>;
   findByUserAndMonth(userId: string, planMonth: string): Promise<MonthlyPlan | null>;
   /** Both ends inclusive, oldest first. */
   listForUser(userId: string, fromMonth: string, toMonth: string): Promise<MonthlyPlan[]>;

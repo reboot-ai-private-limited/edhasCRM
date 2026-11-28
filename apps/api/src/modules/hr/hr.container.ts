@@ -1,4 +1,4 @@
-import { isWeeklyOff } from '@edhas/contracts';
+import { approvalRoutableAs, isWeeklyOff } from '@edhas/contracts';
 import { eachDate } from '@/shared/time/businessTime.js';
 import { Router } from 'express';
 import type { ConfigReader } from '@/shared/config/readConfig.js';
@@ -77,7 +77,7 @@ export function buildHrContainer(
   // decision, in the approval module's transaction.
   const leaveLock = new LeaveLock(config);
   const calendar = new HrCalendar(config);
-  approvals.registerKind({ kind: 'LEAVE', finalApproverRoles: ['HR', 'ADMIN'], onStatusChange: makeLeaveLedger(leaves, balanceRepository, leaveLock) });
+  approvals.registerKind({ kind: 'LEAVE', finalApproverRoles: ['HR', 'ADMIN'], routableAs: approvalRoutableAs('LEAVE'), onStatusChange: makeLeaveLedger(leaves, balanceRepository, leaveLock) });
 
   // 2. Use cases
   const holidayCalendar = new HolidayCalendar(holidays, territory);
