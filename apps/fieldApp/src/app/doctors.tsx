@@ -1,7 +1,8 @@
-import { router } from 'expo-router';
-import { useState, type ReactNode } from 'react';
-import { Linking, StyleSheet, View } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
+import { Linking, Pressable, StyleSheet, View } from 'react-native';
 
+import { ChoiceChips } from '@/components/choice-chips';
 import { DoctorAvatar } from '@/components/doctor-avatar';
 import { NumberedRow } from '@/components/numbered-row';
 import { Notice } from '@/components/notice';
@@ -17,6 +18,9 @@ import { useCurrentUser } from '@/hooks/use-current-user';
 import { useDebounced } from '@/hooks/use-debounced';
 import { useOnEndReached } from '@/hooks/use-end-reached';
 import { listAddedDoctors, type AddedDoctor } from '@/lib/added-doctors';
+import { useDayGate } from '@/hooks/use-day-gate';
+import { getMyDcrCoverage, type DcrCoverage } from '@/lib/my-reports';
+import { monthOf } from '@/offline/day';
 import { MANAGER_NOT_ALLOWED, mayAddDoctor } from '@/lib/manager-add-doctors';
 import { usePublicFlags } from '@/lib/public-config';
 import { useOnline, useRecords, type NewDoctorPayload } from '@/offline';
@@ -56,22 +60,36 @@ function MyDoctorsScreen() {
   const added = useCachedFetch<AddedDoctor[]>('doctors-added', listAddedDoctors, records.filter((r) => r.status === 'SYNCED').length);
   const [search, setSearch] = useState('');
   const term = useDebounced(search.trim().toLowerCase(), 300);
+  // "Not called this month" (2026-11-28, moved here from the DCR report): the server's list of your doctors with no call on a sent report.
+  const [filter, setFilter] = useState<'all' | 'notCalled'>('all');
+  const thisMonth = monthOf(useDayGate().today);
+  const coverage = useCachedFetch<DcrCoverage>(`doctors-not-called:${thisMonth}`, () => getMyDcrCoverage(thisMonth));
+  const notCalled = new Set((coverage.data?.notVisited ?? []).map((d) => d.id));
   const [shown, setShown] = useState({ term: '', count: PAGE });
   const count = shown.term === term ? shown.count : PAGE; // a new search starts from the first 20 again
 
   const whereOf = (r: { placeId?: string | null; routeId?: string | null }) => placeName(outletPlaceId(r, territory.data), territory.data);
-  // Doctors I added and that are not active yet. Offline, the snapshot's pending ones stand in (all "waiting").
+  // Doctors I added and that are not active yet. Offline, the snapshot's pending ones stand in, with where each request stands.
   const notActive: { id: string; name: string; photoUrl?: string | null; specialty: string; clinicName?: string | null; placeId?: string | null; routeId?: string | null; state: string }[] = added.data
     ? added.data.filter((d) => d.status !== 'active').map((d) => ({ ...d, state: d.approval?.status ?? 'SUBMITTED' }))
-    : (master.data?.pendingDoctors ?? []).map((d) => ({ ...d, state: 'SUBMITTED' }));
+    : (master.data?.pendingDoctors ?? []).map((d) => ({ ...d, state: d.state ?? 'SUBMITTED' }));
   const unsent = records.filter((r) => !r.deleted && r.status !== 'SYNCED');
+  // Back from Add Doctor (a withdraw or a change), read where each request stands again (2026-11-27).
+  const focused = useRef(false);
+  const { reload: reloadAdded } = added;
+  useFocusEffect(
+    useCallback(() => {
+      if (focused.current && online) reloadAdded();
+      focused.current = true;
+    }, [reloadAdded, online]),
+  );
 
   const canAdd = mayAddDoctor(false, usePublicFlags());
   const loading = !master.loaded;
 
   // One list: pending first (they need attention), then the rest A to Z.
   const rows: { key: string; pending: boolean; name: string; node: ReactNode }[] = [];
-  for (const r of unsent) {
+  for (const r of filter === 'notCalled' ? [] : unsent) {
     const p = r.payload as NewDoctorPayload;
     if (!matches(term, p.name)) continue;
     const refused = r.errorCode === MANAGER_NOT_ALLOWED;
@@ -102,32 +120,37 @@ function MyDoctorsScreen() {
       ),
     });
   }
-  for (const d of notActive) {
+  for (const d of filter === 'notCalled' ? [] : notActive) {
     if (!matches(term, d.name, d.clinicName, d.specialty)) continue;
     const waiting = d.state === 'SUBMITTED' || d.state === 'MANAGER_APPROVED';
     rows.push({
       key: d.id,
       pending: true,
       name: d.name,
+      // A tap opens it (2026-11-28): its form when it can be changed, otherwise where it can be withdrawn; Delete is there too.
       node: (
-        <InfoCard key={d.id}>
-          <View style={styles.row}>
-            <DoctorAvatar name={d.name} photoUrl={d.photoUrl} />
-            <View style={styles.grow}>
-              <ThemedText type="smallBold">{d.name}</ThemedText>
-              <ThemedText type="small" themeColor="textSecondary">
-                {[d.specialty, d.clinicName, whereOf(d)].filter(Boolean).join(' · ')}
-              </ThemedText>
+        <Pressable key={d.id} accessibilityRole="button" accessibilityHint={waiting ? 'Opens it, to withdraw' : 'Opens it, to change or delete'} onPress={() => router.push({ pathname: '/add-doctor', params: { edit: d.id } })}>
+          <InfoCard>
+            <View style={styles.row}>
+              <DoctorAvatar name={d.name} photoUrl={d.photoUrl} />
+              <View style={styles.grow}>
+                <ThemedText type="smallBold">{d.name}</ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">
+                  {[d.specialty, d.clinicName, whereOf(d)].filter(Boolean).join(' · ')}
+                </ThemedText>
+              </View>
+              <Pill text={waiting ? 'Pending' : 'Not approved'} accent="red" />
             </View>
-            <Pill text={waiting ? 'Pending' : 'Not approved'} accent="red" />
-          </View>
-          <ThemedText type="small" themeColor={waiting ? 'textSecondary' : 'danger'}>{STATE_TEXT[d.state] ?? d.state}</ThemedText>
-        </InfoCard>
+            <ThemedText type="small" themeColor={waiting ? 'textSecondary' : 'danger'}>{STATE_TEXT[d.state] ?? d.state}</ThemedText>
+            <ThemedText type="small" themeColor="primary">{waiting ? 'Tap to withdraw it →' : 'Tap to change or delete it →'}</ThemedText>
+          </InfoCard>
+        </Pressable>
       ),
     });
   }
   for (const d of master.data?.doctors ?? []) {
     if (!matches(term, d.name, d.clinicName, d.specialty, d.phone)) continue;
+    if (filter === 'notCalled' && !notCalled.has(d.id)) continue;
     rows.push({
       key: d.id,
       pending: false,
@@ -144,6 +167,7 @@ function MyDoctorsScreen() {
             </View>
             <Pill text={d.visitFrequency ? `${d.visitFrequency} a month` : 'No target'} accent={d.visitFrequency ? 'green' : 'slate'} />
           </View>
+          {notCalled.has(d.id) ? <ThemedText type="small" themeColor="danger">Not called this month</ThemedText> : null}
           {d.phone ? <PrimaryButton label={d.phone} variant="text" onPress={() => void Linking.openURL(`tel:${d.phone}`)} style={styles.phone} /> : null}
         </InfoCard>
       ),
@@ -172,10 +196,19 @@ function MyDoctorsScreen() {
       </View>
 
       <TextField label="Search by name, clinic, speciality or phone" value={search} onChangeText={setSearch} autoCapitalize="none" autoCorrect={false} />
+      <ChoiceChips
+        options={[
+          { value: 'all', label: 'All' },
+          { value: 'notCalled', label: coverage.data ? `Not called this month · ${coverage.data.notVisited.length}` : 'Not called this month' },
+        ]}
+        value={filter}
+        onChange={setFilter}
+      />
+      {filter === 'notCalled' && !coverage.data ? <Notice tone="info">{online ? 'Loading…' : 'Connect to the internet once to see who you haven’t called this month.'}</Notice> : null}
 
       {loading ? <Skeleton cards={3} lines={2} /> : null}
       {master.loaded && !master.data ? <Notice tone="info">Connect to the internet once so your doctors can load.</Notice> : null}
-      {master.data && rows.length === 0 ? <Notice tone="info">{term ? 'No doctor matches that search.' : 'No doctors are assigned to you yet.'}</Notice> : null}
+      {master.data && rows.length === 0 && (filter === 'all' || coverage.data) ? <Notice tone="info">{term ? 'No doctor matches that search.' : filter === 'notCalled' ? 'You have called every doctor this month.' : 'No doctors are assigned to you yet.'}</Notice> : null}
       {rows.length > 0 ? <ThemedText type="small" themeColor="textSecondary">{`Total ${rows.length} doctors${term ? ' found' : ''}`}</ThemedText> : null}
       {visible.map((r, i) => (
         <NumberedRow key={r.key} n={i + 1}>

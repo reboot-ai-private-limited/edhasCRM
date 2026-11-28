@@ -23,7 +23,7 @@ export interface DailyPlan extends PlanDay {
    * while the day is as the Monthly Plan wrote it, and for a day that never came from one. The approver sees "changed from monthly".
    */
   plannedFrom: PlanDay | null;
-  /** The doctors to call this day — the MR's picks plus missed calls carried over. Calls due = its length. */
+  /** The doctors to call this day — the MR's picks (a manager's: their work-with people's). Calls due = its length. */
   doctors: PlannedDoctor[];
   /** Oldest first. */
   amendments: PlanAmendment[];

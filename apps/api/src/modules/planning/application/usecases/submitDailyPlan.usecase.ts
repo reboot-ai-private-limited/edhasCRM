@@ -28,6 +28,7 @@ export class SubmitDailyPlanUseCase {
     if (!found || found.userId !== userId) throw AppError.notFound('No such plan.');
     await assertMonthlyApproved(this.monthlyApproved, userId, found.planDate);
     if (this.monthly) await assertRoutesMatchTourPlan(this.monthly, found.userId, found.planDate, found.routeIds, found.workingType);
+    await this.deadlines.assertNotAhead(found.planDate);
     let plan = found;
 
     // A manager's doctors are their work-with people's approved picks, refreshed here (2026-11-27). Only a plan that can still

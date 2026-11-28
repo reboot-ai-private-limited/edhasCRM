@@ -131,6 +131,7 @@ export function buildPlanningContainer(
       monthly: listMonthly,
       offDays,
       users,
+      windows: (userId, planMonth) => views.monthWindow(userId, planMonth),
     }),
   );
   let dayReported: DayReportedCheck = async () => {

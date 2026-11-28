@@ -31,6 +31,8 @@ type Props = {
    * greyed out and can't be ticked; one already ticked can still be unticked.
    */
   tooSoon?: (doctorId: string) => { short: string } | null;
+  /** Doctors already called on the plan's day (2026-11-28): left off the list, named in one line under it. The plan itself keeps them. */
+  calledIds?: Set<string>;
 };
 
 /**
@@ -40,7 +42,7 @@ type Props = {
  * A manager picks their own doctors or anyone's in their downline, but (2026-11-17, dailyplan.md §1b) only those on the day's chosen routes.
  * That list can be long, so it opens as a search (by doctor or MR), and what is picked shows below as rows that can be unticked.
  */
-export function PlanDoctorsPicker({ routeIds, toPlaceId, limitToRoutes, onlyIds, picked, onChange, disabled, readOnly, tooSoon }: Props) {
+export function PlanDoctorsPicker({ routeIds, toPlaceId, limitToRoutes, onlyIds, picked, onChange, disabled, readOnly, tooSoon, calledIds }: Props) {
   const theme = useTheme();
   const master = useCachedSource<FieldMasterDataSnapshot>('fieldMasterData');
   const territory = useCachedSource<TerritorySnapshot>('territory');
@@ -93,6 +95,11 @@ export function PlanDoctorsPicker({ routeIds, toPlaceId, limitToRoutes, onlyIds,
 
   if (readOnly && pickRows.length === 0) return null;
 
+  // Called already: off the list. The ticked ones are named below, so they don't seem lost.
+  const called = (id: string) => calledIds?.has(id) ?? false;
+  const shownPicks = pickRows.filter((r) => !called(r.id));
+  const calledNames = pickRows.filter((r) => picked.includes(r.id)).filter((r) => called(r.id)).map((r) => r.name);
+
   const toggle = (id: string) => onChange(picked.includes(id) ? picked.filter((p) => p !== id) : [...picked, id]);
 
   // Its own column with a gap: inside a wrapper (such as a form field) the rows would otherwise sit flush against each other.
@@ -124,7 +131,7 @@ export function PlanDoctorsPicker({ routeIds, toPlaceId, limitToRoutes, onlyIds,
         </ThemedText>
       ) : null}
 
-      {pickRows.map((r) => {
+      {shownPicks.map((r) => {
         const selected = picked.includes(r.id);
         const soon = tooSoon?.(r.id) ?? null;
         // Too soon after a visit: can't be ticked, but a tick already there can be taken off.
@@ -163,6 +170,11 @@ export function PlanDoctorsPicker({ routeIds, toPlaceId, limitToRoutes, onlyIds,
           </Pressable>
         );
       })}
+      {calledNames.length > 0 ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          {`${calledNames.length} already called ${readOnly ? 'that day' : 'today'}: ${calledNames.join(', ')}`}
+        </ThemedText>
+      ) : null}
     </View>
   );
 }
@@ -180,5 +192,5 @@ const styles = StyleSheet.create({
   },
   disabled: { opacity: 0.6 },
   box: { width: 24, height: 24, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
-  text: { flex: 1 },
+  text: { flex: 1, gap: 2 },
 });
