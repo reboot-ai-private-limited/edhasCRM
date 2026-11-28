@@ -1,3 +1,4 @@
+import type { RouteSummary } from './domain/routeView.js';
 import { Router } from 'express';
 import type { ConfigReader } from '@/shared/config/readConfig.js';
 import { RouteTypeRules } from './application/usecases/routeTypeRules.js';
@@ -137,8 +138,10 @@ export function buildTerritoryContainer(users: UserDirectoryPort & ManagerDirect
   const importHierarchy = new ImportHierarchyUseCase(zoneRepository, hqRepository, placeRoutes);
   const importRoutes = new ImportRoutesUseCase(hqRepository, placeRepository, routeRepository, placeRoutes);
   const searchPlaces = makeSearchPlacesController(new SearchPlacesUseCase(placeSearch));
+  // Where each person is based, remembered for a minute; dropped at once when their HQ changes (2026-11-27).
+  const userTerritory = new GetUserTerritoryUseCase(userHqRepository, hqRepository);
   const userHq = {
-    set: new SetUserHqUseCase(userHqRepository, hqRepository, users, transactions),
+    set: new SetUserHqUseCase(userHqRepository, hqRepository, users, transactions, (userId) => userTerritory.forget(userId)),
     get: new GetUserHqUseCase(userHqRepository, hqRepository),
   };
 
@@ -147,17 +150,15 @@ export function buildTerritoryContainer(users: UserDirectoryPort & ManagerDirect
   const managerCoverage = {
     get: getCoverage,
     set: setCoverage,
-    territory: new GetUserTerritoryUseCase(userHqRepository, hqRepository),
+    territory: userTerritory,
     extend: new ExtendManagerTerritoryUseCase(getCoverage),
     gaps: new GetTerritoryGapsUseCase(),
   };
   const teamTerritory = new GetTeamTerritoryUseCase(users, getCoverage, hqRepository, zoneRepository, routeRepository);
   const managerCandidates = new ListManagerCandidatesUseCase(users, userHqRepository, hqRepository);
 
-  return {
-    contract: {
-      // A deleted item is still read by history (calls, plans, TA, reports) through its archive row, shown as inactive: reads work, new writes refuse it.
-      getRoute: async (routeId) => {
+  // A deleted item is still read by history (calls, plans, TA, reports) through its archive row, shown as inactive: reads work, new writes refuse it.
+  const getRoute = async (routeId: string): Promise<RouteSummary | null> => {
         const live = await getRouteSummary.execute(routeId);
         if (live) return live;
         const gone = await deletionStore.findArchived('ROUTE', routeId);
@@ -177,7 +178,20 @@ export function buildTerritoryContainer(users: UserDirectoryPort & ManagerDirect
               status: 'inactive',
             }
           : null;
-      },
+  };
+  /** Many routes in two queries (2026-11-27); any not found live (deleted) falls back to `getRoute`'s archive read. */
+  const getRoutes = async (routeIds: string[]): Promise<RouteSummary[]> => {
+    const ids = [...new Set(routeIds)].filter((id) => /^[a-f\d]{24}$/i.test(id));
+    const live = ids.length > 0 ? await toRouteSummaries(hqRepository, await routeRepository.findByIds(ids)) : [];
+    const found = new Set(live.map((r) => r.id));
+    const gone = (await Promise.all(ids.filter((id) => !found.has(id)).map(getRoute))).filter((r): r is RouteSummary => r !== null);
+    return [...live, ...gone];
+  };
+
+  return {
+    contract: {
+      getRoute,
+      getRoutes,
       listRoutesForUser: (userId) => listRoutesForUser.execute(userId),
       listRoutesForUsers: (userIds) => listRoutesForUsers.execute(userIds),
       listHoldersOfRoutes: (routeIds) => listRoutesForUsers.holders(routeIds),
@@ -219,6 +233,14 @@ export function buildTerritoryContainer(users: UserDirectoryPort & ManagerDirect
         const hq = await userHqRepository.findActive(userId);
         if (!hq) return [];
         return (await placeRepository.list({ hqId: hq.hqId, status: 'active', page: 1, pageSize: 100_000 })).items;
+      },
+      listPlacesByUser: async (userIds) => {
+        const assignments = await userHqRepository.findActiveForUsers(userIds);
+        const hqOf = new Map(assignments.map((a) => [a.userId, a.hqId]));
+        const hqIds = [...new Set(assignments.map((a) => a.hqId))];
+        const lists = await Promise.all(hqIds.map(async (hqId) => [hqId, (await placeRepository.list({ hqId, status: 'active', page: 1, pageSize: 100_000 })).items] as const));
+        const placesOf = new Map(lists);
+        return userIds.map((userId) => ({ userId, places: placesOf.get(hqOf.get(userId) ?? '') ?? [] }));
       },
       listPlacesForUsers: async (userIds) => {
         const hqIds = [...new Set((await userHqRepository.findActiveForUsers(userIds)).map((a) => a.hqId))];
