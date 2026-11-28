@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Hq } from '../../domain/hq.entity.js';
 import type { HqRepositoryPort } from '../../domain/hq.repository.port.js';
+import type { Place } from '../../domain/place.entity.js';
+import type { PlaceRepositoryPort } from '../../domain/place.repository.port.js';
 import type { Route } from '../../domain/route.entity.js';
 import type { RouteAssignment } from '../../domain/routeAssignment.entity.js';
 import type { RouteAssignmentRepositoryPort } from '../../domain/routeAssignment.repository.port.js';
@@ -10,11 +12,16 @@ import type { RouteRepositoryPort } from '../../domain/route.repository.port.js'
 import { AssignRouteUseCase } from './assignRoute.usecase.js';
 import { CreateRouteUseCase } from './createRoute.usecase.js';
 import { GetRoutePathUseCase } from './getRoutePath.usecase.js';
-import { ListRoutesForUserUseCase } from './listRoutesForUser.usecase.js';
+import { ListRoutesForUserUseCase, ListRoutesForUsersUseCase } from './listRoutesForUser.usecase.js';
 import { UpdateHqUseCase } from './updateHq.usecase.js';
 import { UpdateRouteUseCase } from './updateRoute.usecase.js';
 import { UnassignRouteUseCase } from './unassignRoute.usecase.js';
 import { RouteTypeRules } from './routeTypeRules.js';
+import { PlaceRoutes } from './placeRoutes.js';
+import { CreatePlaceUseCase, ListPlacesUseCase, UpdatePlaceUseCase } from './places.usecase.js';
+import { pairKeyOf } from '../../domain/place.entity.js';
+import { ImportRoutesUseCase } from './importRoutes.usecase.js';
+import type { RouteImportRow } from '../../interface/routesImport.csv.js';
 const typeRules = new RouteTypeRules({ get: async (key: string) => ({ EX_STATION_MIN_KM: '15', OUT_STATION_MIN_KM: '50' })[key] ?? '' });
 
 class FakeRoutes implements RouteRepositoryPort {
@@ -41,6 +48,23 @@ class FakeRoutes implements RouteRepositoryPort {
   async listInHq(hqId: string) {
     return [...this.rows.values()].filter((r) => r.hqId === hqId);
   }
+  /** Both ends' places in these HQs (looked up in `places`), or a route not yet migrated whose HQ is one of them. */
+  placesRef: FakePlaces | null = null;
+  async listActiveWithinHqs(hqIds: string[]) {
+    const hqOf = (id: string | null) => (id ? this.placesRef?.rows.get(id)?.hqId : undefined);
+    return [...this.rows.values()].filter(
+      (r) => r.status === 'active' && (r.fromPlaceId ? hqIds.includes(hqOf(r.fromPlaceId) ?? '') && hqIds.includes(hqOf(r.toPlaceId) ?? '') : hqIds.includes(r.hqId)),
+    );
+  }
+  async findByPair(a: string, b: string) {
+    return [...this.rows.values()].find((r) => r.fromPlaceId && r.toPlaceId && pairKeyOf(r.fromPlaceId, r.toPlaceId) === pairKeyOf(a, b)) ?? null;
+  }
+  async listTouchingPlace(placeId: string) {
+    return [...this.rows.values()].filter((r) => r.fromPlaceId === placeId || r.toPlaceId === placeId);
+  }
+  async countActiveTouchingPlace(placeId: string) {
+    return (await this.listTouchingPlace(placeId)).filter((r) => r.status === 'active').length;
+  }
   async create(input: Omit<Route, 'id'>) {
     const row = { ...input, id: `route-${this.nextId++}` };
     this.rows.set(row.id, row);
@@ -48,6 +72,46 @@ class FakeRoutes implements RouteRepositoryPort {
   }
   async update(id: string, input: Partial<Route>) {
     const row = { ...(this.rows.get(id) as Route), ...input };
+    this.rows.set(id, row);
+    return row;
+  }
+}
+
+/** A place on its own, with no route yet: how these tests build up routes one by one (the API itself always adds a place with its route). */
+const rawPlace = (hqId: string, name: string, type: Place['type']) => places.create({ hqId, name, type, isHqTown: false, status: 'active' });
+
+class FakePlaces implements PlaceRepositoryPort {
+  rows = new Map<string, Place>();
+  private nextId = 1;
+  async findById(id: string) {
+    return this.rows.get(id) ?? null;
+  }
+  async findByIds(ids: string[]) {
+    return ids.flatMap((id) => this.rows.get(id) ?? []);
+  }
+  async findByName(hqId: string, name: string) {
+    return [...this.rows.values()].find((p) => p.hqId === hqId && p.name.toLowerCase() === name.toLowerCase()) ?? null;
+  }
+  async findHqTown(hqId: string) {
+    return [...this.rows.values()].find((p) => p.hqId === hqId && p.isHqTown) ?? null;
+  }
+  async list(query: { hqId?: string | undefined }) {
+    const items = [...this.rows.values()].filter((p) => !query.hqId || p.hqId === query.hqId);
+    return { items, total: items.length };
+  }
+  async countActiveOutsideTownInHq(hqId: string) {
+    return [...this.rows.values()].filter((p) => p.hqId === hqId && !p.isHqTown && p.status === 'active').length;
+  }
+  async create(input: Omit<Place, 'id'>) {
+    const row = { ...input, id: `place-${this.nextId++}` };
+    this.rows.set(row.id, row);
+    return row;
+  }
+  async delete(id: string) {
+    this.rows.delete(id);
+  }
+  async update(id: string, input: Partial<Place>) {
+    const row = { ...(this.rows.get(id) as Place), ...input };
     this.rows.set(id, row);
     return row;
   }
@@ -105,32 +169,56 @@ const users: UserDirectoryPort = {
 };
 
 let hqRow: Hq;
+/** Other HQs, for routes that cross from one HQ to another. */
+let otherHqs: Hq[];
 const hqs = {
-  findById: async (id: string) => (id === hqRow.id ? hqRow : null),
-  findByIds: async (ids: string[]) => (ids.includes(hqRow.id) ? [hqRow] : []),
+  findById: async (id: string) => (id === hqRow.id ? hqRow : (otherHqs.find((h) => h.id === id) ?? null)),
+  findByIds: async (ids: string[]) => [hqRow, ...otherHqs].filter((h) => ids.includes(h.id)),
   findByName: async () => null,
+  list: async () => ({ items: [hqRow, ...otherHqs], total: 1 + otherHqs.length }),
   update: async (_id: string, input: Partial<Hq>) => (hqRow = { ...hqRow, ...input }),
 } as unknown as HqRepositoryPort;
 const zones = { findById: async () => ({ id: 'zone-1', name: 'West Bengal', status: 'active' }) } as unknown as ZoneRepositoryPort;
 
 let routes: FakeRoutes;
+let places: FakePlaces;
+let placeRoutes: PlaceRoutes;
 let assignments: FakeAssignments;
 
 beforeEach(() => {
   hqRow = { id: 'hq-1', zoneId: 'zone-1', name: 'SLG-1', status: 'active' };
+  otherHqs = [];
   routes = new FakeRoutes();
+  places = new FakePlaces();
+  routes.placesRef = places;
+  placeRoutes = new PlaceRoutes(places, hqs, routes);
   assignments = new FakeAssignments();
 });
 
-const createRoute = (overrides: Partial<Parameters<CreateRouteUseCase['execute']>[0]> = {}) =>
-  new CreateRouteUseCase(routes, hqs, typeRules).execute({
+type LegacyInput = { hqId: string; destinationName: string; distanceKm: string; type?: 'HQ' | 'EX_STATION' | 'OUT_STATION' | undefined; taPerKmRateOverridePaise?: number | null };
+const newRoute = () => new CreateRouteUseCase(routes, hqs, places, placeRoutes, typeRules);
+/** The older "<HQ> to <destination>" form: it becomes HQ town ↔ a place of that name. */
+const createRoute = (overrides: Partial<LegacyInput> = {}) =>
+  newRoute().execute({ hqId: hqRow.id, destinationName: 'Naxalbari', distanceKm: '12.35', type: 'EX_STATION', ...overrides });
+const updateRoute = () => new UpdateRouteUseCase(routes, hqs, assignments, placeRoutes, typeRules);
+const updateHq = () => new UpdateHqUseCase(hqs, zones, routes, places, placeRoutes);
+/** A route from before Places, not yet migrated: no ends. */
+async function legacyRoute(destinationName = 'Naxalbari', fields: Partial<Route> = {}): Promise<Route> {
+  return routes.create({
     hqId: hqRow.id,
-    destinationName: 'Naxalbari',
-    distanceKm: '12.35',
+    name: `${hqRow.name} to ${destinationName}`,
+    destinationName,
     type: 'EX_STATION',
-    ...overrides,
+    typeSource: 'MANUAL',
+    distanceKm: '12.35',
+    taPerKmRateOverridePaise: null,
+    taFixedPaise: null,
+    fromPlaceId: null,
+    toPlaceId: null,
+    status: 'active',
+    ...fields,
   });
-const updateRoute = () => new UpdateRouteUseCase(routes, hqs, assignments, typeRules);
+}
 
 
 describe('creating a route', () => {
@@ -163,21 +251,9 @@ describe('creating a route', () => {
 });
 
 describe('editing a route', () => {
-  it('a new destination re-makes the name, and refuses one the HQ already has', async () => {
-    const route = await createRoute();
-    await createRoute({ destinationName: 'Dhupguri' });
-    expect(await updateRoute().execute(route.id, { destinationName: 'Matigara' })).toMatchObject({
-      name: 'SLG-1 to Matigara',
-      destinationName: 'Matigara',
-      distanceKm: '12.35',
-    });
-    await expect(updateRoute().execute(route.id, { destinationName: 'dhupguri' })).rejects.toMatchObject({ statusCode: 409 });
-  });
-
-  it('a new km is kept, and the TA rate survives a destination and km edit', async () => {
+  it('keeps a new km and the TA rate', async () => {
     const route = await createRoute({ taPerKmRateOverridePaise: 450 });
-    const edited = await updateRoute().execute(route.id, { destinationName: 'Dhupguri', distanceKm: '40.00' });
-    expect(edited).toMatchObject({ distanceKm: '40.00', taPerKmRateOverridePaise: 450 });
+    expect(await updateRoute().execute(route.id, { distanceKm: '40.00' })).toMatchObject({ distanceKm: '40.00', taPerKmRateOverridePaise: 450 });
   });
 
   it('can set a km on a migrated route that has none', async () => {
@@ -185,38 +261,57 @@ describe('editing a route', () => {
     routes.rows.set(route.id, { ...routes.rows.get(route.id)!, distanceKm: null });
     expect(await updateRoute().execute(route.id, { distanceKm: '18.50' })).toMatchObject({ distanceKm: '18.50' });
   });
+
+  it("refuses a name or type change on a route between places: they come from the places", async () => {
+    const route = await createRoute();
+    await expect(updateRoute().execute(route.id, { type: 'OUT_STATION' })).rejects.toMatchObject({ statusCode: 400 });
+    await expect(updateRoute().execute(route.id, { destinationName: 'Matigara' })).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it('a route not yet migrated: a new destination re-makes the name, and one the HQ already has is refused', async () => {
+    const route = await legacyRoute();
+    await legacyRoute('Dhupguri');
+    expect(await updateRoute().execute(route.id, { destinationName: 'Matigara' })).toMatchObject({ name: 'SLG-1 to Matigara', distanceKm: '12.35' });
+    await expect(updateRoute().execute(route.id, { destinationName: 'dhupguri' })).rejects.toMatchObject({ statusCode: 409 });
+  });
 });
 
 describe('HQ deactivation', () => {
-  it('is refused while the HQ has an active route, allowed once it is inactive', async () => {
+  it('is refused while the HQ has an active route or place, allowed once they are inactive; the HQ town follows', async () => {
     const route = await createRoute();
-    const updateHq = new UpdateHqUseCase(hqs, zones, routes);
 
-    await expect(updateHq.execute(hqRow.id, { status: 'inactive' })).rejects.toMatchObject({
+    await expect(updateHq().execute(hqRow.id, { status: 'inactive' })).rejects.toMatchObject({
       statusCode: 409,
       publicDetails: { activeChildren: 1 },
     });
     await updateRoute().execute(route.id, { status: 'inactive' });
-    await expect(updateHq.execute(hqRow.id, { status: 'inactive' })).resolves.toMatchObject({ status: 'inactive' });
+    await expect(updateHq().execute(hqRow.id, { status: 'inactive' })).rejects.toMatchObject({ statusCode: 409 });
+    await new UpdatePlaceUseCase(places, hqs, routes, placeRoutes).execute(route.toPlaceId!, { status: 'inactive' });
+    await expect(updateHq().execute(hqRow.id, { status: 'inactive' })).resolves.toMatchObject({ status: 'inactive' });
+    expect(await places.findHqTown(hqRow.id)).toMatchObject({ status: 'inactive' });
   });
 });
 
 describe('renaming an HQ', () => {
-  it('re-names all its routes, active or not, and leaves the km alone', async () => {
+  it('re-names its town and all its routes, active or not, migrated or not, and leaves the km alone', async () => {
     const a = await createRoute();
     const b = await createRoute({ destinationName: 'Dhupguri', distanceKm: '40.00' });
+    const old = await legacyRoute('Matigara');
     await updateRoute().execute(b.id, { status: 'inactive' });
 
-    await new UpdateHqUseCase(hqs, zones, routes).execute(hqRow.id, { name: 'SLG-One' });
+    await updateHq().execute(hqRow.id, { name: 'SLG-One' });
 
+    expect(await places.findHqTown(hqRow.id)).toMatchObject({ name: 'SLG-One' });
     expect(routes.rows.get(a.id)).toMatchObject({ name: 'SLG-One to Naxalbari', distanceKm: '12.35' });
     expect(routes.rows.get(b.id)).toMatchObject({ name: 'SLG-One to Dhupguri', distanceKm: '40.00' });
+    expect(routes.rows.get(old.id)).toMatchObject({ name: 'SLG-One to Matigara' });
   });
 
   it('does nothing to the routes when only the status changes', async () => {
     const a = await createRoute();
     await updateRoute().execute(a.id, { status: 'inactive' });
-    await new UpdateHqUseCase(hqs, zones, routes).execute(hqRow.id, { status: 'inactive' });
+    await new UpdatePlaceUseCase(places, hqs, routes, placeRoutes).execute(a.toPlaceId!, { status: 'inactive' });
+    await updateHq().execute(hqRow.id, { status: 'inactive' });
     expect(routes.rows.get(a.id)?.name).toBe('SLG-1 to Naxalbari');
   });
 });
@@ -271,28 +366,55 @@ describe('assignments', () => {
 });
 
 describe('contract reads', () => {
-  it("lists an employee's active routes with the type that drives DA, sorted by name", async () => {
-    const b = await createRoute({ destinationName: 'B route' });
-    const a = await createRoute({ destinationName: 'A route' });
-    const ended = await createRoute({ destinationName: 'Ended route' });
-    const assign = new AssignRouteUseCase(routes, assignments, users);
-    for (const r of [b, a, ended]) await assign.execute(r.id, 'mr-1', 'admin-1');
-    await new UnassignRouteUseCase(assignments).execute(ended.id, 'mr-1', 'admin-1');
+  /** Where people are based (decision-log 2026-11-26): routes come from the HQ, not from assignments. */
+  const based = (rows: Record<string, string>) =>
+    ({
+      findActiveForUsers: async (ids: string[]) => ids.filter((id) => rows[id]).map((id) => ({ userId: id, hqId: rows[id] })),
+      listActiveInHqs: async (hqIds: string[]) => Object.entries(rows).filter(([, h]) => hqIds.includes(h)).map(([userId, hqId]) => ({ userId, hqId })),
+    }) as never;
+  const forUsers = (rows: Record<string, string>) => new ListRoutesForUsersUseCase(based(rows), routes, places, hqs);
 
-    const mine = await new ListRoutesForUserUseCase(assignments, routes, hqs).execute('mr-1');
+  it("an employee's routes are every active route of their HQ, sorted, with the type that drives DA; nobody needs assigning", async () => {
+    await createRoute({ destinationName: 'B route' });
+    await createRoute({ destinationName: 'A route' });
+    const ended = await createRoute({ destinationName: 'Ended route' });
+    await updateRoute().execute(ended.id, { status: 'inactive' });
+
+    const mine = await new ListRoutesForUserUseCase(forUsers({ 'mr-1': 'hq-1' })).execute('mr-1');
     expect(mine.map((r) => r.name)).toEqual(['SLG-1 to A route', 'SLG-1 to B route']);
     expect(mine[0]).toMatchObject({ hqName: 'SLG-1', routeType: 'EX_STATION', distanceKm: '12.35', distanceStatus: 'CALCULATED' });
-    expect(mine[0]).not.toHaveProperty('destination');
+    expect(await new ListRoutesForUserUseCase(forUsers({})).execute('mr-1')).toEqual([]);
   });
 
-  it('gives only the routes assigned: an HQ or Zone covered brings none by itself', async () => {
-    const own = await createRoute({ destinationName: 'Own' });
-    await createRoute({ destinationName: 'Other' });
-    await new AssignRouteUseCase(routes, assignments, users).execute(own.id, 'mr-1', 'admin-1');
-    const names = async (user: string) => (await new ListRoutesForUserUseCase(assignments, routes, hqs).execute(user)).map((r) => r.name);
+  it("a manager's plan gets the routes within their own HQ and their team's HQs, including a route across them, but not one into an HQ outside", async () => {
+    otherHqs = [
+      { id: 'hq-2', zoneId: 'zone-1', name: 'Jalpaiguri', status: 'active' },
+      { id: 'hq-3', zoneId: 'zone-1', name: 'Malbazar', status: 'active' },
+    ];
+    const slg = await placeRoutes.ensureHqTown(hqRow);
+    const jal = await placeRoutes.ensureHqTown(otherHqs[0]!);
+    const mal = await placeRoutes.ensureHqTown(otherHqs[1]!);
+    const maina = await rawPlace('hq-2', 'Mainaguri', 'EX_STATION');
+    await newRoute().execute({ fromPlaceId: jal.id, toPlaceId: maina.id, distanceKm: '20' });
+    await newRoute().execute({ fromPlaceId: slg.id, toPlaceId: maina.id, distanceKm: '65' });
+    await newRoute().execute({ fromPlaceId: slg.id, toPlaceId: mal.id, distanceKm: '60' });
 
-    expect(await names('mr-1')).toEqual(['SLG-1 to Own']);
-    expect(await names('asm-1')).toEqual([]);
+    const team = forUsers({ zsm: 'hq-1', mr: 'hq-2' });
+    expect((await team.execute(['zsm', 'mr'])).map((r) => r.name)).toEqual(['Jalpaiguri to Mainaguri', 'SLG-1 to Mainaguri (Jalpaiguri)']);
+    // The MR alone: only their own HQ.
+    expect((await team.execute(['mr'])).map((r) => r.name)).toEqual(['Jalpaiguri to Mainaguri']);
+  });
+
+  it('who "holds" a route is everyone based in the HQ of either end', async () => {
+    otherHqs = [{ id: 'hq-2', zoneId: 'zone-1', name: 'Jalpaiguri', status: 'active' }];
+    const slg = await placeRoutes.ensureHqTown(hqRow);
+    const maina = await rawPlace('hq-2', 'Mainaguri', 'EX_STATION');
+    const cross = await newRoute().execute({ fromPlaceId: slg.id, toPlaceId: maina.id, distanceKm: '65' });
+    const holders = await forUsers({ zsm: 'hq-1', mr: 'hq-2', other: 'hq-9' }).holders([cross.id]);
+    expect(holders).toEqual([
+      { routeId: cross.id, userId: 'zsm' },
+      { routeId: cross.id, userId: 'mr' },
+    ]);
   });
 
   it("resolves a route's HQ / Zone path and type, and null for an unknown route", async () => {
@@ -309,40 +431,196 @@ describe('contract reads', () => {
 });
 
 
-describe('Route type from km (decision-log 2026-10-05)', () => {
-  const noType = (overrides: Partial<Parameters<CreateRouteUseCase['execute']>[0]> = {}) => createRoute({ type: undefined, ...overrides });
-
-  it('a Route created without a type takes it from the km, as AUTO', async () => {
-    expect(await noType({ distanceKm: '15' })).toMatchObject({ type: 'HQ', typeSource: 'AUTO', typeWarning: null });
-    expect(await noType({ destinationName: 'B', distanceKm: '15.5' })).toMatchObject({ type: 'EX_STATION', typeSource: 'AUTO' });
-    expect(await noType({ destinationName: 'C', distanceKm: '51' })).toMatchObject({ type: 'OUT_STATION', typeSource: 'AUTO' });
+describe('Route type from km (decision-log 2026-10-05), on the older create form', () => {
+  it("a new destination's place takes its type from the km when none is given; an existing place keeps its own", async () => {
+    expect(await createRoute({ type: undefined, distanceKm: '15' })).toMatchObject({ type: 'HQ', typeWarning: null });
+    expect(await createRoute({ destinationName: 'B', type: undefined, distanceKm: '15.5' })).toMatchObject({ type: 'EX_STATION' });
+    expect(await createRoute({ destinationName: 'C', type: undefined, distanceKm: '51' })).toMatchObject({ type: 'OUT_STATION' });
+    expect(await places.findByName(hqRow.id, 'C')).toMatchObject({ type: 'OUT_STATION', isHqTown: false });
   });
+});
 
-  it('a chosen type is kept as MANUAL; if the km disagrees there is a warning and no refusal', async () => {
-    const route = await createRoute({ type: 'HQ', distanceKm: '30' });
-    expect(route).toMatchObject({ type: 'HQ', typeSource: 'MANUAL' });
-    expect(route.typeWarning).toContain('suggests Ex-station');
-    expect((await createRoute({ destinationName: 'Agrees', type: 'EX_STATION', distanceKm: '30' })).typeWarning).toBeNull();
-  });
-
-  it('an AUTO Route follows a km edit, a MANUAL one does not', async () => {
-    const auto = await noType({ distanceKm: '10' });
-    const manual = await createRoute({ destinationName: 'Manual', type: 'HQ', distanceKm: '10' });
-    const movedAuto = await updateRoute().execute(auto.id, { distanceKm: '60' });
+describe('a route not yet migrated keeps the km-driven type rules', () => {
+  it('an AUTO route follows a km edit, a MANUAL one does not (with a warning)', async () => {
+    const auto = await legacyRoute('Auto', { type: 'HQ', typeSource: 'AUTO', distanceKm: '10' });
+    const manual = await legacyRoute('Manual', { type: 'HQ', distanceKm: '10' });
+    expect(await updateRoute().execute(auto.id, { distanceKm: '60' })).toMatchObject({ type: 'OUT_STATION', typeSource: 'AUTO' });
     const movedManual = await updateRoute().execute(manual.id, { distanceKm: '60' });
-    expect(movedAuto).toMatchObject({ type: 'OUT_STATION', typeSource: 'AUTO' });
     expect(movedManual).toMatchObject({ type: 'HQ', typeSource: 'MANUAL' });
     expect(movedManual.typeWarning).toContain('suggests Out-station');
   });
 
-  it('choosing a type makes a Route MANUAL; typeSource AUTO hands it back to the km', async () => {
-    const route = await noType({ distanceKm: '30' });
+  it('choosing a type makes it MANUAL; typeSource AUTO hands it back to the km', async () => {
+    const route = await legacyRoute('X', { distanceKm: '30' });
     expect(await updateRoute().execute(route.id, { type: 'OUT_STATION' })).toMatchObject({ type: 'OUT_STATION', typeSource: 'MANUAL' });
     expect(await updateRoute().execute(route.id, { typeSource: 'AUTO' })).toMatchObject({ type: 'EX_STATION', typeSource: 'AUTO', typeWarning: null });
   });
+});
 
-  it('a type change leaves the km alone', async () => {
-    const route = await createRoute();
-    expect(await updateRoute().execute(route.id, { type: 'OUT_STATION' })).toMatchObject({ type: 'OUT_STATION', distanceKm: '12.35' });
+describe('places and routes between them (decision-log 2026-11-26)', () => {
+  const addPlace = (name: string, type: Place['type'], hqId = hqRow.id) => rawPlace(hqId, name, type);
+  const town = () => placeRoutes.ensureHqTown(hqRow);
+  const updatePlace = () => new UpdatePlaceUseCase(places, hqs, routes, placeRoutes);
+
+  it('names a route "From to To", types it by the farther end, and stores the TA choice', async () => {
+    const [from, to] = [await town(), await addPlace('Dhupguri', 'OUT_STATION')];
+    const route = await newRoute().execute({ fromPlaceId: from.id, toPlaceId: to.id, distanceKm: '45', taFixedPaise: 20000 });
+    expect(route).toMatchObject({
+      hqId: 'hq-1',
+      name: 'SLG-1 to Dhupguri',
+      type: 'OUT_STATION',
+      fromPlaceId: from.id,
+      toPlaceId: to.id,
+      taFixedPaise: 20000,
+      taPerKmRateOverridePaise: null,
+      typeWarning: null,
+    });
+  });
+
+  it('one route per pair, whichever way round; never a place to itself; never both a rate and a fixed amount', async () => {
+    const [a, b] = [await town(), await addPlace('Mainaguri', 'EX_STATION')];
+    await newRoute().execute({ fromPlaceId: a.id, toPlaceId: b.id, distanceKm: '20' });
+    await expect(newRoute().execute({ fromPlaceId: b.id, toPlaceId: a.id, distanceKm: '20' })).rejects.toMatchObject({ statusCode: 409 });
+    await expect(newRoute().execute({ fromPlaceId: a.id, toPlaceId: a.id, distanceKm: '1' })).rejects.toMatchObject({ statusCode: 400 });
+    const c = await addPlace('Chalsa', 'EX_STATION');
+    await expect(
+      newRoute().execute({ fromPlaceId: a.id, toPlaceId: c.id, distanceKm: '5', taPerKmRateOverridePaise: 400, taFixedPaise: 100 }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it('a route into another HQ is out-station and names that HQ in brackets, but not for an HQ town', async () => {
+    otherHqs = [{ id: 'hq-2', zoneId: 'zone-1', name: 'Jalpaiguri', status: 'active' }];
+    const mainaguri = await addPlace('Mainaguri', 'EX_STATION', 'hq-2');
+    const jalpaiguri = await placeRoutes.ensureHqTown(otherHqs[0]!);
+    const from = await town();
+    expect(await newRoute().execute({ fromPlaceId: from.id, toPlaceId: mainaguri.id, distanceKm: '65' })).toMatchObject({
+      name: 'SLG-1 to Mainaguri (Jalpaiguri)',
+      type: 'OUT_STATION',
+    });
+    expect(await newRoute().execute({ fromPlaceId: from.id, toPlaceId: jalpaiguri.id, distanceKm: '45' })).toMatchObject({ name: 'SLG-1 to Jalpaiguri' });
+  });
+
+  it('renaming or re-typing a place re-makes its routes; the HQ town itself cannot be edited', async () => {
+    const [from, to] = [await town(), await addPlace('Naxal', 'HQ')];
+    const route = await newRoute().execute({ fromPlaceId: from.id, toPlaceId: to.id, distanceKm: '25' });
+    await updatePlace().execute(to.id, { name: 'Naxalbari', type: 'EX_STATION' });
+    expect(routes.rows.get(route.id)).toMatchObject({ name: 'SLG-1 to Naxalbari', destinationName: 'Naxalbari', type: 'EX_STATION' });
+    await expect(updatePlace().execute(from.id, { name: 'Other' })).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it('a place with an active route cannot be deactivated; a route cannot come back while a place is inactive', async () => {
+    const [from, to] = [await town(), await addPlace('Naxalbari', 'EX_STATION')];
+    const route = await newRoute().execute({ fromPlaceId: from.id, toPlaceId: to.id, distanceKm: '25' });
+    await expect(updatePlace().execute(to.id, { status: 'inactive' })).rejects.toMatchObject({ statusCode: 409 });
+    await updateRoute().execute(route.id, { status: 'inactive' });
+    await updatePlace().execute(to.id, { status: 'inactive' });
+    await expect(updateRoute().execute(route.id, { status: 'active' })).rejects.toMatchObject({ statusCode: 409 });
+  });
+
+  it('setting a fixed amount clears the rate per km, and the other way round', async () => {
+    const [from, to] = [await town(), await addPlace('Naxalbari', 'EX_STATION')];
+    const route = await newRoute().execute({ fromPlaceId: from.id, toPlaceId: to.id, distanceKm: '25', taPerKmRateOverridePaise: 400 });
+    expect(await updateRoute().execute(route.id, { taFixedPaise: 15000 })).toMatchObject({ taFixedPaise: 15000, taPerKmRateOverridePaise: null });
+    expect(await updateRoute().execute(route.id, { taPerKmRateOverridePaise: 500 })).toMatchObject({ taFixedPaise: null, taPerKmRateOverridePaise: 500 });
+  });
+});
+
+describe('importing routes from a CSV (decision-log 2026-11-26)', () => {
+  const row = (line: number, over: Partial<RouteImportRow> = {}): RouteImportRow => ({
+    line,
+    fromHq: 'SLG-1',
+    fromPlace: undefined,
+    fromType: undefined,
+    toHq: 'SLG-1',
+    toPlace: 'Naxalbari',
+    toType: 'EX_STATION',
+    distanceKm: '25',
+    taPerKmRateOverridePaise: null,
+    taFixedPaise: null,
+    ...over,
+  });
+  const importer = () => new ImportRoutesUseCase(hqs, places, routes, placeRoutes);
+
+  beforeEach(async () => {
+    otherHqs = [{ id: 'hq-2', zoneId: 'zone-1', name: 'Jalpaiguri', status: 'active' }];
+    await placeRoutes.ensureHqTown(hqRow);
+    await placeRoutes.ensureHqTown(otherHqs[0]!);
+  });
+
+  it('a dry run writes nothing; the real run makes the missing places and the routes, across HQs', async () => {
+    const rows = [row(2), row(3, { toHq: 'Jalpaiguri', toPlace: 'Mainaguri', toType: 'EX_STATION', distanceKm: '65', taFixedPaise: 30000 })];
+    const dry = await importer().execute(rows, { dryRun: true });
+    expect(dry.created).toEqual({ places: ['SLG-1 / Naxalbari', 'Jalpaiguri / Mainaguri'], routes: ['SLG-1 to Naxalbari', 'SLG-1 to Mainaguri (Jalpaiguri)'] });
+    expect(routes.rows.size).toBe(0);
+
+    await importer().execute(rows, { dryRun: false });
+    expect([...routes.rows.values()].map((r) => [r.name, r.distanceKm, r.taFixedPaise, r.type])).toEqual([
+      ['SLG-1 to Naxalbari', '25', null, 'EX_STATION'],
+      ['SLG-1 to Mainaguri (Jalpaiguri)', '65', 30000, 'OUT_STATION'],
+    ]);
+  });
+
+  it('is safe to repeat: the same km is skipped, a different km is a problem, and nothing is written on a problem', async () => {
+    await importer().execute([row(2)], { dryRun: false });
+    expect((await importer().execute([row(2)], { dryRun: false })).existing).toEqual({ routes: 1 });
+    await expect(importer().execute([row(2, { distanceKm: '30' }), row(3, { toPlace: 'Matigara' })], { dryRun: false })).rejects.toMatchObject({
+      statusCode: 400,
+      publicDetails: { errors: [{ line: 2, message: 'SLG-1 to Naxalbari already exists with 25 km. Change it in the app.' }] },
+    });
+    expect(await places.findByName(hqRow.id, 'Matigara')).toBeNull();
+  });
+
+  it('lists an unknown HQ, a new place without a type and a pair given twice (either way round)', async () => {
+    const result = importer().execute(
+      [
+        row(2, { fromHq: 'Nowhere' }),
+        row(3, { toPlace: 'Dhupguri', toType: undefined }),
+        row(4),
+        row(5, { fromPlace: 'Naxalbari', fromType: 'EX_STATION', toPlace: undefined }),
+      ],
+      { dryRun: true },
+    );
+    await expect(result).rejects.toMatchObject({
+      publicDetails: {
+        errors: [
+          { line: 2, message: 'No HQ called "Nowhere".' },
+          { line: 3, message: '"Dhupguri" is not a place of SLG-1 yet. Give to_type (HQ, EX or OUT) to create it.' },
+          { line: 5, message: 'Naxalbari ↔ SLG-1 is in the file twice (a route serves both ways).' },
+        ],
+      },
+    });
+  });
+});
+
+describe('the Territory page (2026-11-27)', () => {
+  const create = () => new CreatePlaceUseCase(places, hqs, (input) => newRoute().execute(input));
+
+  it('a place always comes with its km from the HQ town: one save makes the place and that route, with its TA', async () => {
+    await placeRoutes.ensureHqTown(hqRow);
+    const made = await create().execute({ hqId: hqRow.id, name: 'Naxalbari', type: 'EX_STATION', distanceKm: '25', taFixedPaise: 35000 });
+    expect(made).toMatchObject({ name: 'Naxalbari' });
+    expect(routes.rows.get(made.routeId)).toMatchObject({ name: 'SLG-1 to Naxalbari', distanceKm: '25', taFixedPaise: 35000 });
+  });
+
+  it('checks first, and if the route still fails no place is left behind', async () => {
+    await expect(create().execute({ hqId: hqRow.id, name: 'Rangapani', type: 'EX_STATION', distanceKm: '10' })).rejects.toMatchObject({ statusCode: 409 });
+    await placeRoutes.ensureHqTown(hqRow);
+    await expect(
+      create().execute({ hqId: hqRow.id, name: 'Rangapani', type: 'EX_STATION', distanceKm: '10', taFixedPaise: 100, taPerKmRateOverridePaise: 400 }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+    const failing = new CreatePlaceUseCase(places, hqs, async () => {
+      throw new Error('boom');
+    });
+    await expect(failing.execute({ hqId: hqRow.id, name: 'Matigara', type: 'HQ', distanceKm: '8' })).rejects.toThrow('boom');
+    expect(await places.findByName(hqRow.id, 'Matigara')).toBeNull();
+    expect(await places.findByName(hqRow.id, 'Rangapani')).toBeNull();
+  });
+
+  it('lists the places that still have no route to their HQ town (older data)', async () => {
+    await placeRoutes.ensureHqTown(hqRow);
+    await create().execute({ hqId: hqRow.id, name: 'Naxalbari', type: 'EX_STATION', distanceKm: '25' });
+    await rawPlace(hqRow.id, 'Rangapani', 'EX_STATION');
+    const missing = await new ListPlacesUseCase(places, routes).execute({ page: 1, pageSize: 20, missingHqTownRoute: true });
+    expect(missing.items.map((p) => p.name)).toEqual(['Rangapani']);
   });
 });

@@ -30,6 +30,13 @@ old one.
 - **Full chain rules:** only the manager whose turn it is can act. **Admin and HR cannot approve in a manager's place** while a manager is still to act (they act only when nobody is left above: a requester with no manager, or a last approver whose manager was since removed). Any rejection is final; the employee edits and resubmits, and it starts again at their own manager. The next manager is the *current* manager of whoever approved last (stored as `lastApproverId`), so a re-org mid-chain is followed. The owning module hears the final answer only. The next manager and the employee are told at each step; the turnaround (`APPROVAL_SLA_DAYS`) restarts at each layer. Applies from the next submission; a request in flight keeps the route it was submitted on.
 - **Not changed:** `APPROVAL_MANAGER_ONLY_KINDS` still relaxes Leave and the daily report; an approval that is always decided by the manager alone is shown greyed out there. Team new-request alerts are unchanged (services are still not in them).
 - **Cost:** a strict chain can strand a request whose approver is away or deactivated, with no Admin override. Reassigning the current approver is the follow-up if it bites.
+## 2026-11-23 — A manager can call on, and sees in the phone's list, the chemists their team holds
+
+- **Decision:** the sync snapshot's `chemists` is the caller's own plus, for a manager, those held by anyone below them (own first; capped at 2,000 so a ZSM/NSM cache stays small). `CallChecks.chemist` accepts a call (and follow-up) on a chemist when the caller is assigned to it or is above any holder, the rule doctors already use. An MR's list and checks are unchanged. Shape unchanged, so no phone change.
+- **Why:** a manager has no chemists assigned to them (since 2026-11-16 a chemist is held by assignment), so the Chemist Call dropdown was empty for every manager.
+- **Replaced:** "the snapshot's chemists is only the ones assigned to me" (`team-visibility.md` §2, `chemists.md` §3a).
+- **Rejected:** sending only the chemists on the manager's plan routes (needs a planning dependency and goes stale when the plan changes); changing the phone to read `/chemists/team` (the phone is not being changed for this).
+- **Cost:** a manager's snapshot grows with the team's chemists, up to the cap.
 
 ## 2026-11-04 — A distributor shows to an employee only when assigned
 
@@ -3039,3 +3046,117 @@ The rule from 2026-10-10 / 2026-11-17 / 2026-11-18 (a doctor planned and not cal
 - Dr Call lists only the day's planned doctors; other doctors go through Follow-up as before.
 - Old `carriedFrom` values in stored Daily Plans are ignored (Mongoose drops the field on the next write); no migration.
 - Not affected: a doctor service "carried out" (done), and a Tour Plan trip carried into next month.
+## 2026-11-26: Places; routes run Place ↔ Place (phase 1 of the one-HQ / From → To redesign)
+
+**Context.** The owner found HQs, routes and the Tour Plan too complex. A route's type was fixed ("HQ to destination"), which is wrong for a manager working in a team member's HQ, and doctors hung on a route, so "p1 → p2" did not show the doctors of "p2". Agreed with the client: every employee has one HQ; routes are no longer handed to people; a Tour Plan day is one From → To, and only along a route Admin has typed (no computed km); a day trip pays the km twice (cap first), going away / moving / returning pay one way, DA is worked out against the employee's own HQ; doctors, chemists and distributors sit on a place. Built in six phases; this is phase 1.
+
+**Decision (phase 1).**
+- **Place** (`places`): a town or station under one HQ, with a type (HQ / Ex / Out) for that HQ's own people. Every HQ has one **HQ town** place (`isHqTown`), named after the HQ, made with it, renamed and (de)activated with it, and not editable on its own. Names unique per HQ, ignoring case. A place with an active route can't be deactivated; an HQ can't be deactivated while it has active places or routes.
+- **Route** gains `fromPlaceId`, `toPlaceId` (one route per pair, whichever way round: `pairKey`, unique) and `taFixedPaise`. Its HQ is the From place's, its name "From to To" (a To place in another HQ gets the HQ in brackets, unless it is an HQ town), its type the farther end's, or Out-station across HQs. Name and type follow the places: a place rename or re-type re-makes its routes; they can't be edited on the route. A route needs two different places.
+- **TA on a route** is one of: each grade's rate (default), its own rate per km (`taPerKmRateOverridePaise`, as before), or a **fixed amount** for the day (`taFixedPaise`: paid as typed, never doubled or capped). Setting one clears the other. Until phase 5 the current TA rule applies, with the fixed amount used when that route is the day's longest.
+- The older create form (`hqId` + `destinationName`) is still accepted: it becomes HQ town ↔ a place of that name. Routes not yet migrated keep the old km-driven type rules.
+- **CSV import of routes** (`POST /api/territory/import/routes`): from_hq, from_place, to_hq, to_place, km, optional from_type / to_type (to create a missing place), ta_rate, ta_fixed (₹). All-or-nothing; same km = skipped; different km = a problem.
+- Permanent delete of an HQ or Zone also removes its places and any route of another HQ that ends at them.
+- Web: **Places** page (Territory), route form with From / To pickers and the TA choice, routes list with From / To / TA columns, a place filter and "Upload CSV".
+
+**Needs a migration: yes.** `pnpm --filter @edhas/api migrate:places` (dry run), then `-- --apply` (mongodump first in production). It makes the HQ towns and one place per (HQ, destination), and links every route as HQ town ↔ place, keeping ids, names, km and rates. A route "X to X" (work inside the HQ town) becomes town ↔ town and is kept for old plans and doctors. Safe to repeat. Run before using the new screens.
+
+**Not yet (later phases):** one HQ per employee and routes by HQ instead of assignments (2), doctors / chemists / distributors on places (3), Tour Plan From → To (4), the new TA/DA rule (5), the phone (6).
+
+## 2026-11-26: One HQ for every designation; routes come from the HQ (phase 2)
+
+**Decision.**
+- **Every field employee, MR to NSM, is based in exactly one HQ** (their main HQ, `UserHqAssignment`). It is what TA/DA is measured against: a manager working in a team member's HQ is out-station there, whatever they can plan.
+- **Routes are no longer handed to people.** The routes someone can plan are the active routes whose both ends are places of their HQ (`listRoutesForUser`). For a manager's plan, Planning already asks for the manager plus everyone below them (`listRoutesForUsers`), which now means the routes within their own HQ and their team's HQs, including a route from their HQ into a team HQ. "Who holds a route" (`listHoldersOfRoutes`, used for Works with) is everyone based in the HQ of either end. A route not yet migrated to places counts for its HQ.
+- **Coverage is reduced to the one HQ.** `GET /users/:id/coverage` answers the main HQ and its Zone; `PUT` takes exactly one HQ (zones alone or several HQs are refused), makes it the main HQ and replaces the stored coverage with it. Holidays follow the main HQ only (`getUserTerritory`). Extending a manager's territory and team gaps answer "nothing to add" (kept for older clients).
+- **Manager candidates** hide nobody for where they are based; within a level, those based in the employee's HQ or its Zone come first (`covers`), the rest `none`.
+- **New employee:** the Work step asks for one HQ for every designation and no routes; finalizing assigns that HQ only.
+- Web: the employee page's Territory card is an **HQ** card (one picker, "Not set" warned); the Routes card lists the routes of their HQ, read-only; a route's page says who can plan it instead of listing assigned MRs; the manager picker no longer offers to extend territory; "Territory gaps" is gone from Employees.
+
+**Needs a migration:** no. Route assignments and old coverage stay stored as history and are not read. **Check before deploying:** field employees with no HQ get no routes until Admin sets one (locally: 5 of 46, two NSMs, an RSM and two MRs). Old phones keep working: they receive the same route lists, just larger.
+
+## 2026-11-26: Doctors, chemists and distributors sit on places (phase 3)
+
+**Decision.**
+- **Doctor and Chemist get `placeId`**, the place they sit at. Their `routeId` stays, as the route they are reached by, for the readers that still go by routes until the Tour Plan reads places (phase 4: plan doctors, calls, team views). For a record placed by place it is the place's **anchor route**: the active route between the place and its HQ town (for the HQ town itself, town ↔ town), else any active route touching it. A place with no active route can't take a record yet ("Add a route to it under Territory → Routes first").
+- **Writes take a place, or a route from an older client** (the phone): a route means its To place (`resolvePlace`). Admin create/edit, MR-added doctors and chemists (`POST /doctors/added`, `/chemists/added`, the sync push) all accept `placeId` or `routeId`.
+- **Who may hold or add one follows the HQ**, not routes: an MR sees their assigned doctors on places of the HQ they are based in (`DOCTOR_VISIBILITY_FOLLOWS_ROUTE`, name kept); a doctor can be assigned, approved onto, or handed over to someone based in its place's HQ; an employee adds a doctor or chemist only on a place of their HQ (the phone's refusal still names `routeId`, so its message is unchanged). The manager's team list flags a doctor whose MR's HQ lacks its place (`routeNotHeld`, name kept).
+- **Distributor gets `placeIds`** beside Zones and HQs (its `routeIds` stay as stored). Coverage, "serves where the employee works" (now the employee's HQ, its Zone, places and routes) and the list filters read places; the phone's snapshot still gets concrete `routeIds` (places add their anchor routes).
+- Lists filter by `placeId` (doctors, chemists, distributors, assigned doctors); the sync snapshot carries `placeId` / `placeIds` (optional, so old phones are unaffected).
+- Web: doctor and chemist forms pick a **Place**; the Doctors and Chemists lists show and filter by place; assigning a doctor searches field employees (the server refuses anyone not based in the place's HQ); the distributor coverage picker is Zone → HQ → **places**.
+
+**Needs a migration: yes.** After `migrate:places`: `pnpm --filter @edhas/api migrate:outlet-places` (dry run), then `-- --apply`. Each doctor and chemist takes its route's To place; each distributor's routes become places. Records whose route has no place (deleted, or not migrated) are listed to fix by hand. Safe to repeat. Locally: 1370 doctors, 71 chemists, nothing unplaced.
+
+## 2026-11-26: A Tour Plan day is one From → To (phase 4)
+
+**Decision.**
+- A field day (field work, doctor campaign) stores **`fromPlaceId` and `toPlaceId`** (Monthly Plan entry, Daily Plan, `PlanDay`). The server finds the **typed route between them** (`PlanPlaces.normalize`, whichever way it was typed) and keeps it as the day's `routeIds`, so TA/DA and reports keep reading routes until phase 5. **From = To** is a day spent at one place: no route. Two places with no typed route are refused ("Ask Admin to add one").
+- **Older phones** keep sending `routeIds`: a single route means its two places (as typed: an HQ-town route reads as HQ town → place); several routes stay a route-only day as before. Days from before keep their routes and trips.
+- **Who may plan where:** both places must be in the owner's HQ, or for a manager also in the HQ of anyone below them (`PlanSubmitter.validateDays`, against `listPlacesForUsers`). The route check is unchanged.
+- **Doctors of the day are the ones at its To place** (`CarryOver.compose`; route-only days still use their routes). A manager's "Works with" on a day at one place counts whoever holds the route that reaches it.
+- **Trips** (`returnDate`, stay and return days) are not offered on a From → To day: the days themselves say where the person is. Older days keep theirs.
+- New reads for the pickers: `GET /planning/places?userId=` (the places the plan can go to, with HQ names) and `GET /planning/destinations?fromPlaceId=&userId=` (staying at From, plus every place a typed route reaches, with its km). The owner, managers above them, Admin and HR.
+- The Tour Plan Excel shows From and To as place names and the To place's type; the phone's sync snapshot carries the places (optional fields).
+- Web: Admin/HR/manager editing a Tour Plan (approvals) pick **From** and **To**; the next day's From starts at the previous day's To; route-only days still show their routes until changed.
+
+**Needs a migration:** no. **Deploy with phase 5:** a From = To day has no route, and only the phase 5 TA/DA reads places, so ship them together. Managers' route-based team pickers (`/team-routes`, `/daily/route-options`) stay for the phone until phase 6.
+
+## 2026-11-26: TA/DA of a From → To day, against the employee's own HQ (phase 5)
+
+**Decision.** A day planned From → To is paid by `calculatePlaceTaDa` (Field Activity), measured against the HQ the employee is based in. A place is **away** when it is outside that HQ, or an out-station place of it:
+
+| Day | TA | DA |
+|---|---|---|
+| **Day trip**: neither place away (home the same night) | the route's km **× 2**; none when To is an HQ place | To's type (HQ / Ex) |
+| **Going or moving away**: To away | the route's km, one way | Out-station |
+| **Staying**: From = To, away | none | Out-station |
+| **Return**: From away, To not | the route's km, one way | Ex-station |
+
+- km: `min(km, TA_MAX_KM)` first, then × 2 on a day trip, rounded half up to whole paise **once** (so 10.67 km at ₹7.50 is ₹80.03 one way and ₹160.05 there and back). Rate: the route's own per-km rate, else the grade's.
+- A route with a **fixed TA** pays it as typed: never doubled or capped.
+- A day at one home-side place (From = To, not away) is a day trip on the route that reaches it (its anchor route).
+- A route with no km is a ₹0 TA row flagged `distanceFlag`. A doctor campaign earns DA only; a strike nothing; meetings and conferences have no places and keep HQ DA.
+- A manager working in a team member's HQ is always out-station there; the day back to their own HQ is the return day.
+- **Older days** (route lists, trips) keep the route rule (`calculateTaDa`), as does any day whose places or the employee's HQ can't be found.
+- Generated, as before, once when the daily report passes the manager; only from then on (days already approved keep their rows).
+- Web: the route form's "What this route pays" shows TA one way and for a day trip, and the new notes.
+
+**Needs a migration:** no. Ships with phase 4.
+
+## 2026-11-26: The phone plans From → To (phase 6)
+
+**Decision.**
+- The Tour Plan day form (own month, and a manager editing someone's) picks **From** and **To** instead of ticking routes (`FromToField`). An MR's lists come offline from the `territory` pull, which now carries `places` (the HQ's places, HQ town first) and each route's `fromPlaceId` / `toPlaceId`; a manager's (team HQs too) and someone else's come from `GET /planning/places` and `/planning/destinations`. To offers only places a typed route reaches, with its km, and "Stay at From". Trips are not offered on such a day; older days show their routes until From and To are chosen.
+- A new day's From starts at the HQ town at the start of the month and after a day trip, otherwise where the last day ended.
+- The Daily Plan offers the doctors at the day's To place; the day is shown as "From → To" / "At <place>" on the month, the day card and Today.
+- No app-version gate exists, and none is needed: older phones keep working (a single route they send becomes its two places; doctors keep their `routeId`).
+- Contract: `docs/mobile/monthlyplan.md` §10, `dailyplan.md` ("From → To days"), `team-visibility.md` ("One HQ, places").
+
+**Needs a migration:** no. Ships after phases 1–5 (server first).
+
+## 2026-11-27: One Territory page
+
+**Context.** Zones, HQs, Places and Routes were four pages: setting up one HQ meant visiting all four, and nothing showed which places still had no route.
+
+**Decision.**
+- One sidebar item, **Territory** (`/territory`). *By HQ*: Zones and their HQs on the left (search, add zone, add HQ in a zone, rename / deactivate / delete); the chosen HQ on the right with its **places** (HQ town first; each with the km and TA of its route from the HQ town, or "⚠ No route [Add km]") and its **other routes** (place ↔ place inside the HQ, and to or from other HQs). *All routes*: the company-wide list (search, filters, CSV upload). With no HQ chosen, the page lists the HQs whose places still lack a route.
+- **A place is always added with its km from the HQ town** (required, with the TA choice), and that route is made in the same save (`POST /territory/places` with `distanceKm`, `taPerKmRateOverridePaise` / `taFixedPaise`). Everything is checked first; if the route is still refused, the place is removed again and the error returned — no place exists without the route it is planned by.
+- **One way to make any other route: "+ Route"** (`AddRouteDialog`, with the pay preview) — in an HQ (From = its places) and on All routes (From = any place). The separate New route page is gone (`/routes/new` redirects to All routes); "Add a route from here" is gone. A place left without its HQ-town route (older data) shows "No route" and opens the same dialog, both ends chosen. Rename / re-type a place is edit-only (`PlaceFormDialog`).
+- The Zones list: a search over zone and HQ names on top (a matching zone shows all its HQs), Expand all / Collapse all, zones closed except the chosen HQ's, and no scroll of its own. The sidebar shows one "Territory" item with no section heading.
+- Searchable dropdowns inside dialogs are drawn on the dialog itself, so the dialog's scrolling body no longer hides them (e.g. the Zone in "New HQ").
+- `GET /territory/routes?touchingHqId=`: routes with either end at a place of the HQ. `GET /territory/places?missingHqTownRoute=true`: active places with no active route to their HQ town.
+- `/zones`, `/hqs` and `/places` redirect to `/territory`; `/routes` to the All routes tab with its filters; `/routes/new` and `/routes/:id` stay.
+
+**Needs a migration:** no.
+
+## 2026-11-27: Territory page — pay charts, text actions, one route dialog
+
+**Decision.**
+- **One compact dialog for a place and its route** (`PlaceRouteDialog`, the "New route" layout: normal width, fields stacked) replaces the route page and the place edit dialog. **View** opens it read-only with an **Edit** button; the row's **Edit** opens it in edit mode. For a place's own route from its HQ town, the place's name and type are edited there with the km and TA; other routes show their type read-only (it comes from their places). Deactivate / Delete sit under the chart. `/routes/<id>` redirects to `/territory?tab=routes&route=<id>` (`&edit=1` for edit mode).
+- **"+ Place" sets the type from the km** (the server's ex/out-station limits) until the user picks one by hand; km comes before type in the form.
+- **Row actions are words** (`ActionLinks`: "View · Edit · Deactivate"), accent for ordinary actions and red for deactivate / delete, instead of the "⋯" menu, in the Places table, Other routes and All routes. The narrow Zones/HQs tree keeps its "⋯".
+- **The HQ town is 0 km, no TA**; its View shows what a day in the town pays (the HQ DA). "+ Place" shows the same pay chart, live, for the route it makes (the place's own type).
+- **All routes filters:** Search, Zone → HQ (the HQ list follows the zone; choosing an HQ sets its zone), Type, Status (Active unless changed), and Clear filters. The "Any place" filter is gone.
+- **Routes from an HQ town to itself are removed** (`migrate:drop-town-routes`): a day at one place needs no route, and an HQ place pays no TA (`calculatePlaceTaDa`), so no pay changes. Each goes through the normal permanent delete (history keeps its name from the archive); doctors and chemists on one move to another active route of that place first. New ones were already refused.
+
+**Needs a migration:** yes — `pnpm --filter @edhas/api migrate:drop-town-routes` (dry run), then with `-- --apply`. Safe to repeat.

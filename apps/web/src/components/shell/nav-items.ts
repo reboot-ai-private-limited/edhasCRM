@@ -4,7 +4,6 @@ import {
   Banknote,
   Calculator,
   CalendarRange,
-  Building2,
   CalendarDays,
   ClipboardCheck,
   Clock,
@@ -13,7 +12,6 @@ import {
   Package,
   Pill,
   Receipt,
-  Route,
   Settings2,
   Smartphone,
   Gift,
@@ -103,9 +101,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { label: 'TA/DA report', href: '/reports/ta-da', icon: MapPinned, group: 'Reports', roles: ['ADMIN'] },
   { label: 'Salary report', href: '/reports/salary', icon: PiggyBank, group: 'Reports', roles: ['ADMIN'] },
 
-  { label: 'Zones', href: '/zones', icon: MapIcon, group: 'Master data', section: 'Territory', roles: ['ADMIN'] },
-  { label: 'HQs', href: '/hqs', icon: Building2, group: 'Master data', section: 'Territory', roles: ['ADMIN'] },
-  { label: 'Routes', href: '/routes', icon: Route, group: 'Master data', section: 'Territory', roles: ['ADMIN'] },
+  // Zones, HQs, places and routes in one page (2026-11-27).
+  { label: 'Territory', href: '/territory', alsoOpens: ['/zones', '/hqs', '/places', '/routes'], icon: MapIcon, group: 'Master data', roles: ['ADMIN'] },
   { label: 'Doctors', href: '/doctors', icon: Stethoscope, group: 'Master data', section: 'Outlets', roles: ['ADMIN'] },
   { label: 'Distributors', href: '/distributors', icon: Truck, group: 'Master data', section: 'Outlets', roles: ['ADMIN'], secondDoor: true },
   { label: 'Chemists', href: '/chemists', icon: Pill, group: 'Master data', section: 'Outlets', roles: ['ADMIN'] },

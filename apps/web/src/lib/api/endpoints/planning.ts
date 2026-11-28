@@ -1,7 +1,13 @@
-import type { AmendMonthlyPlanDto, DailyPlanDto, MonthlyPlanDetailDto, PlanRouteDto } from '@edhas/contracts';
+import type { AmendMonthlyPlanDto, DailyPlanDto, MonthlyPlanDetailDto, PlanDestinationDto, PlanPlaceDto, PlanRouteDto } from '@edhas/contracts';
 import { request } from '../client';
 
 export const planningApi = {
+  /** The places a Tour Plan can go to (2026-11-26); `userId` for someone else's plan. */
+  places: (token: string, userId: string | undefined, signal?: AbortSignal) =>
+    request<PlanPlaceDto[]>('/planning/places', { token, ...(userId && { query: { userId } }), signal }),
+  /** From a place: where a day can go along a typed route, and staying there. */
+  destinations: (token: string, fromPlaceId: string, userId: string | undefined, signal?: AbortSignal) =>
+    request<PlanDestinationDto[]>('/planning/destinations', { token, query: { fromPlaceId, ...(userId && { userId }) }, signal }),
   daily: (token: string, id: string, signal?: AbortSignal) => request<DailyPlanDto>(`/planning/daily/${id}`, { token, signal }),
   monthly: (token: string, id: string, signal?: AbortSignal) => request<MonthlyPlanDetailDto>(`/planning/monthly/${id}`, { token, signal }),
   /** The routes of the employee a plan belongs to: what an editor may choose from. */

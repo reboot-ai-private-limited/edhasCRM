@@ -16,12 +16,16 @@ export const userMonthParamsSchema = z.object({ userId: objectIdSchema, month: p
 export const planDaySchema = z.object({
   workingType: z.enum(WORKING_TYPES),
   workWith: z.array(objectIdSchema).max(20).default([]),
+  /** Sent by an older client (the phone) instead of From and To; a single route there means its two places. */
   routeIds: z.array(objectIdSchema).max(20).default([]),
+  /** Where a field day starts and ends (2026-11-26); the server finds the typed route between them. */
+  fromPlaceId: objectIdSchema.nullish().transform((v) => v ?? null),
+  toPlaceId: objectIdSchema.nullish().transform((v) => v ?? null),
   remarks: z.string().trim().max(1000).nullish().transform((v) => v || null),
 });
 
 
-/** The doctors to call on a day (the route stays the Monthly Plan's). Missed calls still owed are added by the server. */
+/** The doctors to call on a day (the route stays the Monthly Plan's). */
 export const setDailyPlanDoctorsBodySchema = z.object({
   planDate: planDateSchema,
   doctorIds: z.array(objectIdSchema).max(50),
@@ -67,6 +71,10 @@ export const routeOptionsQuerySchema = z.object({
     .pipe(z.array(objectIdSchema).min(1).max(50)),
 });
 
+
+/** Whose plan the pickers are for: left out, the caller's own (2026-11-26). */
+export const planPlacesQuerySchema = z.object({ userId: objectIdSchema.optional() });
+export const planDestinationsQuerySchema = planPlacesQuerySchema.extend({ fromPlaceId: objectIdSchema });
 
 /** Both ends inclusive. The unrefined object is what the OpenAPI doc shows. */
 export const dateRangeQuerySchema = z.object({ from: planDateSchema, to: planDateSchema });
