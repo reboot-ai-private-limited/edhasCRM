@@ -1,7 +1,9 @@
-import type { ApprovalRequest } from '@/modules/approval/approval.public.js';
+import { isEditableBySubmitter, type ApprovalRequest } from '@/modules/approval/approval.public.js';
 import { AppError } from '@/shared/errors/AppError.js';
 import type { DailyPlanRepositoryPort } from '../../domain/dailyPlan.repository.port.js';
 import type { MonthlyPlanRepositoryPort } from '../../domain/monthlyPlan.repository.port.js';
+import type { ApprovalsPort } from '../../domain/approvals.port.js';
+import { isFieldDay } from '../../domain/plan.js';
 import { assertRoutesMatchTourPlan } from '../routeMatch.js';
 import { assertMonthlyApproved, type MonthlyApprovedCheck } from '../monthlyGate.js';
 import type { PlanDeadlines } from '../planDeadlines.js';
@@ -14,6 +16,7 @@ export class SubmitDailyPlanUseCase {
     private readonly plans: DailyPlanRepositoryPort,
     private readonly deadlines: PlanDeadlines,
     private readonly submitter: PlanSubmitter,
+    private readonly approvals: ApprovalsPort,
     private readonly monthlyApproved: MonthlyApprovedCheck,
     private readonly scope: ManagerScope,
     private readonly monthly?: MonthlyPlanRepositoryPort,
@@ -25,7 +28,22 @@ export class SubmitDailyPlanUseCase {
     if (!found || found.userId !== userId) throw AppError.notFound('No such plan.');
     await assertMonthlyApproved(this.monthlyApproved, userId, found.planDate);
     if (this.monthly) await assertRoutesMatchTourPlan(this.monthly, found.userId, found.planDate, found.routeIds, found.workingType);
-    const plan = found;
+    let plan = found;
+
+    // A manager's doctors are their work-with people's approved picks, refreshed here (2026-11-27). Only a plan that can still
+    // be edited is touched; one already waiting or approved is refused by the submitter below.
+    if (isFieldDay(plan.workingType) && (await this.scope.isManager(plan.userId))) {
+      const request = await this.approvals.getForRecord('DAILY_PLAN', plan.id);
+      if (!request || isEditableBySubmitter(request.status)) {
+        const doctors = await this.scope.teamDoctors(plan.userId, plan.planDate, plan.toPlaceId ?? null, plan.workWith);
+        const changed = doctors.length !== plan.doctors.length || doctors.some((d, i) => d.doctorId !== plan.doctors[i]?.doctorId);
+        if (changed) {
+          const saved = await this.plans.saveDoctors(plan.id, plan.revision, doctors);
+          if (!saved) throw AppError.conflict('This plan changed while it was being submitted. Reload it and try again.');
+          plan = saved;
+        }
+      }
+    }
 
     return this.submitter.submit({
       kind: 'DAILY_PLAN',

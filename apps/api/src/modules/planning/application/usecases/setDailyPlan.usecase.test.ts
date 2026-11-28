@@ -34,7 +34,7 @@ describe('Changing my own Daily Plan', () => {
     kit.routes.types.set(OUT, 'OUT_STATION');
     kit.doctors.set(MR, [{ id: DOC, routeId: ROUTE }, { id: DOC2, routeId: ROUTE2 }]);
     await kit.dailyPlans.createInherited(MR, DATE, day());
-    submit = new SubmitDailyPlanUseCase(kit.dailyPlans, kit.deadlines, kit.submitter, kit.monthlyApproved, kit.scope);
+    submit = new SubmitDailyPlanUseCase(kit.dailyPlans, kit.deadlines, kit.submitter, kit.approvals, kit.monthlyApproved, kit.scope);
   });
 
   it('keeps what the monthly plan said on the first change, and the day is the employee’s own', async () => {

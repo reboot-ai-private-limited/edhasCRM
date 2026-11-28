@@ -1,3 +1,4 @@
+import type { WorkWithOptionsUseCase } from '../application/usecases/workWithOptions.usecase.js';
 import type { Request, RequestHandler } from 'express';
 import type { z } from 'zod';
 import { AppError } from '@/shared/errors/AppError.js';
@@ -30,7 +31,7 @@ import type {
   setDailyPlanBodySchema,
   teamSuggestQuerySchema,
   teamRoutesQuerySchema,
-  routeOptionsQuerySchema,
+  routeOptionsQuerySchema, workWithOptionsQuerySchema,
   grantLateSubmitBodySchema,
   listDailyPlansQuerySchema,
   listLateSubmitGrantsQuerySchema,
@@ -60,6 +61,7 @@ export type PlanningHandlers = Record<
   | 'places'
   | 'destinations'
   | 'routeOptions'
+  | 'workWithOptions'
   | 'listDaily'
   | 'getDaily'
   | 'submitDaily'
@@ -87,6 +89,7 @@ export function makePlanningControllers(useCases: {
   teamSuggest: SuggestFromTeamUseCase;
   teamRoutes: ListTeamRoutesUseCase;
   routeOptions: RouteOptionsUseCase;
+  workWithOptions: WorkWithOptionsUseCase;
   planPlaces: PlanPlacesUseCase;
   listDaily: ListDailyPlansUseCase;
   getDaily: GetDailyPlanUseCase;
@@ -128,6 +131,10 @@ export function makePlanningControllers(useCases: {
     teamSuggest: asyncHandler(async (req, res) => {
       const { date, userIds } = req.query as unknown as z.output<typeof teamSuggestQuerySchema>;
       sendSuccess(req, res, await useCases.teamSuggest.execute(actorOf(req).id, date, userIds), 'Routes and doctors of the people you would work with.', 200);
+    }),
+    workWithOptions: asyncHandler(async (req, res) => {
+      const { date } = req.query as unknown as z.output<typeof workWithOptionsQuerySchema>;
+      sendSuccess(req, res, await useCases.workWithOptions.execute(actorOf(req).id, date), 'Who you can work with that day.', 200);
     }),
     listDaily: asyncHandler(async (req, res) => {
       const { from, to } = req.query as unknown as ListDailyQuery;

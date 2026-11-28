@@ -44,7 +44,7 @@ describe('A Daily Plan’s routes are its Tour Plan’s (decision-log 2026-11-19
     await new SubmitMonthlyPlanUseCase(kit.monthlyPlans, kit.deadlines, kit.submitter).execute(MR, saved.id);
     await kit.approvals.decide('MONTHLY_PLAN', saved.id, 'APPROVED');
     clock.set('2026-10-15T04:00:00Z');
-    submit = new SubmitDailyPlanUseCase(kit.dailyPlans, kit.deadlines, kit.submitter, kit.monthlyApproved, kit.scope, kit.monthlyPlans);
+    submit = new SubmitDailyPlanUseCase(kit.dailyPlans, kit.deadlines, kit.submitter, kit.approvals, kit.monthlyApproved, kit.scope, kit.monthlyPlans);
   });
 
   it('refuses to submit a day whose routes differ from the Tour Plan, and says to change the Tour Plan', async () => {

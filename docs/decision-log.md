@@ -3160,3 +3160,37 @@ The rule from 2026-10-10 / 2026-11-17 / 2026-11-18 (a doctor planned and not cal
 - **Routes from an HQ town to itself are removed** (`migrate:drop-town-routes`): a day at one place needs no route, and an HQ place pays no TA (`calculatePlaceTaDa`), so no pay changes. Each goes through the normal permanent delete (history keeps its name from the archive); doctors and chemists on one move to another active route of that place first. New ones were already refused.
 
 **Needs a migration:** yes — `pnpm --filter @edhas/api migrate:drop-town-routes` (dry run), then with `-- --apply`. Safe to repeat.
+
+## 2026-11-27: Who holds doctors and chemists
+
+**Decision.**
+- **An MR who adds a doctor or chemist holds it once approved**: doctors as before (`AUTO_ASSIGN_DOCTOR_ON_APPROVAL`), chemists now behind their own setting, `AUTO_ASSIGN_CHEMIST_ON_APPROVAL` (default on). Off: Admin assigns it.
+- **Managers don't hold doctors or chemists** unless `MANAGERS_CAN_HOLD_OUTLETS` is on (default off). A manager is any designation above MR (the same test planning uses). Assign, bulk assign (SKIPPED with the reason) and auto-assign on approval refuse a manager; managers keep seeing and calling their team's. Nothing already held is taken away: `migrate:manager-outlets` reports who holds some, for Admin to move from the employee page.
+- **Office staff pick the MR when adding** on the web: `POST /doctors` and `POST /chemists` take an optional `assignToUserId`; a refused pick keeps the record and returns `assignError`.
+- **Address is shown as "Area"** (the road or locality in the place) on the web and phone; the stored field stays `address`. Place comes first, then Area. The phone's add screens pick a **Place** (not a route) and send `placeId`; drafts saved with `routeId` still go through.
+
+**Needs a migration:** no (`migrate:manager-outlets` only reports).
+
+## 2026-11-27: MR daily plan at one place; chemists at the day's place
+
+**Decision.**
+- **A day at one place (From = To) can be saved** on the daily plan: it has no route and needs none (`SetDailyPlan.routesFor`). Before, it was refused as "no routes for this day".
+- **The phone keeps an MR's doctor picks at the day's To place**, as the picker and the server do; it used to drop every pick not on the plan's route, so a From = To day lost them all.
+- **A chemist call is made at the day's To place** (`CallChecks.chemistAtPlace`, refusal `CHEMIST_NOT_AT_PLACE`, which the phone lets the MR remove); the phone lists only those chemists. A chemist elsewhere gets a follow-up. Older days without places are not checked. The phone's chemist cache now reads `placeId`.
+
+**Needs a migration:** no.
+
+## 2026-11-27: A manager's day — work with the team approved at the same place, call their doctors
+
+**Decision.**
+- **Works with** on a manager's daily plan offers only the people below them whose **daily plan for that date is approved** and goes to the **same To place** (a field day). `ManagerScope.teamAtPlace`; `GET /planning/daily/work-with-options?date=` lists them with their planned doctors. The old rule (whoever holds the day's routes) is gone.
+- **A manager picks no doctors.** Their doctors are the union of the doctors on the approved plans of the people they work with, worked out on every save and again on submit (`ManagerScope.teamDoctors`); a doctor list an older app sends for a manager is ignored. With nobody to work with, a manager's day has no doctors: they log follow-ups. `MANAGER_PLAN_DOCTORS_MAX` no longer applies to these plans.
+- **No carry-over for managers** (`CarryOver.pending` is empty for them, so the snapshot's `owedDoctors` and the carry-over endpoint are too). MRs keep it.
+- **A manager's doctor call** must be for a doctor on that day's plan (`CallChecks.managerCallOnPlan`, refusal `DOCTOR_NOT_ON_TEAM_PLAN`, removable on the phone). Any other team doctor is a follow-up.
+- **Phone:** the manager's daily plan shows the Tour Plan's From → To, "Who you work with" from the new endpoint (with each person's doctor count), and the doctors read-only. `route-options` and `team-suggest` stay on the server for older builds.
+
+## 2026-11-27: Follow-ups for anything unplanned
+
+A doctor not on today's plan, or a chemist not at today's place, is logged from Follow-up as before (no extra link on the call screens). Follow-up rules are unchanged (geofence, field days only, visit gap).
+
+**Needs a migration:** no.

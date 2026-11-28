@@ -1,4 +1,5 @@
 import { approvalRoutableAs } from '@edhas/contracts';
+import { WorkWithOptionsUseCase } from './application/usecases/workWithOptions.usecase.js';
 import type { Router } from 'express';
 import { Types } from 'mongoose';
 import { DailyPlanModel } from './infrastructure/dailyPlan.schema.js';
@@ -97,13 +98,14 @@ export function buildPlanningContainer(
   approvals.registerKind({ kind: 'DAILY_PLAN', finalApproverRoles: ['HR', 'ADMIN'], overrideRoles: ['HR', 'ADMIN'], managerOnly: true, routableAs: approvalRoutableAs('DAILY_PLAN'), onStatusChange: async (change, ctx) => { await makeDailyPlanMirrorHandler(dailyPlans, monthlyPlans, deadlines)(change, ctx); await reopenGrant('DAILY_PLAN')(change); }, onAutoApproved: makeDailyPlanMirrorHandler(dailyPlans, monthlyPlans, deadlines), describeRecords: describeEach((id) => dailyPlans.findById(id), (plan) => ({ title: dayTitle(plan.planDate), subtitle: null })) });
   approvals.registerKind({ kind: 'MONTHLY_PLAN', finalApproverRoles: ['HR', 'ADMIN'], overrideRoles: ['HR', 'ADMIN'], managerOnly: true, managerReopen: true, routableAs: approvalRoutableAs('MONTHLY_PLAN'), onAutoApproved: makeMonthlyPlanInheritHandler(monthlyPlans, dailyPlans, approvals, deadlines, offDays, dayLocks), describeRecords: describeEach((id) => monthlyPlans.findById(id), (plan) => ({ title: monthTitle(plan.planMonth), subtitle: null })), onStatusChange: async (change, ctx) => { await makeMonthlyPlanInheritHandler(monthlyPlans, dailyPlans, approvals, deadlines, offDays, dayLocks)(change, ctx); await reopenGrant('MONTHLY_PLAN')(change); } });
   const views = new PlanViews(approvals, grants, deadlines, offDays, dayLocks);
-  const scope = new ManagerScope(users, config, routes);
+  const scope = new ManagerScope(users, config, routes, { plans: dailyPlans, approvals });
   const submitter = new PlanSubmitter(users, routes, approvals, grants, transactions, deadlines.now, scope);
   const planDoctors = new PlanDoctorPolicy(dailyPlans, approvals);
-  const submitDaily = new SubmitDailyPlanUseCase(dailyPlans, deadlines, submitter, (u, m) => status.isMonthlyPlanApproved(u, m), scope, monthlyPlans);
+  const submitDaily = new SubmitDailyPlanUseCase(dailyPlans, deadlines, submitter, approvals, (u, m) => status.isMonthlyPlanApproved(u, m), scope, monthlyPlans);
   const setDoctors = new SetDailyPlanDoctorsUseCase(dailyPlans, approvals, planDoctors, views, scope);
   const teamRoutes = new ListTeamRoutesUseCase(users, routes, scope, planDoctors);
   const routeOptions = new RouteOptionsUseCase(users, routes, scope, planDoctors);
+  const workWithOptions = new WorkWithOptionsUseCase(dailyPlans, users, scope);
   const planPlacesUseCase = new PlanPlacesUseCase(routes, users, scope);
   const teamSuggest = new SuggestFromTeamUseCase(dailyPlans, monthlyPlans, approvals, users, planDoctors, scope);
   const setDay = new SetDailyPlanUseCase(dailyPlans, approvals, users, submitter, planDoctors, scope, views, routes);
@@ -189,6 +191,7 @@ export function buildPlanningContainer(
           teamSuggest,
           teamRoutes,
           routeOptions,
+          workWithOptions,
           planPlaces: planPlacesUseCase,
           listDaily,
           getDaily,

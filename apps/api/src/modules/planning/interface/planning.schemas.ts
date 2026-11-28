@@ -73,6 +73,9 @@ export const routeOptionsQuerySchema = z.object({
 
 
 /** Whose plan the pickers are for: left out, the caller's own (2026-11-26). */
+/** `GET /planning/daily/work-with-options`. */
+export const workWithOptionsQuerySchema = z.object({ date: planDateSchema });
+
 export const planPlacesQuerySchema = z.object({ userId: objectIdSchema.optional() });
 export const planDestinationsQuerySchema = planPlacesQuerySchema.extend({ fromPlaceId: objectIdSchema });
 
