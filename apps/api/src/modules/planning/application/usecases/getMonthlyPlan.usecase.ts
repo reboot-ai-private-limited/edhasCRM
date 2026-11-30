@@ -7,10 +7,11 @@ import type { PlanPerson, UserDirectoryPort } from '../../domain/userDirectory.p
 import { assertCanRead, type Actor } from '../planAccess.js';
 import { makePlanPeopleNamer, withPeople } from '../planPeople.js';
 import { namePlanRoutes } from '../planRoutes.js';
+import { makePlaceNamer, type PlaceNames } from '../planPlaceNames.js';
 import type { MonthlyPlanView, PlanViews } from '../planViews.js';
 
-type NamedEntry = MonthlyPlanEntry & { workWithPeople: PlanPerson[] };
-/** A month with `workWithPeople` on every entry, and on every day an amendment replaced. */
+type NamedEntry = MonthlyPlanEntry & { workWithPeople: PlanPerson[] } & PlaceNames;
+/** A month with `workWithPeople` and the From / To place names on every entry, and on every day an amendment replaced. */
 export type MonthlyPlanDetail = Omit<MonthlyPlanView, 'entries' | 'amendments'> & {
   entries: NamedEntry[];
   amendments: Array<Omit<MonthlyPlanAmendment, 'previous'> & { previous: NamedEntry[] }>;
@@ -46,15 +47,17 @@ export class GetMonthlyPlanUseCase {
   private async read(actor: Actor, plan: MonthlyPlan): Promise<MonthlyPlanDetail> {
     await assertCanRead(this.users, actor, plan.userId);
     const days = [...plan.entries, ...plan.amendments.flatMap((a) => a.previous)];
-    const [view, routes, peopleOf] = await Promise.all([
+    const [view, routes, peopleOf, placesOf] = await Promise.all([
       this.views.monthly(plan),
       namePlanRoutes(this.routes, days.flatMap((e) => e.routeIds)),
       makePlanPeopleNamer(this.users, days),
+      makePlaceNamer(this.routes, days),
     ]);
+    const named = (e: MonthlyPlanEntry): NamedEntry => ({ ...withPeople(e, peopleOf), ...placesOf(e) });
     return {
       ...view,
-      entries: view.entries.map((e) => withPeople(e, peopleOf)),
-      amendments: view.amendments.map((a) => ({ ...a, previous: a.previous.map((e) => withPeople(e, peopleOf)) })),
+      entries: view.entries.map(named),
+      amendments: view.amendments.map((a) => ({ ...a, previous: a.previous.map(named) })),
       routes,
     };
   }

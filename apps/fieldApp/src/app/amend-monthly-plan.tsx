@@ -19,6 +19,7 @@ import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useDayGate } from '@/hooks/use-day-gate';
 import {
   EMPTY_DAY,
+  toPlanDay,
   hasPlaces,
   amendErrorText,
   clearPlanDay,
@@ -52,13 +53,11 @@ const REASON_MAX = 500;
 
 const toEntries = (list: MonthlyPlanEntry[]): Entries =>
   Object.fromEntries(
-    list.map((e) => [
-      e.planDate,
-      { workingType: e.workingType, workWith: e.workWith, routeIds: e.routeIds, remarks: e.remarks, returnDate: e.returnDate ?? null, dayKind: e.dayKind ?? 'NORMAL' },
-    ]),
+    list.map((e) => [e.planDate, toPlanDay(e)]),
   );
 const sameDay = (a: PlanDay | undefined, b: PlanDay | undefined) =>
   !!a && !!b && a.workingType === b.workingType && a.remarks === b.remarks && (a.returnDate ?? null) === (b.returnDate ?? null) &&
+  (a.fromPlaceId ?? null) === (b.fromPlaceId ?? null) && (a.toPlaceId ?? null) === (b.toPlaceId ?? null) &&
   [...a.routeIds].sort().join() === [...b.routeIds].sort().join() && [...a.workWith].sort().join() === [...b.workWith].sort().join();
 
 /**

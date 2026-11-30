@@ -4,6 +4,7 @@ import { addDays } from '@/offline/day';
 import type { PlanOffDay, PlanStatus } from '@/types/sync';
 
 import { ApiError, NetworkError, apiGet, apiPatch, apiPost } from './api';
+import { rememberPlaceNames } from './places';
 import { listTeam } from './approvals';
 
 /**
@@ -94,6 +95,24 @@ export const EMPTY_DAY: PlanDay = { workingType: 'FIELD_WORK', workWith: [], rou
 
 /** A day planned From → To (2026-11-26), rather than by a list of routes (older days). */
 export const hasPlaces = (day: Pick<PlanDay, 'fromPlaceId' | 'toPlaceId'>) => Boolean(day.fromPlaceId || day.toPlaceId);
+
+/**
+ * A saved Monthly Plan entry as the screens edit it. Keeps its From → To: without them a day spent at one place (Siliguri → Siliguri, no
+ * route) read "Field Work" once saved, and saving the month again would have lost where it goes.
+ */
+export const toPlanDay = (e: MonthlyPlanEntry & { fromPlaceName?: string | null; toPlaceName?: string | null }): PlanDay => {
+  rememberPlaceNames(e);
+  return {
+    workingType: e.workingType,
+    workWith: e.workWith,
+    routeIds: e.routeIds,
+    fromPlaceId: e.fromPlaceId ?? null,
+    toPlaceId: e.toPlaceId ?? null,
+    remarks: e.remarks,
+    returnDate: e.returnDate ?? null,
+    dayKind: e.dayKind ?? 'NORMAL',
+  };
+};
 
 /*
  * A trip's other days, as the server writes them when the month is saved (planning tripExpansion.ts): every day after the first

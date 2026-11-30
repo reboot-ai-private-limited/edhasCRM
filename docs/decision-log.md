@@ -3267,3 +3267,11 @@ Measured on local data (Admin, queries per request): dashboard 1,468 → 475; at
 - The greynote entries of 2026-11-23 to 2026-11-28 above apply here **without carry-over**: where they mention `CarryOver`, owed or carried-in doctors, `owedDoctors` or `carriedFrom`, none of that exists in Edhas (see "Carry-over of missed doctors removed"). The doctor rules are `PlanDoctorPolicy`.
 - Where they say a daily report counts "while `DCR_APPROVAL_REQUIRED` is on", Edhas reads `DCR` in `APPROVAL_AUTO_APPROVE_KINDS`.
 - greynote's iOS `enableSceneSupport` flag is not set: Expo SDK 58 includes the scene life cycle.
+
+## greynote `1bf6d81d` taken ahead of a full sync (2026-11-30)
+
+**Problem.** In the Tour Plan, a day at one place (Siliguri → Siliguri, no route) read "Field Work" after it was saved. The Tour Plan and amend screens dropped `fromPlaceId` / `toPlaceId` when they read a saved month back, and saving again lost where the day goes.
+
+**Decision.** Use greynote's fix: the phone keeps From / To on saved days (`toPlanDay`), and such a day reads just "Siliguri". The monthly and daily plan reads and the planning sync add read-only `fromPlaceName` / `toPlaceName` (additive), so places the phone hasn't cached still get a name. Applied without greynote's carry-over (`owed`) parts.
+
+**Needs a migration:** no.

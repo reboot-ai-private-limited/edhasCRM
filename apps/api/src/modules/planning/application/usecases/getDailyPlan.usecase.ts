@@ -6,6 +6,7 @@ import type { PlanPerson, UserDirectoryPort } from '../../domain/userDirectory.p
 import { assertCanRead, type Actor } from '../planAccess.js';
 import { makePlanPeopleNamer, withPeople } from '../planPeople.js';
 import { namePlanRoutes } from '../planRoutes.js';
+import { makePlaceNamer, type PlaceNames } from '../planPlaceNames.js';
 import type { PlannedDoctor } from '../../domain/plan.js';
 import type { DailyPlanView, PlanViews } from '../planViews.js';
 
@@ -25,14 +26,15 @@ export class GetDailyPlanUseCase {
    * (a doctor that is not there any more reads "Removed doctor"), and `plannedBy`: which of the work-with people planned them, for a
    * manager's day, whose doctors are theirs (2026-11-28; null when the doctor is on nobody's plan, e.g. an MR's own day).
    */
-  async execute(actor: Actor, planId: string): Promise<Omit<DailyPlanView, 'doctors'> & { doctors: Array<PlannedDoctor & { name: string; plannedBy: PlanPerson | null }>; routes: PlanRoute[]; workWithPeople: PlanPerson[] }> {
+  async execute(actor: Actor, planId: string): Promise<Omit<DailyPlanView, 'doctors'> & { doctors: Array<PlannedDoctor & { name: string; plannedBy: PlanPerson | null }>; routes: PlanRoute[]; workWithPeople: PlanPerson[] } & PlaceNames> {
     const plan = await this.plans.findById(planId);
     if (!plan) throw AppError.notFound('No such plan.');
     await assertCanRead(this.users, actor, plan.userId);
-    const [view, routes, peopleOf] = await Promise.all([
+    const [view, routes, peopleOf, placesOf] = await Promise.all([
       this.views.daily(plan),
       namePlanRoutes(this.routes, plan.routeIds),
       makePlanPeopleNamer(this.users, [plan]),
+      makePlaceNamer(this.routes, [plan]),
     ]);
     const names = new Map((await this.doctorDirectory().getDoctorNames(plan.doctors.map((d) => d.doctorId))).map((d) => [d.id, d.name]));
     // Who planned each doctor, among the people this day is spent with (their own plans for the same date).
@@ -45,6 +47,6 @@ export class GetDailyPlanUseCase {
       }
     }
     const doctors = plan.doctors.map((d) => ({ ...d, name: names.get(d.doctorId) ?? 'Removed doctor', plannedBy: plannedBy.get(d.doctorId) ?? null }));
-    return { ...withPeople(view, peopleOf), doctors, routes };
+    return { ...withPeople(view, peopleOf), ...placesOf(plan), doctors, routes };
   }
 }

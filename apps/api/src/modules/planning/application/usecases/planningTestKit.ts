@@ -412,6 +412,10 @@ export class FakeRoutes {
     const ids = [...new Set(userIds.flatMap((u) => this.placesByUser.get(u) ?? []))];
     return ids.map((id) => ({ id, hqId: 'hq-1', hqName: 'HQ 1', name: `Place ${id}`, type: 'HQ' as const, isHqTown: false }));
   }
+  /** Any id is a place named after it, except `gone` (unknown). */
+  async getPlaces(placeIds: string[]) {
+    return placeIds.filter((id) => id !== 'gone').map((id) => ({ id, name: `Place ${id}` }));
+  }
   async anchorRouteForPlace(placeId: string) {
     for (const [id, e] of this.ends) if (e.to === placeId || e.from === placeId) return id;
     return null;

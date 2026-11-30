@@ -33,23 +33,31 @@ const known = new Map<string, PlaceRow>();
 export function rememberPlaces(places: readonly PlaceRow[]): void {
   for (const p of places) known.set(p.id, p);
 }
+/** Names the server sent with a plan day (`fromPlaceName` / `toPlaceName`), for places outside this phone's own HQ. */
+const knownNames = new Map<string, string>();
+type NamedDay = { fromPlaceId?: string | null; toPlaceId?: string | null; fromPlaceName?: string | null; toPlaceName?: string | null };
+export function rememberPlaceNames(day: NamedDay): void {
+  if (day.fromPlaceId && day.fromPlaceName) knownNames.set(day.fromPlaceId, day.fromPlaceName);
+  if (day.toPlaceId && day.toPlaceName) knownNames.set(day.toPlaceId, day.toPlaceName);
+}
 export const placeName = (id: string | null | undefined, territory?: TerritorySnapshot | null): string | null => {
   if (!id) return null;
-  return known.get(id)?.name ?? territory?.places?.find((p) => p.id === id)?.name ?? null;
+  return known.get(id)?.name ?? knownNames.get(id) ?? territory?.places?.find((p) => p.id === id)?.name ?? null;
 };
 
 /**
- * Where a day goes, in words: "Siliguri → Naxalbari", or "At Naxalbari" for a day spent there. `null` for a day with no places (older
- * days, meetings) or whose place names this phone hasn't seen yet.
+ * Where a day goes, in words: "Siliguri → Naxalbari", or just "Naxalbari" for a day spent there. `null` for a day with no places (older
+ * days, meetings) or whose place names this phone hasn't seen yet (an older server sends no names with the day).
  */
-export function dayWhere(day: { fromPlaceId?: string | null; toPlaceId?: string | null }, territory?: TerritorySnapshot | null): string | null {
+export function dayWhere(day: NamedDay, territory?: TerritorySnapshot | null): string | null {
   if (!day.fromPlaceId || !day.toPlaceId) return null;
-  // Remember the cached places, so a plain text summary elsewhere can name them too.
+  // Remember the cached places and the names the day came with, so a plain text summary elsewhere can name them too.
   if (territory?.places) rememberPlaces(territory.places);
+  rememberPlaceNames(day);
   const from = placeName(day.fromPlaceId, territory);
   const to = placeName(day.toPlaceId, territory);
   if (!to) return null;
-  return day.fromPlaceId === day.toPlaceId ? `At ${to}` : `${from ?? 'Start'} → ${to}`;
+  return day.fromPlaceId === day.toPlaceId ? to : `${from ?? 'Start'} → ${to}`;
 }
 
 /**

@@ -72,4 +72,23 @@ describe('One employee’s monthly plan, found by who and when', () => {
     expect(await code(get.forUserMonth({ id: ADMIN, role: 'ADMIN' }, MR, '2026-11'))).toBe(404);
     expect(await code(get.forUserMonth({ id: STRANGER, role: 'FIELD' }, MR, MONTH))).toBe(404);
   });
+
+  it('names each entry’s From and To places, a day spent at one place too (2026-11-30)', async () => {
+    const kit = planningKit(new Clock(new Date('2026-09-20T04:00:00Z')));
+    kit.users.add(MR);
+    const days = [
+      { ...entry('2026-10-05'), routeIds: [], fromPlaceId: 'slg', toPlaceId: 'slg' },
+      { ...entry('2026-10-06'), fromPlaceId: 'slg', toPlaceId: 'nax' },
+      { ...entry('2026-10-07'), fromPlaceId: 'gone', toPlaceId: 'gone' },
+      entry('2026-10-08'),
+    ];
+    await kit.monthlyPlans.save(MR, MONTH, days, null);
+    const plan = await new GetMonthlyPlanUseCase(kit.monthlyPlans, kit.users, kit.views, kit.routes).forUserMonth({ id: MR, role: 'FIELD' }, MR, MONTH);
+    expect(plan.entries.map((e) => [e.fromPlaceName, e.toPlaceName])).toEqual([
+      ['Place slg', 'Place slg'],
+      ['Place slg', 'Place nax'],
+      [null, null],
+      [null, null],
+    ]);
+  });
 });

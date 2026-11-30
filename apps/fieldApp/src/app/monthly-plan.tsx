@@ -26,6 +26,7 @@ import { downloadTourPlan } from '@/lib/work-reports';
 import {
   EDITABLE,
   EMPTY_DAY,
+  toPlanDay,
   hasPlaces,
   LATE_TEXT,
   clearPlanDay,
@@ -218,10 +219,7 @@ export default function MonthlyPlanScreen() {
       else if (existing) {
         setEntries(
           Object.fromEntries(
-            existing.entries.map((e) => [
-              e.planDate,
-              { workingType: e.workingType, workWith: e.workWith, routeIds: e.routeIds, remarks: e.remarks, returnDate: e.returnDate ?? null, dayKind: e.dayKind ?? 'NORMAL' },
-            ]),
+            existing.entries.map((e) => [e.planDate, toPlanDay(e)]),
           ),
         );
       } else setEntries({});

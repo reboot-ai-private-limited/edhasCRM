@@ -18,6 +18,9 @@ export interface PlanDayDto {
   /** Where a field day starts and ends (2026-11-26). Null or absent on other days and on older ones. */
   fromPlaceId?: string | null | undefined;
   toPlaceId?: string | null | undefined;
+  /** The two places' names (2026-11-30), read-only: filled on the detail reads and the sync snapshot; absent from older servers. */
+  fromPlaceName?: string | null | undefined;
+  toPlaceName?: string | null | undefined;
   remarks: string | null;
 }
 

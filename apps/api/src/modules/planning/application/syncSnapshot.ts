@@ -3,6 +3,8 @@ import type { SyncSourceDefinition } from '@/modules/sync/sync.public.js';
 import { addDays, monthRange } from '@/shared/time/businessTime.js';
 import type { UserDirectoryPort } from '../domain/userDirectory.port.js';
 import { makePlanPeopleNamer, withPeople } from './planPeople.js';
+import { makePlaceNamer } from './planPlaceNames.js';
+import type { RouteDirectoryPort } from '../domain/routeDirectory.port.js';
 import type { OffDays } from './offDays.js';
 import type { PlanDeadlines } from './planDeadlines.js';
 import type { ListDailyPlansUseCase } from './usecases/listDailyPlans.usecase.js';
@@ -26,7 +28,7 @@ const nextMonth = (month: string): string => {
  * and submitting a Plan need a connection and aren't synced. Left out: revision counters' internals, the
  * resubmit counter and timestamps that only churn.
  */
-export function makePlanningSource(deps: { deadlines: PlanDeadlines; daily: ListDailyPlansUseCase; monthly: ListMonthlyPlansUseCase; offDays: OffDays; users: UserDirectoryPort; windows?: (userId: string, planMonth: string) => Promise<{ submitDeadline: Date; lateSubmitAllowedUntil: Date | null }> }): SyncSourceDefinition {
+export function makePlanningSource(deps: { deadlines: PlanDeadlines; daily: ListDailyPlansUseCase; monthly: ListMonthlyPlansUseCase; offDays: OffDays; users: UserDirectoryPort; windows?: (userId: string, planMonth: string) => Promise<{ submitDeadline: Date; lateSubmitAllowedUntil: Date | null }>; places?: RouteDirectoryPort }): SyncSourceDefinition {
   return {
     name: PLANNING_SYNC_SOURCE,
     async snapshot(userId): Promise<PlanningSnapshot> {
@@ -38,7 +40,10 @@ export function makePlanningSource(deps: { deadlines: PlanDeadlines; daily: List
         deps.offDays.list(userId, `${month}-01`, monthRange(nextMonth(month)).to),
         deps.windows ? Promise.all([month, nextMonth(month)].map(async (m) => ({ planMonth: m, ...(await deps.windows!(userId, m)) }))) : Promise.resolve(null),
       ]);
-      const peopleOf = await makePlanPeopleNamer(deps.users, [...daily, ...monthly.flatMap((p) => p.entries)]);
+      const days = [...daily, ...monthly.flatMap((p) => p.entries)];
+      const [peopleOf, placesOf] = await Promise.all([makePlanPeopleNamer(deps.users, days), deps.places ? makePlaceNamer(deps.places, days) : null]);
+      // Each day's From / To names (2026-11-30), so the phone can say "Siliguri" for a place outside its own HQ's cached ones.
+      const placeNames = (day: { fromPlaceId?: string | null | undefined; toPlaceId?: string | null | undefined }) => (placesOf ? placesOf(day) : {});
       return {
         today,
         ...(windows ? { monthWindows: windows.map((w) => ({ planMonth: w.planMonth, submitDeadline: w.submitDeadline.toISOString(), lateSubmitAllowedUntil: w.lateSubmitAllowedUntil?.toISOString() ?? null })) } : {}),
@@ -52,6 +57,7 @@ export function makePlanningSource(deps: { deadlines: PlanDeadlines; daily: List
           routeIds: p.routeIds,
           fromPlaceId: p.fromPlaceId ?? null,
           toPlaceId: p.toPlaceId ?? null,
+          ...placeNames(p),
           doctors: p.doctors,
           remarks: p.remarks,
           revision: p.revision,
@@ -62,7 +68,7 @@ export function makePlanningSource(deps: { deadlines: PlanDeadlines; daily: List
         monthlyPlans: monthly.map((p) => ({
           id: p.id,
           planMonth: p.planMonth,
-          entries: p.entries.map((e) => withPeople(e, peopleOf)),
+          entries: p.entries.map((e) => ({ ...withPeople(e, peopleOf), ...placeNames(e) })),
           lockedDays: p.lockedDays,
           // Approved at some point: a reopened or re-sent month still lets the days already approved be worked (decision-log 2026-11-19).
           wasApproved: p.approvedEntries !== undefined,
