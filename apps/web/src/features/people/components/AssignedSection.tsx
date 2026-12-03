@@ -15,6 +15,10 @@ import { useIsReadOnly } from '@/lib/useFinancialYear';
 import type { PickerKind } from '../hooks/useAssignPicker';
 import { moreText, removeWording, type Holder } from '../lib/assigned';
 import { AssignPickerDialog } from './AssignPickerDialog';
+import { useQuery } from '@tanstack/react-query';
+import { bulkAssignApi } from '@/lib/api/endpoints/fieldMasterData';
+import { authedQueryOptions } from '@/lib/query/factory';
+import { keys, staleTime } from '@/lib/query/keys';
 
 /** The first few of each kind; the rest are one click away on the list page, already filtered to this employee. */
 const SHOWN = 5;
@@ -34,6 +38,9 @@ export function AssignedSection({ user }: { user: UserDetailDto }) {
   const distributors = useDistributors({ ...PAGE, assignedUserId: user.id, status: 'active' });
   const doctors = useDoctors({ ...PAGE, assignedUserId: user.id });
   const chemists = useChemists({ ...PAGE, assignedUserId: user.id });
+  const usage = useQuery(
+    authedQueryOptions({ queryKey: keys.doctors.usage(user.id), fetch: (token, signal) => bulkAssignApi.usage(token, user.id, signal), staleTime: staleTime.live, enabled: user.role === 'FIELD' }),
+  );
 
   return (
     <Card title="Assigned" description="Distributors, doctors and chemists this employee holds, and what the people below them hold. Each says who holds it; Remove takes it off that person. Assign gives several at once.">
@@ -59,6 +66,8 @@ export function AssignedSection({ user }: { user: UserDetailDto }) {
           empty="No doctors held by this employee or their team."
           viewAll={`/doctors?assignedUserId=${user.id}`}
           action={assignButton('doctors')}
+          limit={usage.data?.doctors}
+          noun="doctors"
         >
           {(doctors.data?.items ?? []).map((d) => (
             <DoctorRow key={d.id} id={d.id} name={d.name} holder={d.assignedTo} user={user} />
@@ -72,6 +81,8 @@ export function AssignedSection({ user }: { user: UserDetailDto }) {
           empty="None. Nobody on this employee's team holds a chemist."
           viewAll={`/chemists?assignedUserId=${user.id}`}
           action={assignButton('chemists')}
+          limit={usage.data?.chemists}
+          noun="chemists"
         >
           {(chemists.data?.items ?? []).map((c) => (
             <ChemistRow key={c.id} id={c.id} name={c.name} holders={c.assignedTo ?? []} user={user} />
@@ -83,10 +94,11 @@ export function AssignedSection({ user }: { user: UserDetailDto }) {
   );
 }
 
-function Block({ title, loading, error, total, empty, viewAll, action, children }: { title: string; loading: boolean; error: ReturnType<typeof toErrorState> | null; total: number | undefined; empty: string; viewAll: string; action?: ReactNode; children: ReactNode }) {
+function Block({ title, loading, error, total, empty, viewAll, action, limit, noun, children }: { title: string; loading: boolean; error: ReturnType<typeof toErrorState> | null; total: number | undefined; empty: string; viewAll: string; action?: ReactNode; limit?: { count: number; limit: number } | undefined; noun?: string; children: ReactNode }) {
   const more = moreText(total ?? 0, SHOWN);
   return (
     <div>
+      {limit && limit.limit > 0 ? <LimitLine {...limit} noun={noun ?? ''} /> : null}
       <div className="mb-2 flex items-center justify-between gap-2">
         <h3 className="text-[13px] font-semibold text-text">
           {title}
@@ -171,5 +183,15 @@ function DistributorRow({ d, user }: { d: DistributorDto; user: UserDetailDto })
       canRemove
       onRemove={(h) => update.mutate({ id: d.id, body: { assignedUserIds: d.assignedUserIds.filter((id) => id !== h.userId) } })}
     />
+  );
+}
+
+/** Their own count (with their adds waiting) against the per-employee limit (2026-11-29). */
+function LimitLine({ count, limit, noun }: { count: number; limit: number; noun: string }) {
+  const full = count >= limit;
+  return (
+    <p className={`mb-1 text-[12px] ${full ? 'font-medium text-danger-fg' : 'text-text-subtle'}`}>
+      {full ? `${count} of ${limit} ${noun}: ${count > limit ? 'over' : 'at'} the limit, can’t take more` : `${count} of ${limit} ${noun} (their own, with adds waiting)`}
+    </p>
   );
 }

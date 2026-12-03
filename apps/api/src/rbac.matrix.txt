@@ -63,6 +63,7 @@ GET    /api/field-activity/expenses  ACCOUNTANT,ADMIN
 GET    /api/field-activity/sample-account  ACCOUNTANT,ADMIN,FIELD,HR
 GET    /api/field-activity/sample-requests  ACCOUNTANT,ADMIN,HR
 GET    /api/field-activity/sample-requests/mine  FIELD
+GET    /api/field-master-data/assignments/usage/:userId  ADMIN,HR
 GET    /api/field-master-data/chemists  ACCOUNTANT,ADMIN
 GET    /api/field-master-data/chemists/:id  ACCOUNTANT,ADMIN
 GET    /api/field-master-data/chemists/:id/assignments  ADMIN

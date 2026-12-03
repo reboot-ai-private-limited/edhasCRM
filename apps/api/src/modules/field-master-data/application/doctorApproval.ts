@@ -6,7 +6,7 @@ import type { DoctorRepositoryPort } from '../domain/doctor.repository.port.js';
 import type { DoctorAssignmentRepositoryPort } from '../domain/doctorAssignment.repository.port.js';
 import type { TerritoryPort } from '../domain/territory.port.js';
 import type { UserDirectoryPort } from '../domain/userDirectory.port.js';
-import type { OutletHolders } from './outletHolders.js';
+import type { OutletHolders, OutletLimits } from './outletHolders.js';
 
 export const NEW_DOCTOR_KIND = 'NEW_DOCTOR';
 
@@ -44,6 +44,7 @@ export function makeDoctorApprovalHandler(
   territory: TerritoryPort,
   config: ConfigReader,
   holders?: OutletHolders,
+  limits?: OutletLimits,
 ) {
   return async (change: ApprovalStatusChange, ctx: TransactionContext): Promise<void> => {
     if (change.status !== 'APPROVED' && change.status !== 'REOPENED') return;
@@ -62,6 +63,8 @@ export function makeDoctorApprovalHandler(
     if (mr?.role !== 'FIELD' || mr.status === 'inactive') return;
     if (await holders?.managerProblem(mr.id, 'doctors')) return; // a manager's doctor waits for Admin to give it to an MR
     if (!(await territory.listPlacesForUser(mr.id)).some((p) => p.id === doctor.placeId)) return;
+    // At the per-employee limit (2026-11-29): approved, but left for Admin to give to someone.
+    if (await limits?.problem(mr.id, 'doctors', { self: true }, doctor.id)) return;
     const approver = change.request.history.at(-1)?.actorId ?? doctor.addedBy;
     await assignments.create({ doctorId: doctor.id, userId: mr.id, assignedBy: approver }, ctx);
   };

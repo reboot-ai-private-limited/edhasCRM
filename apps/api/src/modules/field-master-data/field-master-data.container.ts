@@ -19,7 +19,7 @@ import { makeChemistApprovalHandler, makeChemistDescriber, NEW_CHEMIST_KIND } fr
 import { AddedChemists } from './application/usecases/addedChemists.js';
 import { ReviewPendingDoctorUseCase } from './application/usecases/reviewPendingDoctor.usecase.js';
 import { makeDoctorApprovalHandler, makeDoctorDescriber, NEW_DOCTOR_KIND } from './application/doctorApproval.js';
-import { OutletHolders } from './application/outletHolders.js';
+import { OutletHolders, OutletLimits } from './application/outletHolders.js';
 import { DoctorVisibility } from './application/doctorVisibility.js';
 import { DoctorViews } from './application/doctorViews.js';
 import { DoctorRetirement } from './application/doctorRetirement.js';
@@ -107,6 +107,13 @@ export function buildFieldMasterDataContainer(
   const assignments = new MongoDoctorAssignmentAdapter();
   const transactions = new MongooseTransactionRunner();
   const holders = new OutletHolders(users, config);
+  // The per-employee doctor and chemist limit (2026-11-29).
+  const limits = new OutletLimits(config, {
+    heldDoctors: async (userId) => (await assignments.listActiveForUser(userId)).map((a) => a.doctorId),
+    pendingDoctors: async (userId) => (await doctors.listPendingAdded(userId)).map((d) => d.id),
+    heldChemists: async (userId) => (await chemistAssignments.listActiveForUsers([userId])).map((a) => a.chemistId),
+    pendingChemists: async (userId) => (await chemists.listPendingAdded(userId)).map((c) => c.id),
+  });
   const photoStorage = new CloudinaryPhotoStorage();
 
   // An MR-added Doctor: Employee → Manager → Admin (sign-off C4). Approval makes it active and, per
@@ -119,9 +126,9 @@ export function buildFieldMasterDataContainer(
     managerOnly: true,
     routableAs: approvalRoutableAs(NEW_DOCTOR_KIND),
     describeRecords: makeDoctorDescriber(doctors, territory),
-    onStatusChange: makeDoctorApprovalHandler(doctors, assignments, users, territory, config, holders),
+    onStatusChange: makeDoctorApprovalHandler(doctors, assignments, users, territory, config, holders, limits),
     // Approved at submit (Admin's setting): the doctor becomes active and is assigned all the same.
-    onAutoApproved: makeDoctorApprovalHandler(doctors, assignments, users, territory, config, holders),
+    onAutoApproved: makeDoctorApprovalHandler(doctors, assignments, users, territory, config, holders, limits),
   });
 
   // An employee-added Chemist: the same route as a Doctor (Employee → Manager → Admin); approval makes it active.
@@ -132,8 +139,8 @@ export function buildFieldMasterDataContainer(
     managerOnly: true,
     routableAs: approvalRoutableAs(NEW_CHEMIST_KIND),
     describeRecords: makeChemistDescriber(chemists, territory),
-    onStatusChange: makeChemistApprovalHandler(chemists, chemistAssignments, { users, config, holders }),
-    onAutoApproved: makeChemistApprovalHandler(chemists, chemistAssignments, { users, config, holders }),
+    onStatusChange: makeChemistApprovalHandler(chemists, chemistAssignments, { users, config, holders, limits }),
+    onAutoApproved: makeChemistApprovalHandler(chemists, chemistAssignments, { users, config, holders, limits }),
   });
 
   // 2. Use cases
@@ -149,7 +156,7 @@ export function buildFieldMasterDataContainer(
     get: new GetSpecialtyUseCase(specialties),
     update: new UpdateSpecialtyUseCase(specialties, doctors),
   };
-  const assignChemist = new AssignChemistUseCase(chemists, chemistAssignments, users, holders);
+  const assignChemist = new AssignChemistUseCase(chemists, chemistAssignments, users, holders, limits);
   const chemistUseCases = {
     list: new ListChemistsUseCase(chemists, chemistAssignments, users, territory),
     create: new CreateChemistUseCase(chemists, territory, (id, userId, adminId) => assignChemist.execute(id, userId, adminId)),
@@ -166,17 +173,17 @@ export function buildFieldMasterDataContainer(
   const views = new DoctorViews(assignments, users, approvals);
   // The same add-Doctor logic, for a Doctor the MR added offline: it arrives in the daily report's push
   // (sync kind NEW_DOCTOR) and is created inside the sync engine's transaction.
-  const addedDoctors = new AddedDoctors(doctors, territory, approvals, transactions, views, specialtyCatalog, users, config, photoStorage);
+  const addedDoctors = new AddedDoctors(doctors, territory, approvals, transactions, views, specialtyCatalog, users, config, photoStorage, limits);
   sync.registerHandler(makeNewDoctorSyncHandler(addedDoctors, (payload) => editAddedDoctorBodySchema.parse(payload)));
   // …and a Chemist the employee added offline (sync kind NEW_CHEMIST).
-  const addedChemists = new AddedChemists(chemists, territory, approvals, transactions, users, config);
+  const addedChemists = new AddedChemists(chemists, territory, approvals, transactions, users, config, limits);
   sync.registerHandler(makeNewChemistSyncHandler(addedChemists, (payload) => editAddedChemistBodySchema.parse(payload)));
   // …and what the phone caches of this module, as one snapshot of what the caller may see.
   sync.registerSource(makeFieldMasterDataSource({ doctors, chemists, chemistAssignments, products, specialties, distributors, allocations: sampleAllocations, visibility, territory, users, approvals }));
 
   const retirement = new DoctorRetirement(doctors, assignments, sampleAllocations, new MongoDoctorArchiveAdapter(), users, transactions, photoStorage);
   const updateDoctor = new UpdateDoctorUseCase(doctors, assignments, territory, views, specialtyCatalog, transactions, retirement);
-  const assignDoctor = new AssignDoctorUseCase(doctors, assignments, users, territory, transactions, retirement, holders);
+  const assignDoctor = new AssignDoctorUseCase(doctors, assignments, users, territory, transactions, retirement, holders, limits);
   const leaverWork = new LeaverWork(doctors, assignments, distributors, territory, assignDoctor, retirement, chemistAssignments);
   const doctorUseCases = {
     list: new ListDoctorsUseCase(doctors, views, users, assignments, territory),
@@ -319,6 +326,7 @@ export function buildFieldMasterDataContainer(
           doctors: new BulkAssignDoctorsUseCase(doctors, assignments, users, doctorUseCases.assign, doctorUseCases.unassign),
           chemists: new BulkAssignChemistsUseCase(chemists, chemistAssignments, chemistUseCases.assign, chemistUseCases.unassign),
           distributors: new BulkAssignDistributorsUseCase(distributors, distributorUseCases.update),
+          limits,
         }),
       }),
   };

@@ -142,6 +142,9 @@ export class FakeChemists implements ChemistRepositoryPort {
   async listAdded(addedBy: string, page: PageQuery) {
     return paged(this.rows.filter((c) => c.addedBy === addedBy).reverse(), page);
   }
+  async listPendingAdded(addedBy: string) {
+    return this.rows.filter((c) => c.addedBy === addedBy && c.status === 'pending');
+  }
   async update(id: string, change: Partial<Omit<Chemist, 'id'>>, _ctx?: unknown) {
     const i = this.rows.findIndex((c) => c.id === id);
     if (i < 0) return null;

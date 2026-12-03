@@ -40,6 +40,8 @@ export interface ChemistRepositoryPort {
   deleteProposed(id: string, ctx: TransactionContext): Promise<boolean>;
   /** Chemists this user added, in any status, newest first. */
   listAdded(addedBy: string, page: PageQuery): Promise<PaginatedResult<Chemist>>;
+  /** The employee's adds still waiting for approval (2026-11-29: they count toward the chemist limit). */
+  listPendingAdded(addedBy: string): Promise<Chemist[]>;
   update(id: string, change: Partial<Omit<Chemist, 'id'>>, ctx?: TransactionContext): Promise<Chemist | null>;
 }
 

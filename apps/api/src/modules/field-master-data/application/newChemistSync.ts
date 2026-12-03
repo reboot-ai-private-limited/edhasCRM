@@ -13,6 +13,8 @@ export const NEW_CHEMIST_SYNC_CODES = {
   addedAtTheSameTime: 'ADDED_AT_THE_SAME_TIME',
   managerNotAllowed: 'MANAGER_NOT_ALLOWED',
   phoneAlreadyUsed: 'PHONE_ALREADY_USED',
+  /** 2026-11-29: they already hold the most allowed; the message says so. */
+  limitReached: 'LIMIT_REACHED',
 } as const;
 
 /**
@@ -46,6 +48,9 @@ export function makeNewChemistSyncHandler(added: AddedChemists, parse: (payload:
         }
         if (err instanceof AppError && err.statusCode === 409 && (err.publicDetails as { field?: string } | undefined)?.field === 'phone') {
           throw new SyncRejection(NEW_CHEMIST_SYNC_CODES.phoneAlreadyUsed, err.message);
+        }
+        if (err instanceof AppError && (err.publicDetails as { field?: string } | undefined)?.field === 'limit') {
+          throw new SyncRejection(NEW_CHEMIST_SYNC_CODES.limitReached, err.message);
         }
         if (err instanceof AppError && err.statusCode === 403) {
           throw new SyncRejection(NEW_CHEMIST_SYNC_CODES.managerNotAllowed, 'Managers can’t add chemists. Ask Admin.');

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { AppError } from '@/shared/errors/AppError.js';
+import type { AppError } from '@/shared/errors/AppError.js';
 import { FakeDistributors, FakeUsers } from './fmdTestKit.js';
 import { ListTeamDistributorsUseCase } from './listTeamDistributors.usecase.js';
 

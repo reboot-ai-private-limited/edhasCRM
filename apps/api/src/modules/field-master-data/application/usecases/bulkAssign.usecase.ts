@@ -36,6 +36,16 @@ export class BulkAssignDoctorsUseCase {
 
   async execute(userId: string, ids: string[], adminId: string, removeIds: string[] = []): Promise<BulkAssignResult[]> {
     const results: BulkAssignResult[] = [];
+    // First (2026-11-29, the per-employee limit): held ones unticked in the picker: taken off this employee (nobody holds the doctor after, until it is assigned again).
+    for (const id of [...new Set(removeIds)]) {
+      const doctor = await this.doctors.findById(id);
+      try {
+        await this.unassign.execute(id, userId, adminId);
+        results.push({ id, name: doctor?.name ?? 'Unknown doctor', outcome: 'REMOVED' });
+      } catch (err) {
+        results.push({ id, name: doctor?.name ?? 'Unknown doctor', outcome: 'SKIPPED', reason: reasonOf(err) });
+      }
+    }
     for (const id of [...new Set(ids)]) {
       const doctor = await this.doctors.findById(id);
       if (!doctor) {
@@ -55,16 +65,6 @@ export class BulkAssignDoctorsUseCase {
         results.push({ id, name: doctor.name, outcome: 'SKIPPED', reason: reasonOf(err) });
       }
     }
-    // Held ones unticked in the picker: taken off this employee (nobody holds the doctor after, until it is assigned again).
-    for (const id of [...new Set(removeIds)]) {
-      const doctor = await this.doctors.findById(id);
-      try {
-        await this.unassign.execute(id, userId, adminId);
-        results.push({ id, name: doctor?.name ?? 'Unknown doctor', outcome: 'REMOVED' });
-      } catch (err) {
-        results.push({ id, name: doctor?.name ?? 'Unknown doctor', outcome: 'SKIPPED', reason: reasonOf(err) });
-      }
-    }
     return results;
   }
 }
@@ -80,6 +80,16 @@ export class BulkAssignChemistsUseCase {
 
   async execute(userId: string, ids: string[], adminId: string, removeIds: string[] = []): Promise<BulkAssignResult[]> {
     const results: BulkAssignResult[] = [];
+    // First (2026-11-29, the per-employee limit): held ones unticked in the picker: taken off this employee only; the others who hold the chemist keep it.
+    for (const id of [...new Set(removeIds)]) {
+      const chemist = await this.chemists.findById(id);
+      try {
+        await this.unassign.execute(id, userId, adminId);
+        results.push({ id, name: chemist?.name ?? 'Unknown chemist', outcome: 'REMOVED' });
+      } catch (err) {
+        results.push({ id, name: chemist?.name ?? 'Unknown chemist', outcome: 'SKIPPED', reason: reasonOf(err) });
+      }
+    }
     for (const id of [...new Set(ids)]) {
       const chemist = await this.chemists.findById(id);
       if (!chemist) {
@@ -95,16 +105,6 @@ export class BulkAssignChemistsUseCase {
         results.push({ id, name: chemist.name, outcome: 'ASSIGNED' });
       } catch (err) {
         results.push({ id, name: chemist.name, outcome: 'SKIPPED', reason: reasonOf(err) });
-      }
-    }
-    // Held ones unticked in the picker: taken off this employee only; the others who hold the chemist keep it.
-    for (const id of [...new Set(removeIds)]) {
-      const chemist = await this.chemists.findById(id);
-      try {
-        await this.unassign.execute(id, userId, adminId);
-        results.push({ id, name: chemist?.name ?? 'Unknown chemist', outcome: 'REMOVED' });
-      } catch (err) {
-        results.push({ id, name: chemist?.name ?? 'Unknown chemist', outcome: 'SKIPPED', reason: reasonOf(err) });
       }
     }
     return results;

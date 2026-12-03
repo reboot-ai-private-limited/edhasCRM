@@ -223,10 +223,10 @@ export const DCR_REFUSAL_CODES = [
 ] as const;
 
 /** What `NEW_CHEMIST` refuses with: the same codes as `NEW_DOCTOR`. */
-export const NEW_CHEMIST_REASON_CODES = ['INVALID_PAYLOAD', 'ROUTE_NOT_ASSIGNED', 'ADDED_AT_THE_SAME_TIME', 'MANAGER_NOT_ALLOWED', 'PHONE_ALREADY_USED'] as const;
+export const NEW_CHEMIST_REASON_CODES = ['INVALID_PAYLOAD', 'ROUTE_NOT_ASSIGNED', 'ADDED_AT_THE_SAME_TIME', 'MANAGER_NOT_ALLOWED', 'PHONE_ALREADY_USED', 'LIMIT_REACHED'] as const;
 
 /** What `NEW_DOCTOR` refuses with, beyond the engine's codes. */
-export const NEW_DOCTOR_REASON_CODES = ['INVALID_PAYLOAD', 'ROUTE_NOT_ASSIGNED', 'ADDED_AT_THE_SAME_TIME', 'MANAGER_NOT_ALLOWED', 'PHONE_ALREADY_USED'] as const;
+export const NEW_DOCTOR_REASON_CODES = ['INVALID_PAYLOAD', 'ROUTE_NOT_ASSIGNED', 'ADDED_AT_THE_SAME_TIME', 'MANAGER_NOT_ALLOWED', 'PHONE_ALREADY_USED', 'LIMIT_REACHED'] as const;
 
 // ---- Draft backup ------------------------------------------------------------------------------
 

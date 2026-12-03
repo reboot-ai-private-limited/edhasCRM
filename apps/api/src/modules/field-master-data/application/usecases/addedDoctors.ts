@@ -1,3 +1,4 @@
+import type { OutletLimits } from '../outletHolders.js';
 import { isEditableBySubmitter } from '@/modules/approval/approval.public.js';
 import type { TransactionContext, TransactionRunnerPort } from '@/shared/db/transaction.port.js';
 import { logger } from '@/shared/logging/logger.js';
@@ -60,6 +61,8 @@ export class AddedDoctors {
     private readonly users: UserDirectoryPort,
     private readonly config: ConfigReader,
     private readonly photos: PhotoStoragePort | null = null,
+    /** The per-employee doctor limit (2026-11-29). */
+    private readonly limits: OutletLimits | null = null,
   ) {}
 
   /** `created: false` means this was a retry of an earlier, successful create. */
@@ -174,8 +177,12 @@ export class AddedDoctors {
 
   /** A manager (someone with a team) may add a Doctor only while Admin has `MANAGER_CAN_ADD_DOCTORS` on; read on every call, so turning it off applies at once. */
   private async requireMayAdd(userId: string): Promise<void> {
-    if (await readConfigOr(this.config, 'MANAGER_CAN_ADD_DOCTORS', parseBoolean, false)) return;
-    if ((await this.users.getDownline(userId)).length > 0) throw AppError.forbidden('Managers can’t add doctors. Ask Admin.');
+    if (!(await readConfigOr(this.config, 'MANAGER_CAN_ADD_DOCTORS', parseBoolean, false)) && (await this.users.getDownline(userId)).length > 0) {
+      throw AppError.forbidden('Managers can’t add doctors. Ask Admin.');
+    }
+    // At the per-employee limit (2026-11-29): their adds wait for approval and would come to them, so they count too.
+    const overLimit = await this.limits?.problem(userId, 'doctors', { self: true });
+    if (overLimit) throw AppError.conflict(overLimit, { field: 'limit', reason: 'DOCTOR_LIMIT' });
   }
 
   private ownPlace(mrId: string, input: { placeId?: string | undefined; routeId?: string | undefined }) {

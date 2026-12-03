@@ -3290,3 +3290,11 @@ Measured on local data (Admin, queries per request): dashboard 1,468 → 475; at
 **Data (one-off, outside the repo, rehearsed on a copy first):** places merged and renamed as on the reviewed sheet; everything pointing at a merged place or route re-pointed; holders unchanged; each doctor's and chemist's route set to one reaching its place; ticks filled from the old route list plus a route to every place where the person holds doctors. **Deploy after the data**, so the new rule reads the filled ticks.
 
 **Phone:** no update. It already reads routes, places and doctors from the server.
+
+## 2026-11-29: Most doctors and chemists per employee
+
+**Decision.** Two settings under Field master data: **Most doctors per employee** (`MAX_DOCTORS_PER_EMPLOYEE`, 130) and **Most chemists per employee** (`MAX_CHEMISTS_PER_EMPLOYEE`, 100); 0 means no limit. What counts is what they hold now plus their own adds still waiting for approval (each would come to them). At the limit:
+- their own add (phone or web) is refused with words for them (sync code `LIMIT_REACHED` on a queued add; the phone already shows the server's message);
+- Admin's assign, add-with-holder and the leaver handover refuse it (bulk assign takes the unticked ones off first, then fills up to the limit and says why the rest were skipped);
+- an approval still goes through but the doctor or chemist is left with no holder for Admin to place.
+Someone already over the limit keeps everyone; they only can't take more. The employee page shows "163 of 130 doctors: over the limit". New read: `GET /field-master-data/assignments/usage/:userId` (Admin, HR). No phone update.

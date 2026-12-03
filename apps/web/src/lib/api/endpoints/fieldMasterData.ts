@@ -193,4 +193,7 @@ export const doctorsApi = {
 export const bulkAssignApi = {
   assign: (token: string, kind: 'doctors' | 'chemists' | 'distributors', body: BulkAssignDto) =>
     request<BulkAssignResultDto[]>(`${BASE}/assignments/${kind}`, { method: 'POST', token, body }),
+  /** How many doctors and chemists they hold (with their adds waiting), against the per-employee limits (2026-11-29; limit 0: none). */
+  usage: (token: string, userId: string, signal?: AbortSignal) => request<OutletUsageDto>(`${BASE}/assignments/usage/${userId}`, { token, signal }),
 };
+export type OutletUsageDto = { doctors: { count: number; limit: number }; chemists: { count: number; limit: number } };

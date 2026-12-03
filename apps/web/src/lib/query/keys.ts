@@ -211,6 +211,8 @@ export const keys = {
     assignments: (id: string) => [...keys.doctors.all(), 'assignments', id] as const,
     samples: (id: string) => [...keys.doctors.all(), 'samples', id] as const,
     impact: (id: string) => [...keys.doctors.all(), 'impact', id] as const,
+    /** Doctor and chemist counts against the per-employee limits. */
+    usage: (userId: string) => [...keys.doctors.all(), 'usage', userId] as const,
   },
   visuals: {
     all: () => ['visuals', fy()] as const,

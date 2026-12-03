@@ -1,3 +1,4 @@
+import type { OutletLimits } from '../outletHolders.js';
 import { isEditableBySubmitter } from '@/modules/approval/approval.public.js';
 import type { TransactionContext, TransactionRunnerPort } from '@/shared/db/transaction.port.js';
 import { parseBoolean, readConfigOr, type ConfigReader } from '@/shared/config/readConfig.js';
@@ -45,6 +46,8 @@ export class AddedChemists {
     private readonly transactions: TransactionRunnerPort,
     private readonly users: UserDirectoryPort,
     private readonly config: ConfigReader,
+    /** The per-employee chemist limit (2026-11-29). */
+    private readonly limits: OutletLimits | null = null,
   ) {}
 
   /** `created: false` means this was a retry of an earlier, successful create. */
@@ -145,7 +148,11 @@ export class AddedChemists {
 
   /** A manager (someone with a team) may add a Chemist only while Admin has `MANAGER_CAN_ADD_CHEMISTS` on; read on every call, so turning it off applies at once. */
   private async requireMayAdd(userId: string): Promise<void> {
-    if (await readConfigOr(this.config, 'MANAGER_CAN_ADD_CHEMISTS', parseBoolean, false)) return;
-    if ((await this.users.getDownline(userId)).length > 0) throw AppError.forbidden('Managers can’t add chemists. Ask Admin.');
+    if (!(await readConfigOr(this.config, 'MANAGER_CAN_ADD_CHEMISTS', parseBoolean, false)) && (await this.users.getDownline(userId)).length > 0) {
+      throw AppError.forbidden('Managers can’t add chemists. Ask Admin.');
+    }
+    // At the per-employee limit (2026-11-29): their adds wait for approval and would come to them, so they count too.
+    const overLimit = await this.limits?.problem(userId, 'chemists', { self: true });
+    if (overLimit) throw AppError.conflict(overLimit, { field: 'limit', reason: 'CHEMIST_LIMIT' });
   }
 }

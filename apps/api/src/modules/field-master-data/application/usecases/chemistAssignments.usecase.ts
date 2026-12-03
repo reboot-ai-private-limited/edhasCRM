@@ -7,7 +7,7 @@ import type { ChemistAssignmentRepositoryPort } from '../../domain/chemistAssign
 import type { PageQuery } from '../../domain/masterStatus.js';
 import type { UserDirectoryPort } from '../../domain/userDirectory.port.js';
 import type { Actor } from '../actor.js';
-import type { OutletHolders } from '../outletHolders.js';
+import type { OutletHolders, OutletLimits } from '../outletHolders.js';
 
 /**
  * Admin makes an MR responsible for a Chemist. Many MRs can hold one Chemist, so this never replaces anyone — it adds. The MR must be
@@ -20,6 +20,8 @@ export class AssignChemistUseCase {
     private readonly users: UserDirectoryPort,
     /** Leave out only where managers may hold chemists anyway (tests of other rules). */
     private readonly holders?: OutletHolders,
+    /** The per-employee chemist limit (2026-11-29); left out in tests of other rules. */
+    private readonly limits?: OutletLimits,
   ) {}
 
   async execute(chemistId: string, userId: string, adminId: string): Promise<ChemistAssignment> {
@@ -32,6 +34,10 @@ export class AssignChemistUseCase {
     if (user.status === 'inactive') throw AppError.conflict('That employee is inactive.', { field: 'userId' });
     const managerProblem = await this.holders?.managerProblem(userId, 'chemists');
     if (managerProblem) throw AppError.conflict(managerProblem, { field: 'userId' });
+    if (!(await this.assignments.isAssigned(userId, chemistId))) {
+      const overLimit = await this.limits?.problem(userId, 'chemists', { name: user.name });
+      if (overLimit) throw AppError.conflict(overLimit, { field: 'userId', reason: 'CHEMIST_LIMIT' });
+    }
     return this.assignments.assign({ chemistId, userId, assignedBy: adminId });
   }
 }

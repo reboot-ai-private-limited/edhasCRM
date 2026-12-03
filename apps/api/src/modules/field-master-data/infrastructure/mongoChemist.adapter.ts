@@ -135,6 +135,11 @@ export class MongoChemistAdapter implements ChemistRepositoryPort {
     return doc ? toChemist(doc) : null;
   }
 
+  async listPendingAdded(addedBy: string): Promise<Chemist[]> {
+    const docs = await ChemistModel.find({ addedBy: new Types.ObjectId(addedBy), status: 'pending' }).sort({ _id: 1 }).lean();
+    return docs.map(toChemist);
+  }
+
   async listAdded(addedBy: string, page: PageQuery): Promise<PaginatedResult<Chemist>> {
     const query = { addedBy: new Types.ObjectId(addedBy) };
     const [docs, total] = await Promise.all([

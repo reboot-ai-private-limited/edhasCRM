@@ -7,7 +7,7 @@ import type { DoctorAssignmentRepositoryPort } from '../../domain/doctorAssignme
 import type { TerritoryPort } from '../../domain/territory.port.js';
 import type { UserDirectoryPort } from '../../domain/userDirectory.port.js';
 import type { DoctorRetirement } from '../doctorRetirement.js';
-import type { OutletHolders } from '../outletHolders.js';
+import type { OutletHolders, OutletLimits } from '../outletHolders.js';
 
 /**
  * Admin makes an MR responsible for a Doctor, replacing whoever was. The MR must be an active FIELD
@@ -25,6 +25,8 @@ export class AssignDoctorUseCase {
     private readonly retirement: DoctorRetirement,
     /** Leave out only where managers may hold doctors anyway (tests of other rules). */
     private readonly holders?: OutletHolders,
+    /** The per-employee doctor limit (2026-11-29); left out in tests of other rules. */
+    private readonly limits?: OutletLimits,
   ) {}
 
   async execute(doctorId: string, userId: string, adminId: string): Promise<DoctorAssignment> {
@@ -46,6 +48,8 @@ export class AssignDoctorUseCase {
 
     const current = await this.assignments.findActiveForDoctor(doctorId);
     if (current?.userId === userId) return current;
+    const overLimit = await this.limits?.problem(userId, 'doctors', { name: user.name });
+    if (overLimit) throw AppError.conflict(overLimit, { field: 'userId', reason: 'DOCTOR_LIMIT' });
 
     try {
       const assignment = await this.transactions.run(async (ctx) => {

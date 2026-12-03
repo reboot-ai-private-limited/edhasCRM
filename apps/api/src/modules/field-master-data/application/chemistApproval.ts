@@ -6,7 +6,7 @@ import type { ChemistRepositoryPort } from '../domain/chemist.repository.port.js
 import type { TerritoryPort } from '../domain/territory.port.js';
 import type { UserDirectoryPort } from '../domain/userDirectory.port.js';
 import { parseBoolean, readConfigOr, type ConfigReader } from '@/shared/config/readConfig.js';
-import type { OutletHolders } from './outletHolders.js';
+import type { OutletHolders, OutletLimits } from './outletHolders.js';
 
 export const NEW_CHEMIST_KIND = 'NEW_CHEMIST';
 
@@ -36,7 +36,7 @@ export function makeChemistDescriber(chemists: ChemistRepositoryPort, territory:
 export function makeChemistApprovalHandler(
   chemists: ChemistRepositoryPort,
   assignments: ChemistAssignmentRepositoryPort,
-  extra?: { users: UserDirectoryPort; config: ConfigReader; holders: OutletHolders },
+  extra?: { users: UserDirectoryPort; config: ConfigReader; holders: OutletHolders; limits?: OutletLimits },
 ) {
   return async (change: ApprovalStatusChange, ctx: TransactionContext): Promise<void> => {
     if (change.status !== 'APPROVED' && change.status !== 'REOPENED') return;
@@ -54,6 +54,8 @@ export function makeChemistApprovalHandler(
       const adder = await extra.users.findUserSummary(chemist.addedBy);
       if (adder?.role !== 'FIELD' || adder.status === 'inactive') return;
       if (await extra.holders.managerProblem(adder.id, 'chemists')) return;
+      // At the per-employee limit (2026-11-29): approved, but left for Admin to give to someone.
+      if (await extra.limits?.problem(adder.id, 'chemists', { self: true }, chemist.id)) return;
     }
     await assignments.assign({ chemistId: chemist.id, userId: chemist.addedBy, assignedBy: chemist.addedBy }, ctx);
   };
