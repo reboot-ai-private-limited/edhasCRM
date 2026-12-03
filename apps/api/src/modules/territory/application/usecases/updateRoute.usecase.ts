@@ -47,8 +47,13 @@ export class UpdateRouteUseCase {
     }
 
     if (route.fromPlaceId && route.toPlaceId) {
-      if (input.destinationName !== undefined || input.type !== undefined || typeSource !== undefined) {
+      if (input.destinationName !== undefined || typeSource !== undefined) {
         throw AppError.badRequest("A route's name and type come from its two places. Change the place instead.", { field: 'type' });
+      }
+      if (input.type !== undefined) {
+        // Only a route between two HQs takes a chosen type (2026-11-29); inside one HQ it comes from the places.
+        const { from, to } = await this.placeRoutes.usableEnds(route.fromPlaceId, route.toPlaceId);
+        change.type = this.placeRoutes.typeFor(from, to, input.type);
       }
       if (input.status === 'active' && route.status === 'inactive') {
         await this.placeRoutes.usableEnds(route.fromPlaceId, route.toPlaceId);

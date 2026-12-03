@@ -154,6 +154,36 @@ export const userRoutesApi = {
   teamHqs: (token: string, userId: string, signal?: AbortSignal) => request<{ hqs: PersonTeamHqDto[] }>(`/territory/users/${userId}/team-hqs`, { token, signal }),
 };
 
+/** Which routes each person works (2026-11-29): Admin ticks them per person, out of the routes touching their HQ. */
+export type RouteTickRouteDto = {
+  id: string;
+  name: string;
+  type: 'HQ' | 'EX_STATION' | 'OUT_STATION';
+  distanceKm: string | null;
+  fromPlaceId: string | null;
+  toPlaceId: string | null;
+  /** The other HQ's name when the route goes into another HQ. */
+  otherHqName: string | null;
+};
+export type RouteTickPersonDto = {
+  userId: string;
+  employeeCode: string;
+  name: string;
+  status: 'active' | 'pending' | 'inactive';
+  routeIds: string[];
+  /** Places where they hold doctors that neither their HQ town nor a ticked route reaches. */
+  unreachable: Array<{ placeId: string; placeName: string; doctors: number }>;
+};
+export type HqRouteTicksDto = { hqId: string; hqName: string; hqTownId: string | null; routes: RouteTickRouteDto[]; people: RouteTickPersonDto[] };
+
+export const routeTicksApi = {
+  forHq: (token: string, hqId: string, signal?: AbortSignal) => request<HqRouteTicksDto>(`/territory/route-ticks/hq/${hqId}`, { token, signal }),
+  /** `null` when the person has no HQ. */
+  forUser: (token: string, userId: string, signal?: AbortSignal) => request<HqRouteTicksDto | null>(`/territory/route-ticks/user/${userId}`, { token, signal }),
+  set: (token: string, userId: string, routeIds: string[]) =>
+    request<HqRouteTicksDto>(`/territory/route-ticks/user/${userId}`, { token, method: 'PUT', body: { routeIds } }),
+};
+
 /** One HQ on a person's page: theirs (`own`) or a team member's, with the people based there (the person left out). */
 export type PersonTeamHqDto = {
   id: string;

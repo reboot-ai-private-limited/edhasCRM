@@ -7,7 +7,7 @@ import type { ExpenseRepositoryPort } from '../../domain/records.repository.port
 import type { TerritoryPort } from '../../domain/territory.port.js';
 import type { UserDirectoryPort } from '../../domain/userDirectory.port.js';
 import { readConfig, parsePositiveInt, type ConfigReader } from '@/shared/config/readConfig.js';
-import { calculatePlaceTaDa, calculateTaDa, type AutoExpense, type PayRates } from '../taDaCalculator.js';
+import { asSeenFromHome, calculatePlaceTaDa, calculateTaDa, type AutoExpense, type PayRates } from '../taDaCalculator.js';
 
 /** Past the manager: the claim is accepted, so TA/DA exists. */
 const APPROVED_STATUSES: ReadonlySet<ApprovalStatus> = new Set(['MANAGER_APPROVED', 'APPROVED']);
@@ -83,12 +83,20 @@ export class TaDaLifecycle {
    */
   private async fromTo(userId: string, day: { workingType: string; routeIds: string[]; fromPlaceId?: string | null; toPlaceId?: string | null }, rates: PayRates, maxKm: number): Promise<AutoExpense[] | null> {
     if (!day.fromPlaceId || !day.toPlaceId || !isFieldDay(day.workingType as WorkingType)) return null;
-    const [from, to, home] = await Promise.all([this.territory.getPlace(day.fromPlaceId), this.territory.getPlace(day.toPlaceId), this.territory.getUserHq(userId)]);
-    if (!from || !to || !home) return null;
+    const [rawFrom, rawTo, home] = await Promise.all([this.territory.getPlace(day.fromPlaceId), this.territory.getPlace(day.toPlaceId), this.territory.getUserHq(userId)]);
+    if (!rawFrom || !rawTo || !home) return null;
+    // A town of another HQ reached by an Ex-station route from the home town counts as a near town (2026-11-29).
+    const town = rawFrom.hqId !== home.hqId || rawTo.hqId !== home.hqId ? await this.territory.getHqTown(home.hqId) : null;
+    const fromHome = async (p: typeof rawFrom) => (town && p.hqId !== home.hqId ? await this.territory.findRouteBetween(town.id, p.id) : null);
+    const [fromRoute, toRoute] = await Promise.all([fromHome(rawFrom), fromHome(rawTo)]);
+    const from = asSeenFromHome(rawFrom, home.hqId, fromRoute);
+    const to = asSeenFromHome(rawTo, home.hqId, toRoute);
     // The route the plan kept, else the one between the places now; a day at one place is paid, if at all, on the route that reaches it.
     const route = day.fromPlaceId === day.toPlaceId ? null : day.routeIds[0] ? await this.territory.getRoute(day.routeIds[0]) : await this.territory.findRouteBetween(day.fromPlaceId, day.toPlaceId);
-    const anchor = day.fromPlaceId === day.toPlaceId ? await this.territory.anchorRouteForPlace(day.toPlaceId) : null;
-    const homeRoute = anchor ? await this.territory.getRoute(anchor) : null;
+    // A day at a near town of another HQ is paid on the route from the home town to it.
+    const nearTown = day.fromPlaceId === day.toPlaceId && to !== rawTo ? toRoute : null;
+    const anchor = day.fromPlaceId === day.toPlaceId && !nearTown ? await this.territory.anchorRouteForPlace(day.toPlaceId) : null;
+    const homeRoute = nearTown ?? (anchor ? await this.territory.getRoute(anchor) : null);
     return calculatePlaceTaDa({ workingType: day.workingType as WorkingType, from, to, ownHqId: home.hqId, route, homeRoute, rates, maxKm });
   }
 }

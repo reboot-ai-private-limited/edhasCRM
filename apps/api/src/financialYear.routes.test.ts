@@ -148,6 +148,8 @@ const TIMELESS = [
   '/api/territory/routes/:id/assignments',
   '/api/territory/places/search',
   '/api/territory/my-routes',
+  '/api/territory/route-ticks/hq/:hqId',
+  '/api/territory/route-ticks/user/:userId',
   '/api/territory/users/:userId/hq',
   '/api/territory/users/:userId/coverage',
   '/api/territory/users/:userId/routes',

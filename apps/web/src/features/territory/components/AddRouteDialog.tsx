@@ -6,6 +6,8 @@ import { FormDialog } from '@/components/ui/FormDialog';
 import { FormField } from '@/components/ui/FormField';
 import { Input } from '@/components/ui/Input';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
+import { Select } from '@/components/ui/Select';
+import { ROUTE_TYPE_LABEL } from '../lib/draft';
 import { usePlaceDirectory } from '../hooks/usePlaces';
 import { useCreateRoute } from '../hooks/useRouteMutations';
 import { buildPlaceRoute, routeTypeBetween, type TaMode } from '../lib/routeDraft';
@@ -39,10 +41,13 @@ export function AddRouteDialog({
   const [rate, setRate] = useState('');
   const [fixed, setFixed] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
+  // Between two HQs (2026-11-29): Admin says whether it is a near town (Ex-station, a day trip) or a far one.
+  const [crossType, setCrossType] = useState<'EX_STATION' | 'OUT_STATION'>('OUT_STATION');
   const create = useCreateRoute(() => onClose());
 
   const from = directory.byId.get(fromPlaceId);
   const to = directory.byId.get(toPlaceId);
+  const crossHq = Boolean(from && to && from.hqId !== to.hqId);
   const fromOptions = hqPlaces
     ? hqPlaces.filter((p) => p.status === 'active').map((p) => ({ value: p.id, label: p.isHqTown ? `${p.name} (HQ town)` : p.name }))
     : directory.options;
@@ -51,7 +56,7 @@ export function AddRouteDialog({
     const built = buildPlaceRoute({ fromPlaceId, toPlaceId, distanceKm, taMode, rate, fixed });
     if (!built.ok) return setErrors(built.errors);
     setErrors({});
-    create.mutate(built.body);
+    create.mutate(crossHq ? { ...built.body, type: crossType } : built.body);
   }
 
   return (
@@ -83,13 +88,23 @@ export function AddRouteDialog({
           searchPlaceholder="Search places"
         />
       </FormField>
+      {crossHq ? (
+        <FormField label="Type" htmlFor="ar-type" hint="The places are in two HQs. Ex-station: a near town, a day trip. Out-station: a far one.">
+          <Select
+            id="ar-type"
+            value={crossType}
+            onValueChange={(v) => setCrossType(v as 'EX_STATION' | 'OUT_STATION')}
+            options={(['EX_STATION', 'OUT_STATION'] as const).map((t) => ({ value: t, label: ROUTE_TYPE_LABEL[t] }))}
+          />
+        </FormField>
+      ) : null}
       <FormField label="Distance (km)" htmlFor="ar-km" error={errors['distanceKm']} hint="One way, by road.">
         <Input id="ar-km" inputMode="decimal" value={distanceKm} onChange={(e) => setDistanceKm(e.target.value)} aria-invalid={errors['distanceKm'] ? true : undefined} />
       </FormField>
       <TaChoiceFields idPrefix="ar" taMode={taMode} onTaModeChange={setTaMode} rate={rate} onRateChange={setRate} fixed={fixed} onFixedChange={setFixed} errors={errors} />
       <RoutePayPreview
         distanceKm={distanceKm}
-        type={from && to ? routeTypeBetween(from, to) : 'HQ'}
+        type={crossHq ? crossType : from && to ? routeTypeBetween(from, to) : 'HQ'}
         rate={taMode === 'RATE' ? rate : ''}
         fixed={taMode === 'FIXED' ? fixed : ''}
       />

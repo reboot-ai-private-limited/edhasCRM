@@ -170,6 +170,10 @@ export function buildContainers(): AppContainers {
 
   // Territory sits below the modules whose records point at its Zones, HQs and Routes, so what a permanent delete would leave pointing at nothing is counted
   // through their public contracts and handed to it here.
+  // The route grid warns when someone holds doctors at a place none of their ticked routes reaches (2026-11-29).
+  territory.bindHeldDoctors(async (userIds) =>
+    (await fieldMasterData.contract.listAssignedDoctorsForUsers(userIds)).filter((d) => d.placeId).map((d) => ({ userId: d.assignedUserId, placeId: d.placeId })),
+  );
   territory.bindReferenceCounter(async ({ zoneIds, hqIds, routeIds }) => {
     const [onRoutes, holidays, plannedDays] = await Promise.all([
       fieldMasterData.contract.countOnRoutes(routeIds),

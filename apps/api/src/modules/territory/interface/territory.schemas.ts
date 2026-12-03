@@ -59,6 +59,8 @@ export const createRouteBodySchema = z
       toPlaceId: objectIdSchema,
       /** Typed by Admin, one way: more than 0, up to 2 decimals. */
       distanceKm: distanceKmSchema,
+      /** Only for a route between two HQs (2026-11-29): Ex- or Out-station; left out, Out-station. */
+      type: z.enum(ROUTE_TYPES).optional(),
       ...routeTaSchema,
     }),
     z.object({

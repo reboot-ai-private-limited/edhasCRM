@@ -101,6 +101,8 @@ export interface CreatePlaceRouteDto {
   toPlaceId: string;
   /** Typed by Admin, one way: more than 0, up to 2 decimals. */
   distanceKm: string;
+  /** Only for a route between two HQs (2026-11-29): Ex- or Out-station; left out, Out-station. */
+  type?: 'EX_STATION' | 'OUT_STATION' | undefined;
   taPerKmRateOverridePaise?: number | null | undefined;
   taFixedPaise?: number | null | undefined;
 }

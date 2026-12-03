@@ -121,3 +121,34 @@ describe('TA/DA of a day planned From → To (2026-11-26)', () => {
     expect(await day(null)).toEqual([['TA', 8003], ['DA', 20000]]);
   });
 });
+
+describe("TA/DA of a day to another HQ's town (2026-11-29)", () => {
+  /** Asansol (A) MR to Dhanbad, which is itself an HQ (D); route-1 between the two towns is typed `type`. */
+  const day = async (type: 'EX_STATION' | 'OUT_STATION', to = 'dtown', from = 'atown') => {
+    const kit = faKit();
+    kit.users.rates.exStationDaPaise = 20000;
+    kit.users.rates.outStationDaPaise = 50000;
+    kit.territory.places.set('atown', { id: 'atown', hqId: 'A', type: 'HQ', isHqTown: true });
+    kit.territory.places.set('dtown', { id: 'dtown', hqId: 'D', type: 'HQ', isHqTown: true });
+    kit.territory.routes.set('route-1', { id: 'route-1', name: 'ASANSOL to DHANBAD', routeType: type, distanceKm: '10.67', distanceStatus: 'CALCULATED', taPerKmRateOverridePaise: null });
+    kit.territory.ends.set('route-1', ['atown', 'dtown']);
+    kit.territory.userHq.set('mr1', 'A');
+    kit.planning.approve('mr1', DAY);
+    kit.planning.days.set(`mr1:${DAY}`, { workingType: 'FIELD_WORK', routeIds: from === to ? [] : ['route-1'], fromPlaceId: from, toPlaceId: to });
+    const id = (await kit.submit.execute('mr1', DAY, REC.recordedAt, new Tx())).dcrId;
+    await kit.taDa.onStatusChange(id, 'MANAGER_APPROVED', new Tx());
+    return kit.expenses.rows.filter((r) => r.source === 'AUTO').map((r) => [r.type, r.amountPaise]);
+  };
+
+  it('a route marked Ex-station makes it a near town: a day trip there and back, Ex-station DA', async () => {
+    expect(await day('EX_STATION')).toEqual([['TA', 16005], ['DA', 20000]]);
+  });
+
+  it('a whole day spent there on an Ex-station route is still a day trip on that route', async () => {
+    expect(await day('EX_STATION', 'dtown', 'dtown')).toEqual([['TA', 16005], ['DA', 20000]]);
+  });
+
+  it('marked Out-station: away, one way, Out-station DA (as before)', async () => {
+    expect(await day('OUT_STATION')).toEqual([['TA', 8003], ['DA', 50000]]);
+  });
+});

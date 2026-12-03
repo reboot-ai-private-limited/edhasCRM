@@ -11,6 +11,8 @@ import { ListZonesUseCase } from './application/usecases/listZones.usecase.js';
 import { UpdateHqUseCase } from './application/usecases/updateHq.usecase.js';
 import { UpdateZoneUseCase } from './application/usecases/updateZone.usecase.js';
 import { CreateRouteUseCase } from './application/usecases/createRoute.usecase.js';
+import { RouteTicksUseCase, type HeldDoctorsPort } from './application/usecases/routeTicks.usecase.js';
+import { buildRouteTicksRouter } from './interface/routeTicks.route.js';
 import { GetRouteUseCase } from './application/usecases/getRoute.usecase.js';
 import { ImportHierarchyUseCase } from './application/usecases/importHierarchy.usecase.js';
 import { ImportRoutesUseCase } from './application/usecases/importRoutes.usecase.js';
@@ -69,6 +71,8 @@ export interface TerritoryContainer {
   buildRouter: () => Router;
   /** Counts, from the modules above Territory, of what points at an item about to be deleted. Bound by the composition root. */
   bindReferenceCounter: (counter: ReferenceCounter) => void;
+  /** The doctors each person holds, by place: for the route grid's "no ticked route reaches" warning (2026-11-29). */
+  bindHeldDoctors: (port: HeldDoctorsPort) => void;
 }
 
 /** `users` is Identity's public contract, passed in by the top-level composition root. */
@@ -130,8 +134,9 @@ export function buildTerritoryContainer(users: UserDirectoryPort & ManagerDirect
     ),
     unassign: makeUnassignRouteController(new UnassignRouteUseCase(assignmentRepository)),
   };
-  const listRoutesForUsers = new ListRoutesForUsersUseCase(userHqRepository, routeRepository, placeRepository, hqRepository);
+  const listRoutesForUsers = new ListRoutesForUsersUseCase(userHqRepository, routeRepository, placeRepository, hqRepository, assignmentRepository);
   const listRoutesForUser = new ListRoutesForUserUseCase(listRoutesForUsers);
+  const routeTicks = new RouteTicksUseCase(hqRepository, placeRepository, routeRepository, userHqRepository, assignmentRepository, users);
   const getRouteSummary = new GetRouteSummaryUseCase(routeRepository, hqRepository);
   const getRoutePath = new GetRoutePathUseCase(routeRepository, hqRepository);
   const listRouteIdsInScope = new ListRouteIdsInScopeUseCase(routeRepository);
@@ -229,27 +234,16 @@ export function buildTerritoryContainer(users: UserDirectoryPort & ManagerDirect
       },
       getPlace: (placeId) => (/^[a-f\d]{24}$/i.test(placeId) ? placeRepository.findById(placeId) : Promise.resolve(null)),
       getPlaces: (placeIds) => placeRepository.findByIds(placeIds.filter((id) => /^[a-f\d]{24}$/i.test(id))),
-      listPlacesForUser: async (userId) => {
-        const hq = await userHqRepository.findActive(userId);
-        if (!hq) return [];
-        return (await placeRepository.list({ hqId: hq.hqId, status: 'active', page: 1, pageSize: 100_000 })).items;
-      },
+      // A person's places (2026-11-29): their HQ town and the ends of the routes ticked for them.
+      listPlacesForUser: async (userId) => (await listRoutesForUsers.placesByUser([userId])).get(userId) ?? [],
       listPlacesByUser: async (userIds) => {
-        const assignments = await userHqRepository.findActiveForUsers(userIds);
-        const hqOf = new Map(assignments.map((a) => [a.userId, a.hqId]));
-        const hqIds = [...new Set(assignments.map((a) => a.hqId))];
-        const lists = await Promise.all(hqIds.map(async (hqId) => [hqId, (await placeRepository.list({ hqId, status: 'active', page: 1, pageSize: 100_000 })).items] as const));
-        const placesOf = new Map(lists);
-        return userIds.map((userId) => ({ userId, places: placesOf.get(hqOf.get(userId) ?? '') ?? [] }));
+        const byUser = await listRoutesForUsers.placesByUser(userIds);
+        return userIds.map((userId) => ({ userId, places: byUser.get(userId) ?? [] }));
       },
       listPlacesForUsers: async (userIds) => {
-        const hqIds = [...new Set((await userHqRepository.findActiveForUsers(userIds)).map((a) => a.hqId))];
-        const [lists, hqs] = await Promise.all([
-          Promise.all(hqIds.map((hqId) => placeRepository.list({ hqId, status: 'active', page: 1, pageSize: 100_000 }))),
-          hqRepository.findByIds(hqIds),
-        ]);
-        const hqName = new Map(hqs.map((h) => [h.id, h.name]));
-        return lists.flatMap((l) => l.items.map((p) => ({ ...p, hqName: hqName.get(p.hqId) ?? '' })));
+        const places = new Map([...(await listRoutesForUsers.placesByUser(userIds)).values()].flat().map((p) => [p.id, p]));
+        const hqName = new Map((await hqRepository.findByIds([...new Set([...places.values()].map((p) => p.hqId))])).map((h) => [h.id, h.name]));
+        return [...places.values()].map((p) => ({ ...p, hqName: hqName.get(p.hqId) ?? '' }));
       },
       findRouteBetween: async (placeA, placeB) => {
         const valid = (id: string) => /^[a-f\d]{24}$/i.test(id);
@@ -262,6 +256,7 @@ export function buildTerritoryContainer(users: UserDirectoryPort & ManagerDirect
         const query = scope.hqId ? { hqId: scope.hqId } : { zoneId: scope.zoneId };
         return (await placeRepository.list({ ...query, page: 1, pageSize: 100_000 })).items.map((p) => p.id);
       },
+      getHqTown: async (hqId) => (/^[a-f\d]{24}$/i.test(hqId) ? placeRepository.findHqTown(hqId) : null),
       anchorRouteForPlace: async (placeId) => {
         const place = /^[a-f\d]{24}$/i.test(placeId) ? await placeRepository.findById(placeId) : null;
         if (!place) return null;
@@ -288,6 +283,7 @@ export function buildTerritoryContainer(users: UserDirectoryPort & ManagerDirect
     },
 
     bindReferenceCounter: (counter) => deletion.bindReferenceCounter(counter),
+    bindHeldDoctors: (port) => routeTicks.bindHeldDoctors(port),
 
     buildRouter: () => {
       const router = Router();
@@ -297,6 +293,7 @@ export function buildTerritoryContainer(users: UserDirectoryPort & ManagerDirect
       router.use('/routes', buildRoutesRouter(routeControllers));
       router.use('/places', buildPlacesRouter({ search: searchPlaces, ...placeCrud }));
       router.use('/import', buildImportRouter(importHierarchy, importRoutes));
+      router.use('/route-ticks', buildRouteTicksRouter(routeTicks));
       router.use('/my-routes', buildMyRoutesRouter(makeMyRoutesController(listRoutesForUser)));
       router.use('/users', buildUserHqRouter({ ...userHq, routes: makeUserRoutesController(listRoutesForUser) }));
       router.use('/users', buildManagerCoverageRouter(managerCoverage));

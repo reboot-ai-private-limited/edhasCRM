@@ -1,15 +1,20 @@
 import type { HqRepositoryPort } from '../../domain/hq.repository.port.js';
+import type { Place } from '../../domain/place.entity.js';
 import type { PlaceRepositoryPort } from '../../domain/place.repository.port.js';
+import type { Route } from '../../domain/route.entity.js';
+import type { RouteAssignmentRepositoryPort } from '../../domain/routeAssignment.repository.port.js';
 import type { RouteRepositoryPort } from '../../domain/route.repository.port.js';
 import type { RouteSummary } from '../../domain/routeView.js';
 import type { UserHqAssignmentRepositoryPort } from '../../domain/userHqAssignment.repository.port.js';
 import { toRouteSummaries } from './routeSummaries.js';
 
 /**
- * Routes come from where people are based, not from assignments (decision-log 2026-11-26, phase 2): every employee has one HQ, and the
- * routes they may plan are the active routes whose both ends are places of the HQs in play. For one employee that is their own HQ; for a
- * manager's plan, the caller passes the manager and everyone below them, so it is their own HQ plus their team's HQs. Being able to plan a
- * trip into a team member's HQ does not make it the manager's HQ: TA/DA always reads their one main HQ.
+ * Routes are chosen per person (decision-log 2026-11-29, replacing "every route of your HQ" from 2026-11-26): Admin ticks which routes each
+ * employee works, out of the routes that touch their HQ (either end, so a route into another HQ's town counts too). A tick counts only
+ * while the route is active and still touches the person's HQ, so moving someone to another HQ drops their old routes from use.
+ *
+ * For a manager's plan the caller passes the manager and everyone below them, so they get their own ticks plus their team's. A day spent in
+ * one's own HQ town needs no route and is always open. TA/DA always reads the one main HQ.
  */
 export class ListRoutesForUsersUseCase {
   constructor(
@@ -17,31 +22,77 @@ export class ListRoutesForUsersUseCase {
     private readonly routes: RouteRepositoryPort,
     private readonly places: PlaceRepositoryPort,
     private readonly hqs: HqRepositoryPort,
+    private readonly assignments: RouteAssignmentRepositoryPort,
   ) {}
 
   async execute(userIds: string[]): Promise<RouteSummary[]> {
-    const hqIds = [...new Set((await this.userHqs.findActiveForUsers(userIds)).map((a) => a.hqId))];
-    const routes = await this.routes.listActiveWithinHqs(hqIds);
-    return (await toRouteSummaries(this.hqs, routes)).sort((a, b) => a.name.localeCompare(b.name));
+    const byUser = await this.byUser(userIds);
+    const routes = new Map([...byUser.values()].flat().map((r) => [r.id, r]));
+    return (await toRouteSummaries(this.hqs, [...routes.values()])).sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  /** Each person's usable ticked routes. */
+  async byUser(userIds: string[]): Promise<Map<string, Route[]>> {
+    const ids = [...new Set(userIds)];
+    const out = new Map<string, Route[]>(ids.map((id) => [id, []]));
+    if (ids.length === 0) return out;
+    const [homes, ticks] = await Promise.all([this.userHqs.findActiveForUsers(ids), this.assignments.listActiveForUsers(ids)]);
+    const homeOf = new Map(homes.map((a) => [a.userId, a.hqId]));
+    const routes = new Map((await this.routes.findByIds([...new Set(ticks.map((t) => t.routeId))])).filter((r) => r.status === 'active').map((r) => [r.id, r]));
+    const hqsOf = await this.endHqs([...routes.values()]);
+    for (const t of ticks) {
+      const route = routes.get(t.routeId);
+      const home = homeOf.get(t.userId);
+      if (!route || !home || !hqsOf.get(route.id)?.has(home)) continue;
+      out.get(t.userId)?.push(route);
+    }
+    return out;
   }
 
   /**
-   * Who "holds" each of these routes now: everyone based in the HQ of either of its ends (a route not yet migrated: in its HQ), as
-   * `{ routeId, userId }` pairs.
+   * Each person's places (2026-11-29): their HQ town, and both ends of every route ticked for them. What their Tour Plan's From and To
+   * offer, where they may add a doctor, and what "serves where they work" reads.
    */
+  async placesByUser(userIds: string[]): Promise<Map<string, Place[]>> {
+    const ids = [...new Set(userIds)];
+    const [homes, routes] = await Promise.all([this.userHqs.findActiveForUsers(ids), this.byUser(ids)]);
+    const homeOf = new Map(homes.map((a) => [a.userId, a.hqId]));
+    const towns = new Map(
+      await Promise.all([...new Set(homes.map((a) => a.hqId))].map(async (hqId) => [hqId, await this.places.findHqTown(hqId)] as const)),
+    );
+    const wanted = new Map<string, Set<string>>();
+    for (const id of ids) {
+      const set = new Set<string>();
+      const town = towns.get(homeOf.get(id) ?? '');
+      if (town) set.add(town.id);
+      for (const r of routes.get(id) ?? []) for (const p of [r.fromPlaceId, r.toPlaceId]) if (p) set.add(p);
+      wanted.set(id, set);
+    }
+    const all = new Map((await this.places.findByIds([...new Set([...wanted.values()].flatMap((s) => [...s]))])).filter((p) => p.status === 'active').map((p) => [p.id, p]));
+    return new Map(ids.map((id) => [id, [...(wanted.get(id) ?? [])].map((p) => all.get(p)).filter((p): p is Place => p !== undefined)]));
+  }
+
+  /** Who works each of these routes now: everyone it is ticked for (and still usable for), as `{ routeId, userId }` pairs. */
   async holders(routeIds: string[]): Promise<Array<{ routeId: string; userId: string }>> {
-    const routes = await this.routes.findByIds(routeIds);
+    const ticks = await this.assignments.listActiveForRoutes(routeIds);
+    const usable = await this.byUser([...new Set(ticks.map((t) => t.userId))]);
+    return ticks.filter((t) => usable.get(t.userId)?.some((r) => r.id === t.routeId)).map((t) => ({ routeId: t.routeId, userId: t.userId }));
+  }
+
+  /** The HQs at each route's two ends (a route not yet on places: its own HQ). */
+  private async endHqs(routes: Route[]): Promise<Map<string, Set<string>>> {
     const placeIds = [...new Set(routes.flatMap((r) => [r.fromPlaceId, r.toPlaceId]).filter((id): id is string => id !== null))];
     const placeHq = new Map((await this.places.findByIds(placeIds)).map((p) => [p.id, p.hqId]));
-    const hqsOf = new Map(
-      routes.map((r) => [r.id, new Set(r.fromPlaceId ? [placeHq.get(r.fromPlaceId), placeHq.get(r.toPlaceId ?? '')].filter((h): h is string => !!h) : [r.hqId])]),
+    return new Map(
+      routes.map((r) => [
+        r.id,
+        new Set(r.fromPlaceId ? [placeHq.get(r.fromPlaceId), placeHq.get(r.toPlaceId ?? '')].filter((h): h is string => !!h) : [r.hqId]),
+      ]),
     );
-    const people = await this.userHqs.listActiveInHqs([...new Set([...hqsOf.values()].flatMap((s) => [...s]))]);
-    return routes.flatMap((r) => people.filter((p) => hqsOf.get(r.id)?.has(p.hqId)).map((p) => ({ routeId: r.id, userId: p.userId })));
   }
 }
 
-/** The active routes of one employee's own HQ: Planning's route picker, the doctor rules and the phone's snapshot. */
+/** The active routes ticked for one employee: Planning's route picker, the doctor rules and the phone's snapshot. */
 export class ListRoutesForUserUseCase {
   constructor(private readonly forUsers: ListRoutesForUsersUseCase) {}
 

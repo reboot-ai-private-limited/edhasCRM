@@ -12,6 +12,7 @@ import type { RouteRepositoryPort } from '../../domain/route.repository.port.js'
 import { AssignRouteUseCase } from './assignRoute.usecase.js';
 import { CreateRouteUseCase } from './createRoute.usecase.js';
 import { GetRoutePathUseCase } from './getRoutePath.usecase.js';
+import { RouteTicksUseCase } from './routeTicks.usecase.js';
 import { ListRoutesForUserUseCase, ListRoutesForUsersUseCase } from './listRoutesForUser.usecase.js';
 import { UpdateHqUseCase } from './updateHq.usecase.js';
 import { UpdateRouteUseCase } from './updateRoute.usecase.js';
@@ -36,8 +37,11 @@ class FakeRoutes implements RouteRepositoryPort {
   async findByName(hqId: string, name: string) {
     return [...this.rows.values()].find((r) => r.hqId === hqId && r.name.toLowerCase() === name.toLowerCase()) ?? null;
   }
-  async list(): Promise<{ items: Route[]; total: number }> {
-    throw new Error('not used');
+  /** Only what the route grid asks: active routes with an end at a place of `touchingHqId`. */
+  async list(query: { touchingHqId?: string | undefined; status?: string | undefined }): Promise<{ items: Route[]; total: number }> {
+    const inHq = new Set((await places.list({ hqId: query.touchingHqId })).items.map((p) => p.id));
+    const items = [...this.rows.values()].filter((r) => (!query.status || r.status === query.status) && (inHq.has(r.fromPlaceId ?? '') || inHq.has(r.toPlaceId ?? '')));
+    return { items, total: items.length };
   }
   async listIdsInScope(scope: { hqId?: string | undefined }) {
     return [...this.rows.values()].filter((r) => r.hqId === scope.hqId).map((r) => r.id);
@@ -366,27 +370,32 @@ describe('assignments', () => {
 });
 
 describe('contract reads', () => {
-  /** Where people are based (decision-log 2026-11-26): routes come from the HQ, not from assignments. */
+  /** Where people are based; their routes are the ones ticked for them (decision-log 2026-11-29). */
   const based = (rows: Record<string, string>) =>
     ({
       findActiveForUsers: async (ids: string[]) => ids.filter((id) => rows[id]).map((id) => ({ userId: id, hqId: rows[id] })),
       listActiveInHqs: async (hqIds: string[]) => Object.entries(rows).filter(([, h]) => hqIds.includes(h)).map(([userId, hqId]) => ({ userId, hqId })),
     }) as never;
-  const forUsers = (rows: Record<string, string>) => new ListRoutesForUsersUseCase(based(rows), routes, places, hqs);
+  const forUsers = (rows: Record<string, string>) => new ListRoutesForUsersUseCase(based(rows), routes, places, hqs, assignments);
+  const tick = (routeId: string, userId: string) => assignments.create({ routeId, userId, assignedBy: 'admin-1' });
 
-  it("an employee's routes are every active route of their HQ, sorted, with the type that drives DA; nobody needs assigning", async () => {
-    await createRoute({ destinationName: 'B route' });
-    await createRoute({ destinationName: 'A route' });
+  it("an employee's routes are the active ones ticked for them, sorted, with the type that drives DA; none ticked, none", async () => {
+    const b = await createRoute({ destinationName: 'B route' });
+    const a = await createRoute({ destinationName: 'A route' });
+    await createRoute({ destinationName: 'Not ticked' });
     const ended = await createRoute({ destinationName: 'Ended route' });
     await updateRoute().execute(ended.id, { status: 'inactive' });
+    for (const r of [a, b, ended]) await tick(r.id, 'mr-1');
 
-    const mine = await new ListRoutesForUserUseCase(forUsers({ 'mr-1': 'hq-1' })).execute('mr-1');
+    const mine = await new ListRoutesForUserUseCase(forUsers({ 'mr-1': 'hq-1', 'mr-2': 'hq-1' })).execute('mr-1');
     expect(mine.map((r) => r.name)).toEqual(['SLG-1 to A route', 'SLG-1 to B route']);
     expect(mine[0]).toMatchObject({ hqName: 'SLG-1', routeType: 'EX_STATION', distanceKm: '12.35', distanceStatus: 'CALCULATED' });
+    expect(await new ListRoutesForUserUseCase(forUsers({ 'mr-1': 'hq-1', 'mr-2': 'hq-1' })).execute('mr-2')).toEqual([]);
+    // No HQ: nothing, even with ticks.
     expect(await new ListRoutesForUserUseCase(forUsers({})).execute('mr-1')).toEqual([]);
   });
 
-  it("a manager's plan gets the routes within their own HQ and their team's HQs, including a route across them, but not one into an HQ outside", async () => {
+  it("a tick counts while the route touches the person's HQ at either end: a route into another HQ's town counts, one elsewhere does not", async () => {
     otherHqs = [
       { id: 'hq-2', zoneId: 'zone-1', name: 'Jalpaiguri', status: 'active' },
       { id: 'hq-3', zoneId: 'zone-1', name: 'Malbazar', status: 'active' },
@@ -395,22 +404,30 @@ describe('contract reads', () => {
     const jal = await placeRoutes.ensureHqTown(otherHqs[0]!);
     const mal = await placeRoutes.ensureHqTown(otherHqs[1]!);
     const maina = await rawPlace('hq-2', 'Mainaguri', 'EX_STATION');
-    await newRoute().execute({ fromPlaceId: jal.id, toPlaceId: maina.id, distanceKm: '20' });
-    await newRoute().execute({ fromPlaceId: slg.id, toPlaceId: maina.id, distanceKm: '65' });
-    await newRoute().execute({ fromPlaceId: slg.id, toPlaceId: mal.id, distanceKm: '60' });
+    const jalMaina = await newRoute().execute({ fromPlaceId: jal.id, toPlaceId: maina.id, distanceKm: '20' });
+    const slgMaina = await newRoute().execute({ fromPlaceId: slg.id, toPlaceId: maina.id, distanceKm: '65' });
+    const jalMal = await newRoute().execute({ fromPlaceId: jal.id, toPlaceId: mal.id, distanceKm: '60' });
+    for (const r of [slgMaina, jalMal]) await tick(r.id, 'zsm');
+    await tick(jalMaina.id, 'mr');
 
     const team = forUsers({ zsm: 'hq-1', mr: 'hq-2' });
+    // The ZSM's own ticks: the route into Jalpaiguri's place counts; Jalpaiguri ↔ Malbazar touches neither end of Siliguri.
+    expect((await team.execute(['zsm'])).map((r) => r.name)).toEqual(['SLG-1 to Mainaguri (Jalpaiguri)']);
+    // A manager's plan: their own and their team's.
     expect((await team.execute(['zsm', 'mr'])).map((r) => r.name)).toEqual(['Jalpaiguri to Mainaguri', 'SLG-1 to Mainaguri (Jalpaiguri)']);
-    // The MR alone: only their own HQ.
-    expect((await team.execute(['mr'])).map((r) => r.name)).toEqual(['Jalpaiguri to Mainaguri']);
+    // Places: the HQ town and the ends of the ticked routes.
+    const placesOf = await team.placesByUser(['zsm', 'mr']);
+    expect(placesOf.get('zsm')?.map((p) => p.name).sort()).toEqual(['Mainaguri', 'SLG-1']);
+    expect(placesOf.get('mr')?.map((p) => p.name).sort()).toEqual(['Jalpaiguri', 'Mainaguri']);
   });
 
-  it('who "holds" a route is everyone based in the HQ of either end', async () => {
+  it('who works a route is everyone it is ticked for, while it still touches their HQ', async () => {
     otherHqs = [{ id: 'hq-2', zoneId: 'zone-1', name: 'Jalpaiguri', status: 'active' }];
     const slg = await placeRoutes.ensureHqTown(hqRow);
     const maina = await rawPlace('hq-2', 'Mainaguri', 'EX_STATION');
     const cross = await newRoute().execute({ fromPlaceId: slg.id, toPlaceId: maina.id, distanceKm: '65' });
-    const holders = await forUsers({ zsm: 'hq-1', mr: 'hq-2', other: 'hq-9' }).holders([cross.id]);
+    for (const u of ['zsm', 'mr', 'moved']) await tick(cross.id, u);
+    const holders = await forUsers({ zsm: 'hq-1', mr: 'hq-2', moved: 'hq-9', unticked: 'hq-1' }).holders([cross.id]);
     expect(holders).toEqual([
       { routeId: cross.id, userId: 'zsm' },
       { routeId: cross.id, userId: 'mr' },
@@ -622,5 +639,61 @@ describe('the Territory page (2026-11-27)', () => {
     await rawPlace(hqRow.id, 'Rangapani', 'EX_STATION');
     const missing = await new ListPlacesUseCase(places, routes).execute({ page: 1, pageSize: 20, missingHqTownRoute: true });
     expect(missing.items.map((p) => p.name)).toEqual(['Rangapani']);
+  });
+});
+
+describe('routes between two HQs and routes ticked per person (2026-11-29)', () => {
+  const twoHqs = async () => {
+    otherHqs = [{ id: 'hq-2', zoneId: 'zone-1', name: 'Durgapore', status: 'active' }];
+    const home = await placeRoutes.ensureHqTown(hqRow);
+    const durg = await placeRoutes.ensureHqTown(otherHqs[0]!);
+    const near = await rawPlace(hqRow.id, 'Raniganj', 'EX_STATION');
+    return { home, durg, near };
+  };
+
+  it('a route into another HQ is Out-station unless Admin marks it Ex-station; inside one HQ the type comes from the places', async () => {
+    const { home, durg, near } = await twoHqs();
+    expect(await newRoute().execute({ fromPlaceId: home.id, toPlaceId: durg.id, distanceKm: '40' })).toMatchObject({ type: 'OUT_STATION' });
+    const ex = await newRoute().execute({ fromPlaceId: near.id, toPlaceId: durg.id, distanceKm: '20', type: 'EX_STATION' });
+    expect(ex).toMatchObject({ type: 'EX_STATION' });
+    // Kept when a place is renamed (routes are re-made), changeable by edit, never HQ.
+    await placeRoutes.refreshRoutesOf([durg.id]);
+    expect(await routes.findById(ex.id)).toMatchObject({ type: 'EX_STATION' });
+    expect(await updateRoute().execute(ex.id, { type: 'OUT_STATION' })).toMatchObject({ type: 'OUT_STATION' });
+    await expect(updateRoute().execute(ex.id, { type: 'HQ' })).rejects.toMatchObject({ statusCode: 400 });
+    // Inside one HQ: no choosing.
+    await expect(newRoute().execute({ fromPlaceId: home.id, toPlaceId: near.id, distanceKm: '10', type: 'OUT_STATION' })).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it('the grid: routes touching the HQ, the people based there, their ticks, and doctors no ticked route reaches; saving sets exactly the list', async () => {
+    const { home, durg, near } = await twoHqs();
+    const toNear = await newRoute().execute({ fromPlaceId: home.id, toPlaceId: near.id, distanceKm: '10' });
+    const toDurg = await newRoute().execute({ fromPlaceId: home.id, toPlaceId: durg.id, distanceKm: '40', type: 'EX_STATION' });
+    const homes = { 'mr-1': 'hq-1', 'mr-new': 'hq-1' } as Record<string, string>;
+    const userHqs = {
+      findActive: async (id: string) => (homes[id] ? { userId: id, hqId: homes[id] } : null),
+      listActiveInHqs: async (hqIds: string[]) => Object.entries(homes).filter(([, h]) => hqIds.includes(h)).map(([userId, hqId]) => ({ userId, hqId })),
+    } as never;
+    const ticks = new RouteTicksUseCase(hqs, places, routes, userHqs, assignments, users);
+    ticks.bindHeldDoctors(async () => [
+      { userId: 'mr-1', placeId: near.id },
+      { userId: 'mr-1', placeId: near.id },
+      { userId: 'mr-1', placeId: home.id },
+    ]);
+
+    let grid = await ticks.forHq('hq-1');
+    expect(grid.routes.map((r) => [r.name, r.otherHqName])).toEqual([['SLG-1 to Raniganj', null], ['SLG-1 to Durgapore', 'Durgapore']]);
+    expect(grid.people.map((p) => [p.employeeCode, p.routeIds.length])).toEqual([['MR001', 0], ['MR002', 0]]);
+    expect(grid.people[0]?.unreachable).toEqual([{ placeId: near.id, placeName: 'Raniganj', doctors: 2 }]);
+
+    await ticks.set('mr-1', [toNear.id, toDurg.id], 'admin-1');
+    grid = (await ticks.set('mr-1', [toNear.id], 'admin-1'))!;
+    expect(grid.people[0]).toMatchObject({ routeIds: [toNear.id], unreachable: [] });
+    // History: the Durgapore tick ended, not deleted.
+    expect(assignments.rows.filter((a) => a.routeId === toDurg.id).map((a) => a.status)).toEqual(['inactive']);
+
+    const outside = await newRoute().execute({ fromPlaceId: durg.id, toPlaceId: (await rawPlace('hq-2', 'Ukhra', 'EX_STATION')).id, distanceKm: '5' });
+    await expect(ticks.set('mr-1', [outside.id], 'admin-1')).rejects.toMatchObject({ statusCode: 400 });
+    await expect(ticks.set('hr-1', [], 'admin-1')).rejects.toMatchObject({ statusCode: 400 });
   });
 });

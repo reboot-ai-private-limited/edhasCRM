@@ -24,6 +24,7 @@ import { AddRouteDialog } from './AddRouteDialog';
 import { DeleteTerritoryDialog } from './DeleteTerritoryDialog';
 import { PlaceRouteDialog, RouteStatusDialog, taText, type DialogMode } from './PlaceRouteDialog';
 import { RoutePayPreview } from './RoutePayPreview';
+import { RouteTicksCard } from './RouteTicksCard';
 
 const kmText = (r: RouteDto) => (r.distanceKm === null ? 'km not set' : `${r.distanceKm} km`);
 
@@ -201,6 +202,8 @@ export function HqWorkspace({ hqId }: { hqId: string }) {
           </ul>
         )}
       </Card>
+
+      <RouteTicksCard hqId={hqId} />
 
       {adding ? <AddPlaceDialog hq={hq} townName={townName} onClose={() => setAdding(false)} /> : null}
       {addingRoute ? (

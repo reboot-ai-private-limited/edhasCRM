@@ -244,6 +244,10 @@ export class FakeTerritory implements TerritoryPort {
     for (const [id, [x, y]] of this.ends) if (x === placeId || y === placeId) return id;
     return null;
   }
+  async getHqTown(hqId: string) {
+    for (const p of this.places.values()) if (p.hqId === hqId && p.isHqTown) return { id: p.id };
+    return null;
+  }
 }
 
 const CLINIC = { latitude: 26.7271, longitude: 88.3953 };

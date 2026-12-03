@@ -3,7 +3,7 @@ import type { Hq } from '../../domain/hq.entity.js';
 import type { HqRepositoryPort } from '../../domain/hq.repository.port.js';
 import { placeRouteName, routeTypeBetween, type Place } from '../../domain/place.entity.js';
 import type { PlaceRepositoryPort } from '../../domain/place.repository.port.js';
-import type { Route, RouteChange } from '../../domain/route.entity.js';
+import type { Route, RouteChange, RouteType } from '../../domain/route.entity.js';
 import type { RouteRepositoryPort } from '../../domain/route.repository.port.js';
 import { assertParentUsable } from './hierarchyRules.js';
 
@@ -39,13 +39,26 @@ export class PlaceRoutes {
     return { from, to };
   }
 
-  async endsOf(from: Place, to: Place): Promise<RouteEnds> {
+  /**
+   * The type a route carries. Within one HQ: the farther end's. Between two HQs (2026-11-29): what Admin chose, Ex-station or Out-station
+   * (Out-station when not chosen) — a near town that is itself an HQ, like Asansol ↔ Durgapore, stays an Ex-station day trip.
+   */
+  typeFor(from: Place, to: Place, chosen?: RouteType | undefined): RouteType {
+    if (from.hqId === to.hqId) {
+      if (chosen !== undefined) throw AppError.badRequest("A route inside one HQ takes its type from its places. Change the place's type instead.", { field: 'type' });
+      return routeTypeBetween(from, to);
+    }
+    if (chosen === 'HQ') throw AppError.badRequest('A route to another HQ is Ex-station or Out-station.', { field: 'type' });
+    return chosen ?? 'OUT_STATION';
+  }
+
+  async endsOf(from: Place, to: Place, chosenType?: RouteType | undefined): Promise<RouteEnds> {
     const toHq = to.hqId === from.hqId || to.isHqTown ? null : await this.hqs.findById(to.hqId);
     return {
       hqId: from.hqId,
       name: placeRouteName(from, to, from.hqId, toHq?.name ?? ''),
       destinationName: to.name,
-      type: routeTypeBetween(from, to),
+      type: this.typeFor(from, to, chosenType),
       fromPlaceId: from.id,
       toPlaceId: to.id,
     };
@@ -60,7 +73,8 @@ export class PlaceRoutes {
         seen.add(route.id);
         const [from, to] = await Promise.all([this.places.findById(route.fromPlaceId), this.places.findById(route.toPlaceId)]);
         if (!from || !to) continue;
-        const ends = await this.endsOf(from, to);
+        // Between two HQs the type is Admin's choice, so it is kept.
+        const ends = await this.endsOf(from, to, from.hqId !== to.hqId && route.type !== 'HQ' ? route.type : undefined);
         const change: RouteChange = {};
         if (ends.name !== route.name) change.name = ends.name;
         if (ends.destinationName !== route.destinationName) change.destinationName = ends.destinationName;

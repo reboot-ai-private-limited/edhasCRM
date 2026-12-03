@@ -50,7 +50,8 @@ function Body({ route, startMode, onClose }: { route: RouteDto; startMode: Dialo
   const to = route.toPlaceId ? places.byId.get(route.toPlaceId) : undefined;
   // A place's own route: one end is its HQ town, the other a place of the same HQ — that place's name and type are edited here.
   const own: PlaceDto | null = from && to && from.hqId === to.hqId ? (from.isHqTown ? to : to.isHqTown ? from : null) : null;
-  const typeNote = own ? null : from && to && from.hqId !== to.hqId ? 'Always out-station: the places are in two HQs.' : 'From its two places.';
+  const crossHq = Boolean(from && to && from.hqId !== to.hqId);
+  const typeNote = own ? null : crossHq ? 'Between two HQs: Ex-station for a near town (a day trip), Out-station for a far one.' : 'From its two places.';
   const title = from && to ? `${places.labelOf(from.id)} ↔ ${places.labelOf(to.id)}` : route.name;
 
   return (
@@ -86,7 +87,7 @@ function Body({ route, startMode, onClose }: { route: RouteDto; startMode: Dialo
           </div>
         </Dialog>
       ) : (
-        <EditForm route={route} own={own} typeNote={typeNote} title={title} onCancel={() => (startMode === 'view' ? setMode('view') : onClose())} onSaved={() => setMode('view')} />
+        <EditForm route={route} own={own} crossHq={crossHq} typeNote={typeNote} title={title} onCancel={() => (startMode === 'view' ? setMode('view') : onClose())} onSaved={() => setMode('view')} />
       )}
     </>
   );
@@ -104,6 +105,7 @@ function Line({ label, value }: { label: string; value: string }) {
 function EditForm({
   route,
   own,
+  crossHq,
   typeNote,
   title,
   onCancel,
@@ -111,6 +113,7 @@ function EditForm({
 }: {
   route: RouteDto;
   own: PlaceDto | null;
+  crossHq: boolean;
   typeNote: string | null;
   title: string;
   onCancel: () => void;
@@ -133,7 +136,8 @@ function EditForm({
     setErrors({});
     try {
       if (own && built.body.place) await updatePlace.mutateAsync({ id: own.id, body: built.body.place });
-      if (built.body.route) await updateRoute.mutateAsync(built.body.route);
+      const routeBody = { ...built.body.route, ...(crossHq && type !== route.type && { type }) };
+      if (Object.keys(routeBody).length > 0) await updateRoute.mutateAsync(routeBody);
       onSaved();
     } catch {
       // The hooks already show what went wrong; the form stays open with what was typed.
@@ -150,6 +154,8 @@ function EditForm({
       <FormField label="Type" htmlFor="prd-type" hint={own ? 'A change applies to DA from now on.' : (typeNote ?? '')}>
         {own ? (
           <Select id="prd-type" value={type} onValueChange={(v) => setType(v as RouteType)} options={ROUTE_TYPES.map((t) => ({ value: t, label: ROUTE_TYPE_LABEL[t] }))} />
+        ) : crossHq ? (
+          <Select id="prd-type" value={type} onValueChange={(v) => setType(v as RouteType)} options={(['EX_STATION', 'OUT_STATION'] as const).map((t) => ({ value: t, label: ROUTE_TYPE_LABEL[t] }))} />
         ) : (
           <Input id="prd-type" value={ROUTE_TYPE_LABEL[route.type]} disabled readOnly />
         )}
@@ -158,7 +164,7 @@ function EditForm({
         <Input id="prd-km" inputMode="decimal" value={distanceKm} onChange={(e) => setDistanceKm(e.target.value)} aria-invalid={errors['distanceKm'] ? true : undefined} />
       </FormField>
       <TaChoiceFields idPrefix="prd" taMode={taMode} onTaModeChange={setTaMode} rate={rate} onRateChange={setRate} fixed={fixed} onFixedChange={setFixed} errors={errors} />
-      <RoutePayPreview distanceKm={distanceKm} type={own ? type : route.type} rate={taMode === 'RATE' ? rate : ''} fixed={taMode === 'FIXED' ? fixed : ''} />
+      <RoutePayPreview distanceKm={distanceKm} type={own || crossHq ? type : route.type} rate={taMode === 'RATE' ? rate : ''} fixed={taMode === 'FIXED' ? fixed : ''} />
     </FormDialog>
   );
 }

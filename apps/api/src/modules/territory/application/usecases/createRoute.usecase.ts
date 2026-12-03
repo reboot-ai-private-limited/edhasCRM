@@ -14,7 +14,7 @@ type TaInput = {
   taFixedPaise?: number | null | undefined;
 };
 /** Place ↔ Place (decision-log 2026-11-26). */
-export type CreatePlaceRouteInput = TaInput & { fromPlaceId: string; toPlaceId: string };
+export type CreatePlaceRouteInput = TaInput & { fromPlaceId: string; toPlaceId: string; /** Only between two HQs: Ex- or Out-station. */ type?: RouteType | undefined };
 /** The form from before Places: "<HQ> to <destination>". Kept for older clients; it becomes HQ town ↔ a place of that name. */
 export type CreateLegacyRouteInput = TaInput & { hqId: string; destinationName: string; type?: RouteType | undefined };
 
@@ -43,7 +43,7 @@ export class CreateRouteUseCase {
     }
 
     const created = await this.routes.create({
-      ...(await this.placeRoutes.endsOf(from, to)),
+      ...(await this.placeRoutes.endsOf(from, to, 'fromPlaceId' in input ? input.type : undefined)),
       typeSource: 'MANUAL',
       distanceKm: input.distanceKm,
       taPerKmRateOverridePaise: input.taPerKmRateOverridePaise ?? null,

@@ -54,6 +54,8 @@ export interface TerritoryPublicContract {
    * cleared. Their main HQ stays on record, as where they were based. Safe to run again.
    */
   releaseUserHoldings(userId: string, actorId: string): Promise<{ routes: number; coverage: number }>;
+  /** An HQ's town place (2026-11-29), or `null`. */
+  getHqTown(hqId: string): Promise<PlaceSummary | null>;
   /** A place (decision-log 2026-11-26), or `null` for an unknown id. */
   getPlace(placeId: string): Promise<PlaceSummary | null>;
   /** Several places at once; an unknown id is left out. */

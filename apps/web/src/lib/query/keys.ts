@@ -155,6 +155,8 @@ export const keys = {
     detail: (id: string) => [...keys.routes.all(), 'detail', id] as const,
     forUser: (userId: string) => [...keys.routes.all(), 'for-user', userId] as const,
     teamHqs: (userId: string) => [...keys.routes.all(), 'team-hqs', userId] as const,
+    ticksHq: (hqId: string) => [...keys.routes.all(), 'ticks-hq', hqId] as const,
+    ticksUser: (userId: string) => [...keys.routes.all(), 'ticks-user', userId] as const,
     assignments: (id: string, includeHistory: boolean) => [...keys.routes.all(), 'assignments', id, includeHistory] as const,
   },
   products: {

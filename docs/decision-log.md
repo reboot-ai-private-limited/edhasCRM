@@ -3275,3 +3275,18 @@ Measured on local data (Admin, queries per request): dashboard 1,468 → 475; at
 **Decision.** Use greynote's fix: the phone keeps From / To on saved days (`toPlanDay`), and such a day reads just "Siliguri". The monthly and daily plan reads and the planning sync add read-only `fromPlaceName` / `toPlaceName` (additive), so places the phone hasn't cached still get a name. Applied without greynote's carry-over (`owed`) parts.
 
 **Needs a migration:** no.
+
+
+## 2026-11-29: Routes are ticked per person; every town exists once
+
+**Why.** The places migration turned old route names into places, so many towns existed twice ("KOLKATA" and "KOLKATA (HQ)", Siliguri's own copies of other HQ towns, two spellings of one town), and three places with 230 doctors (Guwahati, Asansol, Bongaigaon) had been switched off with their doctors still on them, so no one could plan those doctors. And giving everyone every route of their HQ did not match who actually works where.
+
+**Decision.**
+- **Every town exists once**, under the HQ it belongs to. A town that is itself an HQ (Bongaigaon, Durgapore, Dhanbad…) belongs to that HQ; other HQs reach it by a route. The type is a setting, not part of a place's name.
+- **A route between two HQs carries a type Admin chooses**, Ex-station or Out-station (Out-station when not chosen). Inside one HQ the type still comes from the places. TA/DA: a town of another HQ reached from the employee's HQ town by an Ex-station route counts as a near town (a day trip, km × 2, Ex-station DA); Out-station, or no such route, is away as before.
+- **Routes are chosen per person** (replaces "every route of your HQ", 2026-11-26 phase 2). Admin ticks, per person, which of the active routes touching their HQ (either end) they work: on the HQ's Territory page ("Who works which route" grid) or the employee's Routes section. Ticks are route assignments, so history is kept. Only ticked routes reach the phone, the Tour Plan's From/To and the plan checks; a person's places are their HQ town plus the ends of their ticked routes. A day in one's own HQ town needs no route. A manager's plan gets their own ticks plus their team's (the callers already pass the downline). A tick on a route that no longer touches the person's HQ (they moved) stops counting. The grid warns when someone holds doctors at a place none of their ticked routes reaches.
+- New: `GET /territory/route-ticks/hq/:hqId`, `GET|PUT /territory/route-ticks/user/:userId`; `POST /territory/routes` and `PATCH /territory/routes/:id` accept `type` for a route between two HQs.
+
+**Data (one-off, outside the repo, rehearsed on a copy first):** places merged and renamed as on the reviewed sheet; everything pointing at a merged place or route re-pointed; holders unchanged; each doctor's and chemist's route set to one reaching its place; ticks filled from the old route list plus a route to every place where the person holds doctors. **Deploy after the data**, so the new rule reads the filled ticks.
+
+**Phone:** no update. It already reads routes, places and doctors from the server.

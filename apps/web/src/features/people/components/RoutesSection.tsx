@@ -1,76 +1,90 @@
 'use client';
 
-import { useTeamHqs } from '@/features/territory/hooks/useTeamHqs';
 import type { UserDetailDto } from '@edhas/contracts';
+import { AlertTriangle } from 'lucide-react';
 import Link from 'next/link';
+import { useState } from 'react';
+import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { DataState } from '@/components/ui/DataState';
-import { DataTable, type Column } from '@/components/ui/DataTable';
-import type { UserRouteDto } from '@/lib/api/endpoints/territory';
+import { Dialog } from '@/components/ui/Dialog';
+import type { HqRouteTicksDto } from '@/lib/api/endpoints/territory';
 import { toErrorState } from '@/lib/api/toErrorState';
-import { useManagerCoverage } from '@/features/territory/hooks/useManagerCoverage';
-import { useUserRoutes } from '@/features/territory/hooks/useUserRoutes';
+import { useIsReadOnly } from '@/lib/useFinancialYear';
+import { useSetRouteTicks, useUserRouteTicks } from '@/features/territory/hooks/useRouteTicks';
+import { useTeamHqs } from '@/features/territory/hooks/useTeamHqs';
 import { ROUTE_TYPE_LABEL } from '@/features/territory/lib/draft';
 
-/**
- * The routes this employee can plan: every active route of their HQ (decision-log 2026-11-26). Nobody is given routes one by one any more,
- * so there is nothing to add or remove here: add a route under Territory → Routes and everyone based in its HQ can plan it. A manager
- * also plans their team's HQs on their Tour Plan: those are listed under "Team HQs" with who is based there (2026-11-28).
- */
-export function RoutesSection({ user }: { user: UserDetailDto; readOnly?: boolean }) {
-  const routes = useUserRoutes(user.id);
-  const coverage = useManagerCoverage(user.id);
-  const hqId = coverage.data?.hqIds[0];
-  // A manager's team HQs (2026-11-28): every HQ their team is based in other than their own.
-  const teamHqs = useTeamHqs(user.id);
-  const ownHq = teamHqs.data?.find((h) => h.own);
-  const team = (teamHqs.data ?? []).filter((h) => !h.own);
+const routeLine = (r: HqRouteTicksDto['routes'][number]) =>
+  [ROUTE_TYPE_LABEL[r.type], r.distanceKm ? `${r.distanceKm} km` : 'km not set', r.otherHqName ? `into ${r.otherHqName} HQ` : null].filter(Boolean).join(' · ');
 
-  const columns: readonly Column<UserRouteDto>[] = [
-    {
-      key: 'name',
-      header: 'Route',
-      render: (r) => (
-        <Link href={`/routes/${r.id}`} className="font-medium text-text hover:text-accent hover:underline">
-          {r.name}
-        </Link>
-      ),
-    },
-    { key: 'type', header: 'Type', render: (r) => ROUTE_TYPE_LABEL[r.routeType as keyof typeof ROUTE_TYPE_LABEL] ?? r.routeType },
-    { key: 'km', header: 'Km', numeric: true, render: (r) => (r.distanceKm === null ? '—' : `${r.distanceKm} km`) },
-  ];
+/**
+ * The routes this employee works (decision-log 2026-11-29): Admin ticks them out of the routes touching their HQ. Only these reach their
+ * phone and plan; a day in their HQ town needs none. A manager also gets the routes ticked for their team, so their team's HQs are listed
+ * under "Team HQs" with who is based there (2026-11-28).
+ */
+export function RoutesSection({ user, readOnly: pageReadOnly }: { user: UserDetailDto; readOnly?: boolean }) {
+  const yearReadOnly = useIsReadOnly();
+  const readOnly = pageReadOnly || yearReadOnly;
+  const ticks = useUserRouteTicks(user.id);
+  const teamHqs = useTeamHqs(user.id);
+  const team = (teamHqs.data ?? []).filter((h) => !h.own);
+  const [editing, setEditing] = useState(false);
+
+  const data = ticks.data ?? null;
+  const me = data?.people.find((p) => p.userId === user.id);
+  const mine = (data?.routes ?? []).filter((r) => me?.routeIds.includes(r.id));
 
   return (
     <Card
       title="Routes"
-      description="Every active route of their HQ, and for a manager the HQs their team is based in. Add routes under Territory → Routes; there is no assigning per person."
+      description={data ? `The routes they work, ticked out of ${data.hqName}'s. Only these show on their phone; a day in ${data.hqName} itself needs no route.` : 'The routes they work.'}
       actions={
-        hqId ? (
-          <Link href={`/routes?hqId=${hqId}`} className="text-sm text-accent hover:underline">
-            Open in Routes
-          </Link>
+        data ? (
+          <div className="flex items-center gap-3">
+            <Link href={`/territory?hq=${data.hqId}`} className="text-sm text-accent hover:underline">
+              Whole HQ
+            </Link>
+            <Button size="sm" variant="secondary" disabled={readOnly || data.routes.length === 0} onClick={() => setEditing(true)}>
+              Choose routes
+            </Button>
+          </div>
         ) : null
       }
     >
       <div className="p-5">
         <DataState
-          isLoading={routes.isLoading}
-          error={routes.error ? toErrorState(routes.error, () => void routes.refetch()) : null}
-          isEmpty={(routes.data ?? []).length === 0}
-          empty={{ title: hqId ? 'Their HQ has no active routes yet' : 'No HQ set, so no routes' }}
+          isLoading={ticks.isLoading}
+          error={ticks.error ? toErrorState(ticks.error, () => void ticks.refetch()) : null}
+          isEmpty={mine.length === 0}
+          empty={{ title: !data ? 'No HQ set, so no routes' : data.routes.length === 0 ? 'No active routes touch their HQ yet' : 'No routes ticked yet: they can only plan days in their HQ town' }}
         >
-          {team.length > 0 ? <p className="mb-2 text-sm font-medium text-text">{`Own HQ${ownHq ? ` · ${ownHq.name}` : ''}`}</p> : null}
-          <DataTable bleed={false} columns={columns} rows={routes.data ?? []} rowKey={(r) => r.id} />
+          <ul className="divide-y divide-border rounded-md border border-border">
+            {mine.map((r) => (
+              <li key={r.id} className="flex flex-wrap items-baseline justify-between gap-2 px-3 py-2">
+                <Link href={`/routes/${r.id}`} className="font-medium text-text hover:text-accent hover:underline">
+                  {r.name}
+                </Link>
+                <span className="text-sm text-text-subtle">{routeLine(r)}</span>
+              </li>
+            ))}
+          </ul>
         </DataState>
+        {me && me.unreachable.length > 0 ? (
+          <p className="mt-3 flex items-start gap-2 text-sm text-warning-fg">
+            <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0" />
+            <span>{`Holds doctors no ticked route reaches: ${me.unreachable.map((u) => `${u.placeName} (${u.doctors})`).join(', ')}. Tick a route there, or move the doctors.`}</span>
+          </p>
+        ) : null}
         {team.length > 0 ? (
           <div className="mt-5">
             <p className="text-sm font-medium text-text">Team HQs</p>
-            <p className="mb-2 text-sm text-text-subtle">Where their team is based. They plan these HQs’ routes on their Tour Plan too.</p>
+            <p className="mb-2 text-sm text-text-subtle">Where their team is based. They also plan the routes ticked for their team.</p>
             <ul className="divide-y divide-border rounded-md border border-border">
               {team.map((h) => (
                 <li key={h.id} className="flex flex-wrap items-baseline justify-between gap-2 px-3 py-2">
                   <div className="min-w-0">
-                    <Link href={`/routes?hqId=${h.id}`} className="font-medium text-text hover:text-accent hover:underline">
+                    <Link href={`/territory?hq=${h.id}`} className="font-medium text-text hover:text-accent hover:underline">
                       {h.name}
                     </Link>
                     <span className="text-sm text-text-subtle">{` · ${h.zoneName}`}</span>
@@ -83,6 +97,49 @@ export function RoutesSection({ user }: { user: UserDetailDto; readOnly?: boolea
           </div>
         ) : null}
       </div>
+      {editing && data ? <ChooseRoutesDialog userId={user.id} data={data} ticked={me?.routeIds ?? []} onClose={() => setEditing(false)} /> : null}
     </Card>
+  );
+}
+
+function ChooseRoutesDialog({ userId, data, ticked, onClose }: { userId: string; data: HqRouteTicksDto; ticked: string[]; onClose: () => void }) {
+  const [picked, setPicked] = useState<string[]>(ticked);
+  const save = useSetRouteTicks(onClose);
+  const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+  const all = picked.length === data.routes.length;
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title="Choose routes"
+      description={`Routes touching ${data.hqName}. Only ticked ones show on their phone and in their plan.`}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button disabled={save.isPending} onClick={() => save.mutate({ userId, routeIds: picked })}>
+            {save.isPending ? 'Saving…' : 'Save'}
+          </Button>
+        </>
+      }
+    >
+      <button type="button" onClick={() => setPicked(all ? [] : data.routes.map((r) => r.id))} className="mb-2 text-sm text-accent hover:underline">
+        {all ? 'Untick all' : 'Tick all'}
+      </button>
+      <ul className="space-y-1">
+        {data.routes.map((r) => (
+          <li key={r.id}>
+            <label className="flex cursor-pointer items-start gap-3 rounded-md px-2 py-1.5 hover:bg-surface-hover">
+              <input type="checkbox" aria-label={r.name} checked={picked.includes(r.id)} onChange={() => toggle(r.id)} className="mt-0.5 size-4 rounded border-border-strong accent-[var(--color-accent)]" />
+              <span>
+                <span className="block text-sm font-medium text-text">{r.name}</span>
+                <span className="block text-xs text-text-subtle">{routeLine(r)}</span>
+              </span>
+            </label>
+          </li>
+        ))}
+      </ul>
+    </Dialog>
   );
 }

@@ -211,6 +211,8 @@ GET    /api/territory/manager-candidates  ACCOUNTANT,ADMIN,HR
 GET    /api/territory/my-routes  FIELD
 GET    /api/territory/places  ACCOUNTANT,ADMIN,HR
 GET    /api/territory/places/search  ADMIN
+GET    /api/territory/route-ticks/hq/:hqId  ADMIN,HR
+GET    /api/territory/route-ticks/user/:userId  ADMIN,HR
 GET    /api/territory/routes  ACCOUNTANT,ADMIN,HR
 GET    /api/territory/routes/:id  ADMIN
 GET    /api/territory/routes/:id/assignments  ADMIN
@@ -397,5 +399,6 @@ PUT    /api/identity/auth/push-token  ANY
 PUT    /api/identity/employee-drafts/:id/photo  ADMIN,HR
 PUT    /api/identity/users/:id/photo  ADMIN,HR
 PUT    /api/sync/drafts  FIELD
+PUT    /api/territory/route-ticks/user/:userId  ADMIN
 PUT    /api/territory/users/:userId/coverage  ADMIN,HR
 PUT    /api/territory/users/:userId/hq  ADMIN,HR

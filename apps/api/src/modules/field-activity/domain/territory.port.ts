@@ -25,4 +25,6 @@ export interface TerritoryPort {
     status: 'active' | 'inactive';
   } | null>;
   anchorRouteForPlace(placeId: string): Promise<string | null>;
+  /** The HQ's town place (2026-11-29), or `null`. */
+  getHqTown(hqId: string): Promise<{ id: string } | null>;
 }
