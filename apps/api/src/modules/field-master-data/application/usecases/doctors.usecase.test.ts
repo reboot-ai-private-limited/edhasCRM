@@ -254,6 +254,31 @@ describe('Doctors', () => {
       expect(await visibility.isVisibleToAssignee('mr1', (await doctors.findById(d.id))!)).toBe(true);
     });
 
+    it("a team page reads all its MRs' places in one batched lookup and flags the same Doctors as one lookup per MR (2026-12-01)", async () => {
+      const lost = await create();
+      await assign(lost.id, 'mr1');
+      const kept = await create();
+      territory.userRoutes.set('mr2', ['route-1']);
+      await assign(kept.id, 'mr2');
+      territory.userRoutes.set('mr1', ['route-2']); // mr1 lost route-1; mr2 still has it
+      const flags = async () => new Map((await listed.run().team(field('asm'), page)).items.map((x) => [x.id, x.routeNotHeld]));
+      const oneByOne = await flags();
+      const batches: string[][] = [];
+      const batched = Object.assign(territory, {
+        listPlacesByUser: async (userIds: string[]) => {
+          batches.push(userIds);
+          return Promise.all(userIds.map(async (userId) => ({ userId, places: await territory.listPlacesForUser(userId) })));
+        },
+      });
+      try {
+        expect(await flags()).toEqual(oneByOne);
+        expect(oneByOne).toEqual(new Map([[lost.id, true], [kept.id, false]]));
+        expect(batches.some((b) => [...b].sort().join() === 'mr1,mr2')).toBe(true);
+      } finally {
+        delete (batched as { listPlacesByUser?: unknown }).listPlacesByUser;
+      }
+    });
+
     it('with the switch off, an MR keeps their Doctors after losing the route', async () => {
       config.values.set('DOCTOR_VISIBILITY_FOLLOWS_ROUTE', 'false');
       const d = await create();

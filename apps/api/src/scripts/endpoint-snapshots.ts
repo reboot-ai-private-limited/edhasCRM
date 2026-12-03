@@ -17,7 +17,7 @@ import { createApp } from '../app.js';
  * people in your data). Only GET requests.
  */
 const MONTH = '2026-11';
-const PEOPLE = { admin: 'ADMIN01', manager: 'GHC003', mr: 'GHC014' } as const;
+const PEOPLE = { admin: 'ADMIN01', manager: 'GHC003', mr: 'GHC014', zsm: 'GHC004' } as const;
 const CASES: Array<{ who: keyof typeof PEOPLE; url: string }> = [
   { who: 'admin', url: `/reports/sales-dashboard?from=${MONTH}-01&to=${MONTH}-27` },
   { who: 'admin', url: `/attendance/payroll-calendar?month=${MONTH}` },
@@ -32,6 +32,9 @@ const CASES: Array<{ who: keyof typeof PEOPLE; url: string }> = [
   { who: 'manager', url: '/approvals/inbox?page=1&pageSize=50' },
   { who: 'mr', url: `/reports/call-performance?fromMonth=${MONTH}&toMonth=${MONTH}` },
   { who: 'mr', url: `/reports/doctor-visits?month=${MONTH}` },
+  // The field app reads a manager's whole team list page by page for Dr Call (2026-12-01): a big team is many pages.
+  ...[1, 2, 14].map((page) => ({ who: 'zsm' as const, url: `/field-master-data/doctors/team?page=${page}&pageSize=100` })),
+  { who: 'manager', url: '/field-master-data/doctors/team?page=1&pageSize=20' },
 ];
 
 /** Keys sorted at every level, so two equal answers print the same. */

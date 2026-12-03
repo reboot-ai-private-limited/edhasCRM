@@ -45,10 +45,18 @@ export class DoctorVisibility {
     return userIds.map((userId) => ({ userId, placeIds: null }));
   }
 
-  /** The ids of those Doctors whose assigned MR's HQ does not have the Doctor's place (still `routeNotHeld` to clients). One lookup per MR. */
+  /**
+   * The ids of those Doctors whose assigned MR's HQ does not have the Doctor's place (still `routeNotHeld` to clients). All the MRs'
+   * places in one batched read when Territory offers it (2026-12-01: a ZSM's team page was ~30 lookups, one per MR, and the field app
+   * reads every page for Dr Call), else one lookup per MR.
+   */
   async routeNotHeld(items: ReadonlyArray<{ id: string; placeId: string; assignedUserId: string }>): Promise<Set<string>> {
+    const userIds = [...new Set(items.map((i) => i.assignedUserId))];
     const held = new Map<string, Set<string>>();
-    for (const userId of new Set(items.map((i) => i.assignedUserId))) held.set(userId, new Set(await this.placeIdsOf(userId)));
+    if (userIds.length > 1 && this.territory.listPlacesByUser) {
+      for (const u of await this.territory.listPlacesByUser(userIds)) held.set(u.userId, new Set(u.places.map((p) => p.id)));
+    }
+    for (const userId of userIds) if (!held.has(userId)) held.set(userId, new Set(await this.placeIdsOf(userId)));
     return new Set(items.filter((i) => !held.get(i.assignedUserId)!.has(i.placeId)).map((i) => i.id));
   }
 
