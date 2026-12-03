@@ -267,6 +267,7 @@ export function buildFieldMasterDataContainer(
         return { distributors: ds.map((d) => ({ id: d.id, name: d.name })), chemists: cs.map((c) => ({ id: c.id, name: c.name })) };
       },
       getDoctorNames: async (ids) => (await doctors.findByIds(ids)).map((d) => ({ id: d.id, name: d.name })),
+      getDoctorCards: async (ids) => (ids.length === 0 ? [] : views.many((await doctors.findByIds(ids)).filter((d) => d.status === 'active'))),
       listNames: async (q) => {
         const [ds, cs, ps] = await Promise.all([distributors.findByIds(q.distributorIds ?? []), chemists.findByIds(q.chemistIds ?? []), products.findByIds(q.productIds ?? [])]);
         return {

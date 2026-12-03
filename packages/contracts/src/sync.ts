@@ -460,9 +460,31 @@ export interface PlanPersonDto {
   label: string;
 }
 
+/** A doctor on a manager's plan, as Dr Call shows it (2026-12-01). `assignedTo` is the MR who holds them. */
+export interface PlanDoctorCard {
+  id: string;
+  routeId: string;
+  placeId: string;
+  name: string;
+  address: string;
+  clinicName: string | null;
+  phone: string | null;
+  photoUrl: string | null;
+  specialty: string;
+  visitFrequency: number | null;
+  location: GeoPoint | null;
+  assignedTo: { userId: string; name: string; employeeCode: string };
+}
+
 export interface PlanningSnapshot {
   /** Today's date in the business timezone. */
   today: string;
+  /**
+   * A manager's planned doctors (2026-12-01): today's plan doctors who are held by someone below them, with what Dr Call shows and checks,
+   * so the phone needn't read the whole team's list first. Their own doctors are in Field Master Data. Only for a manager; older servers
+   * and an MR's pull leave it out.
+   */
+  planDoctors?: PlanDoctorCard[];
   /**
    * This month's and next month's Tour Plan windows (2026-11-27), known whether or not a plan exists: past `submitDeadline` the month is
    * locked unless `lateSubmitAllowedUntil` (Admin's late-submission exception, or a reopen) is set. Older servers leave it out.

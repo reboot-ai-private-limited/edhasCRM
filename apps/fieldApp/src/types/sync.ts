@@ -22,9 +22,30 @@ export type PlanOffDay = { date: string; reason: 'WEEKLY_OFF' | 'HOLIDAY'; name:
 /** A day of one of the employee's leaves still in play (2026-11-30): `WAITING` with the manager, `APPROVED` once it counts. */
 export type PlanLeaveDay = { date: string; leaveId: string; leaveType: string | null; status: 'WAITING' | 'APPROVED' };
 
+/** A doctor on a manager's plan (2026-12-01); `assignedTo` is the MR who holds them. */
+export type PlanDoctorCard = {
+  id: string;
+  routeId: string;
+  placeId: string;
+  name: string;
+  address: string;
+  clinicName: string | null;
+  phone: string | null;
+  photoUrl: string | null;
+  specialty: string;
+  visitFrequency: number | null;
+  location: GeoPoint | null;
+  assignedTo: { userId: string; name: string; employeeCode: string };
+};
+
 export type PlanningSnapshot = {
   /** Today's date in the business timezone, as of the pull. */
   today: string;
+  /**
+   * A manager's planned doctors with what Dr Call shows and checks (2026-12-01): today's plan doctors held by someone below them, so the
+   * phone needn't read the whole team's list first. Their own doctors are in Field Master Data. Absent for an MR and from older servers.
+   */
+  planDoctors?: PlanDoctorCard[];
   /** This and next month's locked days. Absent from older servers, which lock only the weekly off day. */
   planOffDays?: PlanOffDay[];
   /** This and next month's leave days, waiting or approved: shown on the Tour Plan and locked after today. Absent from older servers. */

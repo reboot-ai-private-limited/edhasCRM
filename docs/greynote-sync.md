@@ -1,6 +1,6 @@
 # Greynote sync marker
 
-Edhas was last synced to greynote commit `f0f43aaa` (2026-11-28). Next sync: diff greynote from this SHA.
+Edhas was last synced to greynote commit `4418feec` (2026-12-03). Next sync: diff greynote from this SHA.
 
 Intentionally different from greynote:
 
@@ -12,9 +12,7 @@ Intentionally different from greynote:
 - Approval routing settings (full chain, auto approve) and the tabbed settings screen.
 - Field app is on Expo SDK 58, notifications and Firebase off. greynote's `enableSceneSupport` is not needed on SDK 58.
 - `team-hqs` route added to `rbac.matrix.txt` and `financialYear.routes.test.ts` (missing in greynote at `f0f43aaa`).
-- **Ahead of the marker:** greynote `1bf6d81d` (Tour Plan day at one place shows its place name; From → To kept on save) is already in
-  Edhas (2026-11-30). greynote's `3cd42efe` and `da2b9c21` are not yet synced. At the next sync, skip `1bf6d81d`. Edhas has no `owed` dep
-  in `makePlanningSource`, so `places` was added without it.
+- `owed` is not a dependency of Edhas's `makePlanningSource` (no carry-over): greynote's `1bf6d81d` and `4418feec` (`planDoctors`) were applied without it, and today's plan doctors alone feed `planDoctors`.
+- greynote `ea86eedc` (leave in the Tour Plan) and `da2b9c21` (per-employee limits) are applied; Edhas's own `onAutoApproved` handlers also check the limit, and the `LEAVE` kind keeps `routableAs`.
 
-Method used for this sync: build two temporary commits (previous and next greynote tree, passed through the
-`@greynote/` → `@edhas/`, `Greynote` → `Edhas` rename) and cherry-pick the difference, which gives a three-way merge.
+Method used: take greynote's diff for each commit, pass it through the `@greynote/` → `@edhas/`, `Greynote` → `Edhas` rename, and apply it with `git apply --reject`, then finish the rejected hunks by hand (one Edhas commit per greynote commit).

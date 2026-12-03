@@ -70,7 +70,6 @@ export function CallScreen({ subject }: { subject: Subject }) {
   const activity = useCachedSource<FieldActivitySnapshot>('fieldActivity');
   const { records: giftDone } = useRecords(['GIFT_DONE']);
   const [givenGifts, setGivenGifts] = useState<string[]>([]);
-  const { doctors: callDoctors, byId: callDoctorById, teamMissing, isManager } = useCallDoctors();
 
   // Doctors with a visit target show how far along the month is (calls on submitted days; the Missed Calls screen shares this copy).
   const fy = useFinancialYear();
@@ -81,6 +80,19 @@ export function CallScreen({ subject }: { subject: Subject }) {
   const plan = planning.data?.dailyPlans.find((p) => p.planDate === gate.today) ?? null;
   // Dr Call offers only today's plan doctors; a doctor outside the plan is reached through Follow-up. Nothing is "not in plan" any more.
   const plannedDoctorIds = useMemo(() => new Set((plan?.doctors ?? []).map((d) => d.doctorId)), [plan]);
+  // Only today's plan is needed here: a manager's planned doctors come with the plan pull, so the whole team's list is read only when
+  // some are missing from it (an older server). Chemist Call needs no doctors.
+  const {
+    doctors: callDoctors,
+    byId: callDoctorById,
+    teamMissing,
+    isManager,
+    loading: doctorsLoading,
+  } = useCallDoctors({
+    needIds: isDoctor
+      ? [...plannedDoctorIds, ...records.filter((r) => !r.deleted && (r.payload as CallPayload).reportDate === gate.today).map((r) => (r.payload as CallPayload).doctorId ?? '').filter(Boolean)]
+      : [],
+  });
   const fieldDay = plan ? isFieldDay(plan.workingType) : true;
 
   const [editing, setEditing] = useState<OutboxRecord | 'new' | null>(null);
@@ -295,7 +307,7 @@ export function CallScreen({ subject }: { subject: Subject }) {
             fe.clear('outlet');
           }}
           disabled={busy}
-          emptyText={isDoctor ? (isManager ? 'No doctors on your plan today. Choose who you work with on your Daily Plan; any other doctor is a follow-up.' : 'No doctors planned today. Use Follow-up for another doctor, or ask your manager or Admin to change the plan.') : `No ${noun}s at today’s place. Use Follow-up for one elsewhere.`}
+          emptyText={isDoctor && (doctorsLoading || !planning.loaded) ? 'Loading today’s doctors…' : isDoctor ? (isManager ? 'No doctors on your plan today. Choose who you work with on your Daily Plan; any other doctor is a follow-up.' : 'No doctors planned today. Use Follow-up for another doctor, or ask your manager or Admin to change the plan.') : `No ${noun}s at today’s place. Use Follow-up for one elsewhere.`}
           avatars={isDoctor}
         />
         </FormField>
