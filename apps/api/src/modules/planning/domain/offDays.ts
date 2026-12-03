@@ -1,4 +1,5 @@
 import { AppError } from '@/shared/errors/AppError.js';
+import { addDays } from '@/shared/time/businessTime.js';
 import type { MonthlyPlanEntry } from './monthlyPlan.entity.js';
 
 /** A day the employee can't plan work on: their weekly off, or a holiday of their main HQ (HR decides which). */
@@ -40,5 +41,51 @@ export function assertNoOffDays(entries: readonly MonthlyPlanEntry[], off: Reado
     if (e.dayKind !== 'NORMAL') return;
     const own = off.get(e.planDate);
     if (own) throw offDayError(own, `entries.${i}.planDate`, false);
+  });
+}
+
+/**
+ * A day taken by one of the employee's leaves still in play (2026-11-30): locked on the Tour Plan like a holiday. `WAITING` is still
+ * with the manager; `APPROVED` is manager-approved or fully approved. A rejected or withdrawn leave frees its days again.
+ */
+export interface PlanLeaveDay {
+  date: string;
+  leaveId: string;
+  leaveType: string | null;
+  status: 'WAITING' | 'APPROVED';
+}
+
+/** Planning's narrow view of HR's `listPlanLeaveDays`, handed in by the composition root once HR is built. */
+export type PlanLeaveDaysSource = (userId: string, from: string, to: string) => Promise<PlanLeaveDay[]>;
+
+/** "Casual Leave, waiting for approval" — empty when there is nothing to add. */
+const leaveDetail = (day: PlanLeaveDay): string => [day.leaveType, day.status === 'WAITING' ? 'waiting for approval' : null].filter(Boolean).join(', ');
+
+/** "Mon, 8 Dec is your leave (Casual Leave, waiting for approval)". */
+export const leaveDayText = (day: PlanLeaveDay): string => `${dayLabel(day.date)} is your leave${leaveDetail(day) ? ` (${leaveDetail(day)})` : ''}`;
+
+/** The refusal for a planned day on a leave day: the day itself, or one a trip runs over. */
+export function leaveDayError(day: PlanLeaveDay, field: string, onTrip: boolean): AppError {
+  const details = { field, date: day.date, reason: 'LEAVE', leaveId: day.leaveId };
+  return onTrip
+    ? AppError.badRequest(`The trip runs over your leave on ${dayLabel(day.date)}${leaveDetail(day) ? ` (${leaveDetail(day)})` : ''}. Change the trip’s dates.`, details)
+    : AppError.badRequest(`${leaveDayText(day)}, so it can’t be planned.`, details);
+}
+
+/**
+ * Refuses the first planned day that falls on a leave day (`leave`, already narrowed to the days that are locked). Unlike an off day,
+ * a trip can't run over a leave (someone on leave is not out on a trip): its days up to the return are checked too. A stay or transit
+ * row on a leave day is refused as the trip's.
+ */
+export function assertNoLeaveDays(entries: readonly MonthlyPlanEntry[], leave: ReadonlyMap<string, PlanLeaveDay>): void {
+  if (leave.size === 0) return;
+  entries.forEach((e, i) => {
+    const own = leave.get(e.planDate);
+    if (own) throw leaveDayError(own, `entries.${i}.planDate`, e.dayKind !== 'NORMAL');
+    if (e.dayKind !== 'NORMAL' || !e.returnDate) return;
+    for (let d = addDays(e.planDate, 1); d <= e.returnDate; d = addDays(d, 1)) {
+      const onTrip = leave.get(d);
+      if (onTrip) throw leaveDayError(onTrip, `entries.${i}.returnDate`, true);
+    }
   });
 }

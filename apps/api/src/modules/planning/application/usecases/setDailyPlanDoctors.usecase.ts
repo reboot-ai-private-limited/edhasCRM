@@ -1,7 +1,9 @@
 import { AppError } from '@/shared/errors/AppError.js';
 import type { ApprovalsPort } from '../../domain/approvals.port.js';
 import type { DailyPlanRepositoryPort } from '../../domain/dailyPlan.repository.port.js';
+import { leaveDayError } from '../../domain/offDays.js';
 import { isFieldDay, type PlannedDoctor } from '../../domain/plan.js';
+import type { OffDays } from '../offDays.js';
 import { assertEditable } from '../assertEditable.js';
 import type { PlanDoctorPolicy } from '../planDoctorPolicy.js';
 import type { ManagerScope } from '../managerScope.js';
@@ -18,6 +20,7 @@ export class SetDailyPlanDoctorsUseCase {
     private readonly policy: PlanDoctorPolicy,
     private readonly views: PlanViews,
     private readonly scope: ManagerScope,
+    private readonly offDays?: OffDays,
   ) {}
 
   async execute(userId: string, planDate: string, doctorIds: string[]): Promise<DailyPlanView> {
@@ -28,6 +31,9 @@ export class SetDailyPlanDoctorsUseCase {
       throw AppError.badRequest('Only a field work or doctor campaign day has doctors.', { field: 'doctorIds' });
     }
     await assertEditable(this.approvals, 'DAILY_PLAN', plan.id);
+    // A day on leave, waiting or approved, can't be changed (2026-11-30).
+    const [leave] = (await this.offDays?.leaves(userId, planDate, planDate)) ?? [];
+    if (leave) throw leaveDayError(leave, 'planDate', false);
     // A manager picks no doctors (2026-11-27): theirs are the work-with people's, worked out again; the ids sent are ignored.
     const doctors: PlannedDoctor[] = !isFieldDay(plan.workingType)
       ? []

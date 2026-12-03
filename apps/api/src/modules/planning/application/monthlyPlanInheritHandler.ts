@@ -132,6 +132,9 @@ export function makeMonthlyPlanInheritHandler(
 /** The off days among the dates an approved plan's entries fall on (its own month: a trip's days next month are that plan's entries). */
 export async function offDatesOf(offDays: OffDays, plan: MonthlyPlan): Promise<Set<string>> {
   const last = plan.entries.reduce((max, e) => (e.planDate > max ? e.planDate : max), `${plan.planMonth}-01`);
-  return new Set((await offDays.list(plan.userId, `${plan.planMonth}-01`, last)).map((d) => d.date));
+  const [off, leave] = await Promise.all([offDays.list(plan.userId, `${plan.planMonth}-01`, last), offDays.leaves(plan.userId, `${plan.planMonth}-01`, last)]);
+  // A day of an approved leave gets no Daily Plan either (2026-11-30). One still waiting does: if the leave is approved later, the
+  // untouched Daily Plan is cleared with the day; if it's turned down, the day is worked as planned.
+  return new Set([...off.map((d) => d.date), ...leave.filter((d) => d.status === 'APPROVED').map((d) => d.date)]);
 }
 

@@ -3,7 +3,9 @@ import { AppError } from '@/shared/errors/AppError.js';
 import type { DailyPlanRepositoryPort } from '../../domain/dailyPlan.repository.port.js';
 import type { MonthlyPlanRepositoryPort } from '../../domain/monthlyPlan.repository.port.js';
 import type { ApprovalsPort } from '../../domain/approvals.port.js';
+import { leaveDayError } from '../../domain/offDays.js';
 import { isFieldDay } from '../../domain/plan.js';
+import type { OffDays } from '../offDays.js';
 import { assertRoutesMatchTourPlan } from '../routeMatch.js';
 import { assertMonthlyApproved, type MonthlyApprovedCheck } from '../monthlyGate.js';
 import type { PlanDeadlines } from '../planDeadlines.js';
@@ -20,6 +22,7 @@ export class SubmitDailyPlanUseCase {
     private readonly monthlyApproved: MonthlyApprovedCheck,
     private readonly scope: ManagerScope,
     private readonly monthly?: MonthlyPlanRepositoryPort,
+    private readonly offDays?: OffDays,
   ) {}
 
   async execute(userId: string, planId: string): Promise<ApprovalRequest> {
@@ -29,6 +32,9 @@ export class SubmitDailyPlanUseCase {
     await assertMonthlyApproved(this.monthlyApproved, userId, found.planDate);
     if (this.monthly) await assertRoutesMatchTourPlan(this.monthly, found.userId, found.planDate, found.routeIds, found.workingType);
     await this.deadlines.assertNotAhead(found.planDate);
+    // A day on leave, waiting or approved, can't be sent (2026-11-30).
+    const [leave] = (await this.offDays?.leaves(userId, found.planDate, found.planDate)) ?? [];
+    if (leave) throw leaveDayError(leave, 'planDate', false);
     let plan = found;
 
     // A manager's doctors are their work-with people's approved picks, refreshed here (2026-11-27). Only a plan that can still

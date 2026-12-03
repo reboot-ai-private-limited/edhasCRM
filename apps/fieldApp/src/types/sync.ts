@@ -19,12 +19,16 @@ export type WorkingTypeName = 'FIELD_WORK' | 'DOCTOR_CAMPAIGN' | 'MEETING' | 'CO
  * `name` is the holiday's name (several joined with " / "), null for a weekly off.
  */
 export type PlanOffDay = { date: string; reason: 'WEEKLY_OFF' | 'HOLIDAY'; name: string | null };
+/** A day of one of the employee's leaves still in play (2026-11-30): `WAITING` with the manager, `APPROVED` once it counts. */
+export type PlanLeaveDay = { date: string; leaveId: string; leaveType: string | null; status: 'WAITING' | 'APPROVED' };
 
 export type PlanningSnapshot = {
   /** Today's date in the business timezone, as of the pull. */
   today: string;
   /** This and next month's locked days. Absent from older servers, which lock only the weekly off day. */
   planOffDays?: PlanOffDay[];
+  /** This and next month's leave days, waiting or approved: shown on the Tour Plan and locked after today. Absent from older servers. */
+  planLeaveDays?: PlanLeaveDay[];
   dailyPlans: {
     id: string;
     planDate: string;

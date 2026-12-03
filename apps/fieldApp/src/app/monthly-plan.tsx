@@ -10,6 +10,7 @@ import { PillToggle } from '@/components/pill-toggle';
 import { PlanAmendments } from '@/components/plan-amendments';
 import { PlanApprovalSteps } from '@/components/plan-approval-steps';
 import { PlanCalendar } from '@/components/plan-calendar';
+import { LeaveDayForm } from '@/components/leave-day-form';
 import { PlanDayCard } from '@/components/plan-day-card';
 import { PlanDayForm } from '@/components/plan-day-form';
 import { PlanStatusBanner } from '@/components/plan-status-banner';
@@ -36,6 +37,8 @@ import {
   getReopenReason,
   isFieldDay,
   isTripDay,
+  leaveDayLabel,
+  leaveDayReason,
   offDayLabel,
   planErrorText,
   saveMonthlyPlan,
@@ -50,6 +53,7 @@ import {
   type MonthlyPlanDetail,
   type PlanDay,
   type WorkingType,
+  withWorkingType,
 } from '@/lib/planning';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import { useSessionUser } from '@/lib/session';
@@ -69,7 +73,7 @@ import {
   weeklyOffLabel,
 } from '@/offline/day';
 import { clearLocalDraft, loadLocalDraft, saveLocalDraft } from '@/offline/local-draft';
-import type { ConfigSnapshot, HrSnapshot, PlanOffDay, PlanningSnapshot, TerritorySnapshot } from '@/types/sync';
+import type { ConfigSnapshot, HrSnapshot, PlanLeaveDay, PlanOffDay, PlanningSnapshot, TerritorySnapshot } from '@/types/sync';
 
 type Msg = { tone: 'info' | 'warning' | 'danger' | 'success'; text: string };
 type Entries = Record<string, PlanDay>;
@@ -118,6 +122,8 @@ export default function MonthlyPlanScreen() {
   const [entries, setEntries] = useState<Entries>({});
   const [editing, setEditing] = useState<Editing>(null);
   const [sheet, setSheet] = useState<PlanDay>(EMPTY_DAY);
+  /** The sheet shows the leave request instead of the day's plan: picked in "Working type" (`PICKED`), or the only thing the day allows (`ONLY`). */
+  const [leaveMode, setLeaveMode] = useState<'PICKED' | 'ONLY' | null>(null);
   const [sheetErrors, setSheetErrors] = useState<{ routes?: string; returnDate?: string; places?: string }>({});
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg | null>(null);
@@ -168,11 +174,29 @@ export default function MonthlyPlanScreen() {
   const legacyOff = planOffDays === undefined && serverOffDays === undefined;
   // Only for a server that sends no `planOffDays`: the schedule if it has one, else the single weekday.
   const legacyIsOff = (d: string) => (hr.data?.weeklyOffSchedule?.length ? weeklyOffLabel(d, hr.data.weeklyOffSchedule) !== null : weeklyOff !== null && weekdayOf(d) === weeklyOff);
-  const isOff = (d: string) => offByDate.has(d) || (legacyOff && legacyIsOff(d));
-  const offLabelOf = (d: string) => { const o = offByDate.get(d); return o ? offDayLabel(o) : (weeklyOffLabel(d, hr.data?.weeklyOffSchedule) ?? 'Weekly off'); };
-  const lockedDates = useMemo(() => [...offByDate.keys()], [offByDate]);
-  // Days already planned that are now locked (HR added a holiday after the plan was saved): left out of the next save and submit.
-  const lockedPlanned = editable ? Object.keys(entries).filter((d) => offByDate.has(d)).sort() : [];
+  // Leave days (2026-11-30), from the snapshot and, newer, the server's list for this month. All are shown; those from today on are
+  // locked. A sick day already over must not drop a planned day from the next save.
+  const planLeaveDays = planning.data?.planLeaveDays;
+  const serverLeaveDays = detail?.leaveDays;
+  const leaveByDate = useMemo(() => {
+    const map = new Map<string, PlanLeaveDay>();
+    for (const d of planLeaveDays ?? []) if (!serverLeaveDays || d.date.slice(0, 7) !== month) map.set(d.date, d);
+    for (const d of serverLeaveDays ?? []) map.set(d.date, d);
+    return map;
+  }, [planLeaveDays, serverLeaveDays, month]);
+  const lockedLeave = useMemo(() => [...leaveByDate.keys()].filter((d) => d >= today), [leaveByDate, today]);
+  /** A planned day the next save leaves out: now a weekly off or holiday, or a leave from today on. */
+  const leftOut = (d: string) => offByDate.has(d) || (d >= today && leaveByDate.has(d));
+  const isOff = (d: string) => offByDate.has(d) || leaveByDate.has(d) || (legacyOff && legacyIsOff(d));
+  const offLabelOf = (d: string) => {
+    const o = offByDate.get(d);
+    if (o) return offDayLabel(o);
+    const l = leaveByDate.get(d);
+    return l ? leaveDayLabel(l) : (weeklyOffLabel(d, hr.data?.weeklyOffSchedule) ?? 'Weekly off');
+  };
+  const lockedDates = useMemo(() => [...offByDate.keys(), ...lockedLeave], [offByDate, lockedLeave]);
+  // Days already planned that are now locked (HR added a holiday, or a leave was asked for, after the plan was saved): left out of the next save and submit.
+  const lockedPlanned = editable ? Object.keys(entries).filter(leftOut).sort() : [];
   const rejectionKey = status === 'REJECTED' ? (existing?.approvalRequestId ?? null) : null;
   const rejection = rejectionKey !== null && rejectionState?.key === rejectionKey ? rejectionState.text : null;
   // Reopened by the manager or Admin: the plan comes back to the employee, who changes the days after today and sends it again (decision-log 2026-11-19).
@@ -247,7 +271,7 @@ export default function MonthlyPlanScreen() {
   const lateButAllowed = editable && deadlinePassed && (resubmitUntil !== null || lateUntil !== null);
   const lateAndRefused = editable && deadlinePassed && !lateButAllowed;
   const monthClosed = lateAndRefused;
-  const planned = Object.keys(entries).filter((d) => !offByDate.has(d)).length;
+  const planned = Object.keys(entries).filter((d) => !leftOut(d)).length;
 
   // A stay or return day belongs to the trip on an earlier day: it can't be edited on its own.
   const tripOf =
@@ -276,7 +300,14 @@ export default function MonthlyPlanScreen() {
     return away ? (last.toPlaceId ?? null) : town ?? (last.toPlaceId ?? null);
   }
 
+  /** The sheet for a day the plan can't change: only the leave request. */
+  function openLeaveOnly(date: string) {
+    setLeaveMode('ONLY');
+    setEditing({ date });
+  }
+
   function openDay(date: string) {
+    setLeaveMode(null);
     setSheet(entries[date] ?? { ...EMPTY_DAY, fromPlaceId: startOf(date) });
     setSheetErrors({});
     setEditing({ date });
@@ -303,6 +334,8 @@ export default function MonthlyPlanScreen() {
       const origin = from ?? date;
       const ownEnd = entries[origin]?.returnDate ?? null;
       const clash = Object.keys(entries).find((d) => d > date && d <= day.returnDate! && !(isTripDay(entries[d]?.dayKind) && ownEnd !== null && d > origin && d <= ownEnd) && !offByDate.has(d) && d !== origin);
+      const leave = [...lockedLeave].sort().find((d) => d > date && d <= day.returnDate!);
+      if (leave) return { field: 'returnDate', text: `You have leave on ${prettyDay(leave)}, so a trip can’t run over it. Choose an earlier return date.` };
       if (clash) return { field: 'returnDate', text: `${prettyDay(clash)} is already planned. Clear it, or choose an earlier return date.` };
     }
     if (date && from && from !== date) {
@@ -336,7 +369,8 @@ export default function MonthlyPlanScreen() {
     if (editing === 'ALL') {
       // One plan for every working day: no trips (a trip is planned from its first day), and a trip already planned stays as it is.
       const plain: PlanDay = { ...sheet, returnDate: null, dayKind: 'NORMAL' };
-      setEntries((e) => ({ ...Object.fromEntries(days.filter((d) => !isOff(d) && !isTripDay(e[d]?.dayKind) && !e[d]?.returnDate).map((d) => [d, plain])), ...Object.fromEntries(Object.entries(e).filter(([, v]) => isTripDay(v.dayKind) || v.returnDate)) }));
+      // A past day that turned into leave keeps what was planned on it.
+      setEntries((e) => ({ ...Object.fromEntries(days.filter((d) => !isOff(d) && !isTripDay(e[d]?.dayKind) && !e[d]?.returnDate).map((d) => [d, plain])), ...Object.fromEntries(Object.entries(e).filter(([d, v]) => isTripDay(v.dayKind) || v.returnDate || (d < today && leaveByDate.has(d)))) }));
     } else if (editing) {
       // A trip's stay and return days are filled in at once, as the server will write them, so they don't read as days to plan.
       const { date, from } = editing;
@@ -354,7 +388,7 @@ export default function MonthlyPlanScreen() {
     setEditing(null);
   }
 
-  const list = () => Object.entries(entries).filter(([d]) => !offByDate.has(d)).sort(([a], [b]) => a.localeCompare(b)).map(([planDate, d]) => ({ planDate, ...d }));
+  const list = () => Object.entries(entries).filter(([d]) => !leftOut(d)).sort(([a], [b]) => a.localeCompare(b)).map(([planDate, d]) => ({ planDate, ...d }));
 
   async function run(action: () => Promise<Msg | null>) {
     setBusy(true);
@@ -436,7 +470,7 @@ export default function MonthlyPlanScreen() {
       <Pressable
         disabled={busy}
         accessibilityRole="button"
-        onPress={() => { setSheet(EMPTY_DAY); setSheetErrors({}); setEditing('ALL'); }}
+        onPress={() => { setSheet(EMPTY_DAY); setSheetErrors({}); setLeaveMode(null); setEditing('ALL'); }}
         style={[styles.footerButton, styles.outlined, { borderColor: theme.primary }, busy && styles.dim]}>
         <ThemedText type="smallBold" themeColor="primary" numberOfLines={2} style={styles.footerLabel}>
           {isTablet ? 'Fill every working day' : 'Fill all days'}
@@ -469,13 +503,25 @@ export default function MonthlyPlanScreen() {
     <PrimaryButton label="Withdraw plan" variant="text" loading={busy} onPress={withdraw} />
   ) : null;
 
-  const tapDay = (d: string) =>
-    stillOpens(d)
-      ? openDay(d)
-      : setMsg({ tone: 'info', text: monthClosed ? LATE_TEXT : d < today ? `${prettyDay(d)} is over, so it can’t be changed.` : `${prettyDay(d)} is already worked or sent for approval, so it can’t be changed.` });
+  // Leave can be asked for from today on (2026-11-30), whatever state the plan is in: it is a request of its own, not part of the plan.
+  const canAskLeave = (d: string) => d >= today && !isOff(d);
+  const tapDay = (d: string) => {
+    // A leave day says why it can't change (2026-11-30).
+    const leave = offByDate.has(d) ? undefined : leaveByDate.get(d);
+    if (leave) return Alert.alert(prettyDay(d), leaveDayReason(leave));
+    if (editable && stillOpens(d)) return openDay(d);
+    if (canAskLeave(d)) return openLeaveOnly(d);
+    if (editable) setMsg({ tone: 'info', text: monthClosed ? LATE_TEXT : d < today ? `${prettyDay(d)} is over, so it can’t be changed.` : `${prettyDay(d)} is already worked or sent for approval, so it can’t be changed.` });
+  };
+
+  const leaveSent = (text: string) => {
+    setEditing(null);
+    setMsg({ tone: 'success', text });
+    void Promise.all([refreshNow(), loadDetail()]);
+  };
 
   const calendar = (
-    <PlanCalendar month={month} days={days} entries={entries} isOff={isOff} today={today} isLocked={editable ? dayLocked : undefined} onPressDay={editable ? tapDay : undefined} />
+    <PlanCalendar month={month} days={days} entries={entries} isOff={isOff} today={today} isLocked={editable ? dayLocked : undefined} onPressDay={tapDay} explains={(d) => leaveByDate.has(d)} />
   );
   const summary = <PlanSummaryCard counts={counts} />;
 
@@ -519,7 +565,7 @@ export default function MonthlyPlanScreen() {
         </ThemedText>
       ) : (
         shownDays.map((d) => (
-          <PlanDayCard key={d} date={d} entry={entries[d]} off={isOff(d)} offLabel={offLabelOf(d)} editable={editable && !dayLocked(d)} locked={editable && dayLocked(d)} names={names} onPress={() => tapDay(d)} />
+          <PlanDayCard key={d} date={d} entry={entries[d]} off={isOff(d)} offLabel={offLabelOf(d)} editable={editable && !dayLocked(d)} locked={editable && dayLocked(d)} pressable={canAskLeave(d) || leaveByDate.has(d)} names={names} onPress={() => tapDay(d)} />
         ))
       )}
     </View>
@@ -610,7 +656,25 @@ export default function MonthlyPlanScreen() {
               <ThemedText type="subtitle" style={styles.sheetTitle}>
                 {editing === 'ALL' ? 'Every working day' : editing ? prettyDay(editing.date) : ''}
               </ThemedText>
-              {tripOf ? (
+              {leaveMode && editing && editing !== 'ALL' ? (
+                <LeaveDayForm
+                  key={editing.date}
+                  date={editing.date}
+                  min={today}
+                  max={datesInMonth(editing.date.slice(0, 7)).at(-1)!}
+                  taken={new Set(leaveByDate.keys())}
+                  isOff={(d) => offByDate.has(d) || weeklyOffLabel(d, hr.data?.weeklyOffSchedule) !== null}
+                  onSent={leaveSent}
+                  onPickWorkingType={
+                    leaveMode === 'PICKED'
+                      ? (workingType) => {
+                          setSheet((day) => withWorkingType(day, workingType));
+                          setLeaveMode(null);
+                        }
+                      : undefined
+                  }
+                />
+              ) : tripOf ? (
                 <>
                   <Notice tone="info" title={entries[tripOf.date]?.dayKind === 'TRANSIT' ? 'Return day of a trip' : 'Stay day of a trip'}>
                     {`This day is part of the trip that starts on ${prettyDay(tripOf.start)}. To change it, edit that first day.\n\n${
@@ -628,6 +692,8 @@ export default function MonthlyPlanScreen() {
                       setSheetErrors({});
                     }}
                     errors={sheetErrors}
+                    // Asked for from this day (2026-11-30); not on "every working day", nor while a trip's start is being moved.
+                    onChooseLeave={editing && editing !== 'ALL' && !editing.from && canAskLeave(editing.date) ? () => setLeaveMode('PICKED') : undefined}
                     date={editing && editing !== 'ALL' ? editing.date : undefined}
                     lockedDates={lockedDates}
                     onMoveStart={

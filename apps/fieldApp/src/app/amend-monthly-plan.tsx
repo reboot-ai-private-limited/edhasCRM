@@ -31,6 +31,8 @@ import {
   isFieldDay,
   isTripDay,
   listPlanOwnerRoutes,
+  leaveDayLabel,
+  leaveDayReason,
   offDayLabel,
   workingTypeLabel,
   type MonthlyPlanEntry,
@@ -116,9 +118,18 @@ export default function AmendMonthlyPlanScreen() {
   const month = plan?.planMonth ?? '';
   const days = useMemo(() => (month ? datesInMonth(month) : []), [month]);
   const offByDate = useMemo(() => new Map((plan?.offDays ?? []).map((d) => [d.date, d])), [plan]);
-  const isOff = (d: string) => offByDate.has(d);
-  const offLabelOf = (d: string) => { const o = offByDate.get(d); return o ? offDayLabel(o) : 'Weekly off'; };
-  const lockedDates = useMemo(() => [...offByDate.keys()], [offByDate]);
+  // The employee's leave days are shown, and locked from today on (2026-11-30): "Leave · Casual · waiting".
+  const leaveByDate = useMemo(() => new Map((plan?.leaveDays ?? []).map((d) => [d.date, d])), [plan]);
+  /** A planned day the save leaves out: a weekly off or holiday, or a leave from today on. */
+  const leftOut = (d: string) => offByDate.has(d) || (d >= today && leaveByDate.has(d));
+  const isOff = (d: string) => offByDate.has(d) || leaveByDate.has(d);
+  const offLabelOf = (d: string) => {
+    const o = offByDate.get(d);
+    if (o) return offDayLabel(o);
+    const l = leaveByDate.get(d);
+    return l ? leaveDayLabel(l) : 'Weekly off';
+  };
+  const lockedDates = useMemo(() => [...offByDate.keys(), ...[...leaveByDate.keys()].filter((d) => d >= today)], [offByDate, leaveByDate, today]);
 
   // The employee's routes, plus any route already on the plan that isn't in that list (a manager's plan may use their team's).
   const routes = useMemo(() => {
@@ -159,6 +170,13 @@ export default function AmendMonthlyPlanScreen() {
   const tripStart = tripDay
     ? (Object.keys(entries).filter((d) => d < editing && entries[d]?.returnDate && entries[d]!.returnDate! >= editing).sort().at(-1) ?? null)
     : null;
+
+  /** A tapped day: a leave day says why it can't change (2026-11-30). */
+  function tapDay(date: string) {
+    const leave = offByDate.has(date) ? undefined : leaveByDate.get(date);
+    if (leave) return Alert.alert(prettyDay(date), leaveDayReason(leave));
+    if (canEdit) openDay(date);
+  }
 
   function openDay(date: string) {
     if (!canEdit) return;
@@ -226,7 +244,7 @@ export default function AmendMonthlyPlanScreen() {
 
   const list = (): MonthlyPlanEntry[] =>
     Object.entries(entries)
-      .filter(([d]) => !offByDate.has(d))
+      .filter(([d]) => !leftOut(d))
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([planDate, d]) => ({ planDate, ...d }));
 
@@ -298,7 +316,7 @@ export default function AmendMonthlyPlanScreen() {
             <PlanAmendments amendments={plan.amendments} entries={plan.entries} routes={plan.routes} nameOf={nameOf} timeZone={timeZone} />
           ) : null}
 
-          <PlanCalendar month={month} days={days} entries={entries} isOff={isOff} today={today} onPressDay={canEdit ? openDay : undefined} />
+          <PlanCalendar month={month} days={days} entries={entries} isOff={isOff} today={today} onPressDay={tapDay} explains={(d) => leaveByDate.has(d)} />
 
           {changed.length > 0 ? (
             <Notice tone="info" title="Changed, not saved yet">
@@ -308,7 +326,7 @@ export default function AmendMonthlyPlanScreen() {
 
           <View style={styles.days}>
             {days.map((d) => (
-              <PlanDayCard key={d} date={d} entry={entries[d]} off={isOff(d)} offLabel={offLabelOf(d)} editable={canEdit} names={names} onPress={() => openDay(d)} />
+              <PlanDayCard key={d} date={d} entry={entries[d]} off={isOff(d)} offLabel={offLabelOf(d)} editable={canEdit} pressable={leaveByDate.has(d)} names={names} onPress={() => tapDay(d)} />
             ))}
           </View>
 

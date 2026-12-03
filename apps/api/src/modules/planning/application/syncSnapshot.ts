@@ -34,10 +34,11 @@ export function makePlanningSource(deps: { deadlines: PlanDeadlines; daily: List
     async snapshot(userId): Promise<PlanningSnapshot> {
       const today = await deps.deadlines.today();
       const month = today.slice(0, 7);
-      const [daily, monthly, planOffDays, windows] = await Promise.all([
+      const [daily, monthly, planOffDays, planLeaveDays, windows] = await Promise.all([
         deps.daily.execute(userId, addDays(today, -DAYS_BACK), addDays(today, DAYS_AHEAD)),
         deps.monthly.execute(userId, month, nextMonth(month)),
         deps.offDays.list(userId, `${month}-01`, monthRange(nextMonth(month)).to),
+        deps.offDays.leaves(userId, `${month}-01`, monthRange(nextMonth(month)).to),
         deps.windows ? Promise.all([month, nextMonth(month)].map(async (m) => ({ planMonth: m, ...(await deps.windows!(userId, m)) }))) : Promise.resolve(null),
       ]);
       const days = [...daily, ...monthly.flatMap((p) => p.entries)];
@@ -78,6 +79,7 @@ export function makePlanningSource(deps: { deadlines: PlanDeadlines; daily: List
           submitDeadline: p.submitDeadline.toISOString(),
         })),
         planOffDays,
+        planLeaveDays,
       };
     },
   };

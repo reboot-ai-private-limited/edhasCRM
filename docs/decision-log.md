@@ -3298,3 +3298,14 @@ Measured on local data (Admin, queries per request): dashboard 1,468 → 475; at
 - Admin's assign, add-with-holder and the leaver handover refuse it (bulk assign takes the unticked ones off first, then fills up to the limit and says why the rest were skipped);
 - an approval still goes through but the doctor or chemist is left with no holder for Admin to place.
 Someone already over the limit keeps everyone; they only can't take more. The employee page shows "163 of 130 doctors: over the limit". New read: `GET /field-master-data/assignments/usage/:userId` (Admin, HR). No phone update.
+
+## 2026-11-30: Leave on the Tour Plan
+
+**Decision.**
+- The Tour Plan shows leave. A leave still waiting or approved locks its days from today on; rejected or withdrawn frees them.
+- Leave is asked for from a day: **Leave** in the day's Working type list. It is an ordinary leave request, not a plan working type, so there is no leave without approval.
+- Leave and Tour Plan approvals stay separate.
+- When the manager approves a leave, its days from today on come off the Tour Plan (trips cut short, untouched Daily Plans removed). If one of those Daily Plans was sent or changed by hand, the approval is refused.
+- Leave can't be asked over a day with a sent Daily Plan or a daily report.
+
+**Phone:** needs an update to show leave and to offer it on a day. An older app gets the server's refusal if it plans a leave day.

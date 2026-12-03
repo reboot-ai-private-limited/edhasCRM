@@ -6,6 +6,8 @@ import type { DailyPlanRepositoryPort } from '../../domain/dailyPlan.repository.
 import type { MonthlyPlanRepositoryPort } from '../../domain/monthlyPlan.repository.port.js';
 import { assertRoutesMatchTourPlan } from '../routeMatch.js';
 import type { PlanDay } from '../../domain/plan.js';
+import { leaveDayError } from '../../domain/offDays.js';
+import type { OffDays } from '../offDays.js';
 import type { UserDirectoryPort } from '../../domain/userDirectory.port.js';
 import type { ManagerScope } from '../managerScope.js';
 import type { Actor } from '../planAccess.js';
@@ -41,6 +43,7 @@ export class AmendDailyPlanUseCase {
     private readonly monthly?: MonthlyPlanRepositoryPort,
     /** From → To days (2026-11-26). */
     private readonly places?: PlanPlaces,
+    private readonly offDays?: OffDays,
   ) {}
 
   async execute(actor: Actor, planId: string, body: Omit<PlanDay, 'dayKind'>, reason: string): Promise<DailyPlanView> {
@@ -67,6 +70,10 @@ export class AmendDailyPlanUseCase {
         reason: 'PLAN_DAY_REPORTED',
       });
     }
+
+    // Nobody changes a day on the employee's leave, waiting or approved (2026-11-30).
+    const [leave] = (await this.offDays?.leaves(plan.userId, plan.planDate, plan.planDate)) ?? [];
+    if (leave) throw leaveDayError(leave, 'planDate', false);
 
     // The routes are the Tour Plan's (decision-log 2026-11-19): a different route is a change to the Tour Plan, not to the day.
     if (this.monthly && day.dayKind === 'NORMAL') await assertRoutesMatchTourPlan(this.monthly, plan.userId, plan.planDate, day.routeIds, day.workingType);

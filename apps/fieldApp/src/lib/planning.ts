@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
 import { addDays } from '@/offline/day';
-import type { PlanOffDay, PlanStatus } from '@/types/sync';
+import type { PlanLeaveDay, PlanOffDay, PlanStatus } from '@/types/sync';
 
 import { ApiError, NetworkError, apiGet, apiPatch, apiPost } from './api';
 import { rememberPlaceNames } from './places';
@@ -31,6 +31,20 @@ export const isFieldDay = (t: WorkingType | string | null | undefined): boolean 
 
 /** On a Meeting or Conference day the daily report needs a note (agenda, venue); on a Strike day it is optional. */
 export const needsDayNote = (t: WorkingType | string | null | undefined): boolean => t === 'MEETING' || t === 'CONFERENCE';
+
+/** A day after its working type changes. Only Field Work and Doctor Campaign take routes and places (the server refuses them on the other three). */
+export function withWorkingType(day: PlanDay, workingType: WorkingType): PlanDay {
+  const field = isFieldDay(workingType);
+  return {
+    ...day,
+    workingType,
+    routeIds: field ? day.routeIds : [],
+    fromPlaceId: field ? (day.fromPlaceId ?? null) : null,
+    toPlaceId: field ? (day.toPlaceId ?? null) : null,
+    workWith: [],
+    returnDate: field ? day.returnDate : null,
+  };
+}
 
 export const workingTypeLabel = (t: WorkingType | string) => WORKING_TYPES.find((w) => w.value === t)?.label ?? t;
 
@@ -176,6 +190,8 @@ export type MonthlyPlanView = StateView & {
   entries: MonthlyPlanEntry[];
   /** The month's locked days as they stand now (weekly off, holidays of the main HQ). Absent from older servers. */
   offDays?: PlanOffDay[];
+  /** The month's leave days, waiting or approved (2026-11-30). Absent from older servers. */
+  leaveDays?: PlanLeaveDay[];
   /** Changes a manager or Admin made while the plan waited, oldest first. Absent from older servers. */
   amendments?: MonthlyPlanAmendment[];
   /** Days nobody can change any more: over, or their Daily Plan already sent. */
@@ -184,6 +200,15 @@ export type MonthlyPlanView = StateView & {
 
 /** How a locked day reads on the screen: "Weekly off" or "Holiday · Durga Puja". */
 export const offDayLabel = (d: PlanOffDay) => (d.reason === 'HOLIDAY' ? `Holiday · ${d.name ?? 'Holiday'}` : 'Weekly off');
+
+/** How a leave day reads on the Tour Plan: "Leave · Casual" or "Leave · Casual · waiting". */
+export const leaveDayLabel = (d: PlanLeaveDay) => ['Leave', d.leaveType, d.status === 'WAITING' ? 'waiting' : null].filter(Boolean).join(' · ');
+
+/** What tapping a leave day says. */
+export const leaveDayReason = (d: PlanLeaveDay) =>
+  d.status === 'APPROVED'
+    ? `Approved leave${d.leaveType ? ` (${d.leaveType})` : ''}. This day can’t be changed.`
+    : 'Leave waiting for approval. Withdraw it on the Leave screen to plan this day.';
 
 /** Statuses in which the owner may still change the Plan (no request yet, or sent back to them). */
 export const EDITABLE: (PlanStatus | null)[] = [null, 'DRAFT', 'REJECTED', 'WITHDRAWN', 'REOPENED'];

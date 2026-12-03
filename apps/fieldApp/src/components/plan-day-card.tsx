@@ -26,12 +26,14 @@ type Props = {
   editable: boolean;
   /** Already worked, or its Daily Plan has gone to approval: shown as such and can't be changed. */
   locked?: boolean;
+  /** Can be tapped although the plan can't be edited (to ask for leave on it, or to say why a leave day is locked). */
+  pressable?: boolean;
   names: { routes: Map<string, string>; colleagues: Map<string, Colleague> };
   onPress: () => void;
 };
 
 /** One day of the month: a coloured date block, the type, where, and who with. */
-export function PlanDayCard({ date, entry, off, offLabel, editable, locked, names, onPress }: Props) {
+export function PlanDayCard({ date, entry, off, offLabel, editable, locked, pressable, names, onPress }: Props) {
   const theme = useTheme();
   const colors = off ? OFF_COLORS : entry ? typeColors(entry.workingType) : null;
 
@@ -58,7 +60,7 @@ export function PlanDayCard({ date, entry, off, offLabel, editable, locked, name
         : null;
 
   // A locked day stays pressable so a tap can say why it can't change.
-  const tappable = (editable || locked) && !off;
+  const tappable = ((editable || locked) && !off) || Boolean(pressable);
   return (
     <Pressable
       disabled={!tappable}

@@ -1,7 +1,7 @@
 import type { ApprovalsPort } from '../domain/approvals.port.js';
 import type { LeaveRepositoryPort } from '../domain/leave.repository.port.js';
 import type { LeaveTypeRepositoryPort } from '../domain/leaveType.repository.port.js';
-import type { LeaveDay, TeamLeave } from '../hr.public.js';
+import type { LeaveDay, PlanLeaveDay, TeamLeave } from '../hr.public.js';
 import type { Probation } from './probation.js';
 
 /** The most leaves one team-calendar read looks at: a team's leaves in a month or two are far fewer. */
@@ -86,6 +86,27 @@ export class LeaveLookups {
         return [{ leaveId: l.id, userId: l.userId, leaveType: typeName.get(l.leaveTypeId) ?? null, startDate: l.startDate, endDate: l.endDate, half: l.half, daysCount: l.daysCount, status }];
       })
       .sort((a, b) => a.startDate.localeCompare(b.startDate) || a.userId.localeCompare(b.userId));
+  }
+
+  /**
+   * The days in a range taken by a leave still in play (waiting on the manager, manager-approved, approved): what the Tour Plan locks
+   * (2026-11-30). Read from each leave's stored days, so a weekly off or holiday inside a leave isn't one of them. Sorted by date.
+   */
+  async planLeaveDays(userId: string, from: string, to: string): Promise<PlanLeaveDay[]> {
+    if (from > to) return [];
+    const [leaves, types] = await Promise.all([this.leaves.listOverlapping(userId, from, to), this.leaveTypes.list()]);
+    const typeName = new Map(types.map((t) => [t.id, t.name as string]));
+    const statuses = await this.statusesOf(leaves.map((l) => l.id));
+    const out = new Map<string, PlanLeaveDay>();
+    for (const leave of leaves) {
+      const status = statuses.get(leave.id);
+      if (status !== 'SUBMITTED' && status !== 'MANAGER_APPROVED' && status !== 'APPROVED') continue;
+      for (const day of leave.days) {
+        if (day.date < from || day.date > to) continue;
+        out.set(day.date, { date: day.date, leaveId: leave.id, leaveType: typeName.get(leave.leaveTypeId) ?? null, status: status === 'SUBMITTED' ? 'WAITING' : 'APPROVED' });
+      }
+    }
+    return [...out.values()].sort((a, b) => a.date.localeCompare(b.date));
   }
 
   /** Payroll: approved unpaid days falling in `month` (`YYYY-MM`). Days inside the employee's probation are paid, so they don't count. */

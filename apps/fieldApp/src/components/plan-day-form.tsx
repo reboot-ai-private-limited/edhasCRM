@@ -5,7 +5,8 @@ import { Spacing } from '@/constants/theme';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import { useTheme } from '@/hooks/use-theme';
 import { useCachedSource } from '@/offline/cache';
-import { hasPlaces, isFieldDay, routeTypeLabel, WORKING_TYPES, type NamedRoute, type PlanDay, type TeamRoute, type WorkingType, knownTeamRoute, rememberTeamRoutes } from '@/lib/planning';
+import { hasPlaces, isFieldDay, routeTypeLabel, WORKING_TYPES, type NamedRoute, type PlanDay, type TeamRoute, type WorkingType, knownTeamRoute, rememberTeamRoutes, withWorkingType } from '@/lib/planning';
+import { LEAVE_OPTION } from '@/lib/leave';
 import type { TerritorySnapshot } from '@/types/sync';
 
 import { addDays, addMonths, datesInMonth, prettyMonth } from '@/offline/day';
@@ -40,6 +41,8 @@ type Props = {
   forOther?: { routes: NamedRoute[]; routesLoaded: boolean; userId?: string };
   /** Moves the trip's first day ("Leaves on") to another day of the month; the screen puts the trip there. */
   onMoveStart?: ((date: string) => void) | undefined;
+  /** Adds "Leave" to the Working type list: the screen swaps in the leave request (2026-11-30). */
+  onChooseLeave?: (() => void) | undefined;
 };
 
 /**
@@ -48,7 +51,7 @@ type Props = {
  * are the routes held by anyone below them, picked HQ first (`TeamRoutesField`, online). The routes chosen here decide which doctors can be
  * planned on that day (docs/mobile/monthlyplan.md rule 15).
  */
-export function PlanDayForm({ value, onChange, disabled, date, errors, lockedDates, forOther, onMoveStart }: Props) {
+export function PlanDayForm({ value, onChange, disabled, date, errors, lockedDates, forOther, onMoveStart, onChooseLeave }: Props) {
   const theme = useTheme();
   const { isManager } = useCurrentUser();
   const territory = useCachedSource<TerritorySnapshot>('territory');
@@ -102,19 +105,7 @@ export function PlanDayForm({ value, onChange, disabled, date, errors, lockedDat
                 </View>
     ) : null;
 
-  function setType(workingType: WorkingType) {
-    // Only Field Work and Doctor Campaign take routes (the server refuses them on the other three).
-    const field = isFieldDay(workingType);
-    onChange({
-      ...value,
-      workingType,
-      routeIds: field ? value.routeIds : [],
-      fromPlaceId: field ? (value.fromPlaceId ?? null) : null,
-      toPlaceId: field ? (value.toPlaceId ?? null) : null,
-      workWith: [],
-      returnDate: field ? value.returnDate : null,
-    });
-  }
+  const setType = (workingType: WorkingType) => onChange(withWorkingType(value, workingType));
 
   function setRoutes(routeIds: string[]) {
     // Without an out-station route there is no trip, so the return day goes.
@@ -124,7 +115,13 @@ export function PlanDayForm({ value, onChange, disabled, date, errors, lockedDat
 
   return (
     <>
-      <SelectField label="Working type" options={[...WORKING_TYPES]} value={value.workingType} onChange={setType} disabled={disabled} />
+      <SelectField
+        label="Working type"
+        options={onChooseLeave ? [...WORKING_TYPES, LEAVE_OPTION] : [...WORKING_TYPES]}
+        value={value.workingType}
+        onChange={(t) => (t === LEAVE_OPTION.value ? onChooseLeave?.() : setType(t as WorkingType))}
+        disabled={disabled}
+      />
 
       {!needsRoute ? (
         <ThemedText type="small" themeColor="textSecondary">

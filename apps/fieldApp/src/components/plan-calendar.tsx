@@ -22,10 +22,12 @@ type Props = {
   onPressDay?: (date: string) => void;
   /** A day that can't change any more: drawn faded with a lock mark. */
   isLocked?: (date: string) => boolean;
+  /** An off day that can still be tapped, to say why it is off (a leave day). */
+  explains?: (date: string) => boolean;
 };
 
 /** The month at a glance: each day coloured by what is planned on it. Rows are seven equal cells, so it fits a phone and a tablet alike. */
-export function PlanCalendar({ month, days, entries, isOff, today, onPressDay, isLocked }: Props) {
+export function PlanCalendar({ month, days, entries, isOff, today, onPressDay, isLocked, explains }: Props) {
   const theme = useTheme();
   const blanks = days.length > 0 ? weekdayOf(days[0]!) : 0;
   const cells: (string | null)[] = [...Array.from({ length: blanks }, () => null), ...days];
@@ -54,7 +56,7 @@ export function PlanCalendar({ month, days, entries, isOff, today, onPressDay, i
             const off = isOff(date);
             const colors = off ? OFF_COLORS : entry ? typeColors(entry.workingType) : null;
             const isToday = date === today;
-            const tappable = Boolean(onPressDay) && !off;
+            const tappable = Boolean(onPressDay) && (!off || Boolean(explains?.(date)));
             const locked = Boolean(isLocked?.(date)) && !off;
             return (
               <View key={i} style={styles.cellBox}>

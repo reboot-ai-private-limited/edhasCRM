@@ -69,7 +69,8 @@ export class AmendMonthlyPlanUseCase {
         if (!this.approvedEdit) throw AppError.conflict('This plan is already approved and can’t be amended. Ask Admin to reopen it.');
         if (!privileged) throw AppError.conflict('This plan is already approved. Reopen it so the employee can change it.');
         afterApproval = true;
-        return;
+        // Today can't change on an approved plan, so a leave asked for today mustn't stop the edit of later days.
+        return { ignoreLeaveOn: await this.approvedEdit.deadlines.today() };
       }
       if (status !== 'SUBMITTED') {
         throw AppError.conflict(

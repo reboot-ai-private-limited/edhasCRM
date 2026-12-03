@@ -1,6 +1,6 @@
 import type { PlanStatus } from '@/types/sync';
 
-import { apiDelete, apiGet, apiPost, apiPut, apiUpload, type UploadFile } from './api';
+import { ApiError, apiDelete, apiGet, apiPost, apiPut, apiUpload, NetworkError, type UploadFile } from './api';
 
 /**
  * The HR leave endpoints. A leave request goes to the manager, then HR/Admin, and every action here
@@ -33,6 +33,23 @@ export type LeaveType = { id: string; name: string; isPaid: boolean; allowsProof
 
 /** The leave types, with which of them take proof (the offline sync data doesn't say). */
 export const listLeaveTypes = () => apiGet<LeaveType[]>('/hr/leave-types');
+
+/** "Leave" as it appears in a Tour Plan day's Working type dropdown: it asks for leave, and is not one of the plan's working types. */
+export const LEAVE_OPTION = { value: 'LEAVE', label: 'Leave' } as const;
+
+/** A new request is for Casual, Sick or Earned leave (not Loss of Pay). */
+export const isRequestableLeave = (name: string) => ['casual', 'sick', 'earned'].includes(name.trim().toLowerCase());
+
+/** A failed leave request as the employee should read it. */
+export const leaveErrorText = (err: unknown, typeName?: string) => {
+  if (err instanceof ApiError) {
+    if (err.data?.code === 'PAYROLL_FINALIZED' || /salary .* already finalized/i.test(err.message)) return 'This month’s salary is already finalized.';
+    if (err.status === 409 && (/day\(s\) of .* left|not enough leave left/i.test(err.message) || err.data?.field === 'leaveTypeId')) {
+      return `Not enough ${typeName ?? 'leave'} left. Request Loss of Pay for the rest.`;
+    }
+  }
+  return err instanceof ApiError || err instanceof NetworkError ? err.message : 'Something went wrong. Please try again.';
+};
 
 export const requestLeave = (body: LeaveBody) => apiPost<LeaveView>('/hr/leaves', body, { auth: true });
 

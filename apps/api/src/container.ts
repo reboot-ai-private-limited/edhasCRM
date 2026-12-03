@@ -95,6 +95,8 @@ export function buildContainers(): AppContainers {
 
   // HR shares Planning's tier, so a Monthly Plan's locked days (weekly off, holidays of the employee's main HQ) come through a port.
   planning.bindOffDays((userId, from, to) => hr.contract.listPlanOffDays(userId, from, to));
+  // And the days of a leave still in play (2026-11-30): locked on the Tour Plan after today.
+  planning.bindLeaveDays((userId, from, to) => hr.contract.listPlanLeaveDays(userId, from, to));
 
   // Tier 3 — Inbox: messages an Admin sends to an audience. Resolves it against Identity (who, in which role, HQ and Zone) and checks Zones and HQs with Territory.
   // Every message it saves is also pushed to the phones of the people it reaches (Firebase key in the env; off or unset: Inbox only).
@@ -116,6 +118,19 @@ export function buildContainers(): AppContainers {
 
   planning.bindDoctorSources(fieldMasterData.contract);
   planning.bindDayReported((userId, date) => fieldActivity.contract.hasQualifyingDcr(userId, date));
+  // Leave and the Tour Plan (2026-11-30): an approved leave clears its days off the plan; leave can't be asked over a day already worked on.
+  const sentDailyPlan = new Set(['SUBMITTED', 'MANAGER_APPROVED', 'APPROVED']);
+  hr.bindPlans(
+    (userId, dates, by, ctx) => planning.contract.clearPlannedDaysForLeave(userId, dates, by, ctx),
+    async (userId, dates) => {
+      const sorted = [...dates].sort();
+      const wanted = new Set(sorted);
+      const sent = (await planning.contract.listDailyPlanDays(userId, sorted[0]!, sorted[sorted.length - 1]!)).find((d) => wanted.has(d.date) && sentDailyPlan.has(d.status));
+      if (sent) return { date: sent.date, how: 'DAILY_PLAN_SENT' };
+      const reported = (await fieldActivity.contract.listReportedDates(userId, sorted[0]!, sorted[sorted.length - 1]!)).find((d) => wanted.has(d));
+      return reported ? { date: reported, how: 'REPORTED' } : null;
+    },
+  );
 
   // Tier 4 — Sales & Orders: monthly stock counts at Chemists and Distributors (Field Master Data), who may see whose (Identity), the daily push (Sync).
   const sales = buildSalesContainer(identity.contract, fieldMasterData.contract, sync.contract, approval.contract, config.contract, { hasUsable: async (userId, kind, month) => (await lateGrants.contract.gate.findUsable(userId, kind, month)) !== null });

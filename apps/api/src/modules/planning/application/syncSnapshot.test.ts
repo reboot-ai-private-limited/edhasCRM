@@ -7,7 +7,7 @@ describe('the planning snapshot', () => {
       deadlines: { today: async () => '2026-11-18' },
       daily: { execute: async () => [] },
       monthly: { execute: async () => [] },
-      offDays: { list: async () => [] },
+      offDays: { list: async () => [], leaves: async () => [] },
       users: { namePeople: async () => [] },
     } as never);
 

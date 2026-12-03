@@ -1,3 +1,4 @@
+import type { TransactionContext } from '@/shared/db/transaction.port.js';
 import type { DayKind, WorkingType } from './domain/plan.js';
 import type { PlanApprovalStatus } from './domain/approvals.port.js';
 
@@ -15,6 +16,12 @@ export interface PlanningPublicContract {
   countLeaverPlans(userId: string, lastWorkingDay: string): Promise<number>;
   /** Rejects those, with the reason, so no manager keeps them waiting; returns how many. Safe to run again. */
   closeLeaverPlans(userId: string, lastWorkingDay: string): Promise<number>;
+  /**
+   * A leave of these days now counts (the manager approved it): its days from today on come off the employee's Tour Plans, trips into
+   * them are cut short, and the Daily Plans of an approved month follow. Recorded as an amendment by `by`. Inside the leave decision's
+   * transaction; refuses (409) when one of those Daily Plans was sent or changed by hand. Returns how many Tour Plans changed.
+   */
+  clearPlannedDaysForLeave(userId: string, dates: string[], by: string, ctx: TransactionContext): Promise<number>;
   /** Daily Plans from today on that list this doctor: still editable by the employee, or submitted/approved. */
   countPlansWithDoctor(doctorId: string): Promise<{ editable: number; locked: number }>;
   /**
@@ -66,6 +73,8 @@ export interface PlanningPublicContract {
       returnDate: string | null;
     }>;
     offDays: Array<{ date: string; reason: 'WEEKLY_OFF' | 'HOLIDAY'; name: string | null }>;
+    /** The person's leave days in the month still in play (2026-11-30). Optional so an older binding still type-checks. */
+    leaveDays?: Array<{ date: string; leaveType: string | null; status: 'WAITING' | 'APPROVED' }>;
   } | null>;
   /** `null` when there's no Plan for that month at all. */
   getMonthlyPlanStatus(userId: string, planMonth: string): Promise<PlanApprovalStatus | null>;

@@ -45,6 +45,7 @@ import { MongoLeaveTypeAdapter } from './infrastructure/mongoLeaveType.adapter.j
 import { makeBalanceControllers, makeLeaveControllers, makeMastersControllers } from './interface/hr.controller.js';
 import { buildBalancesRouter, buildLeavesRouter, buildMastersRouter } from './interface/hr.route.js';
 import type { HrPublicContract } from './hr.public.js';
+import { LeavePlanLink, type PlanDaysClearer, type WorkedDayCheck } from './application/leavePlanLink.js';
 
 export interface HrContainer {
   contract: HrPublicContract;
@@ -54,6 +55,8 @@ export interface HrContainer {
   /** Rejects leaves that began without an approval, freeing their balance. Returns how many. Run by the server on an interval. */
   /** Payroll sits above HR, so the composition root hands HR the question "is this month's salary finalized?" once Payroll exists. */
   bindPayrollLock(check: PayrollFinalizedCheck): void;
+  /** Planning and Field Activity share or sit above HR's tier: clearing a leave's days off the Tour Plan, and "was this day worked?" (2026-11-30). */
+  bindPlans(clearer: PlanDaysClearer, worked: WorkedDayCheck): void;
 }
 
 /** Identity's, Territory's, Approval's, Sync's and Config's public contracts, passed in by the composition root. */
@@ -77,7 +80,8 @@ export function buildHrContainer(
   // decision, in the approval module's transaction.
   const leaveLock = new LeaveLock(config);
   const calendar = new HrCalendar(config);
-  approvals.registerKind({ kind: 'LEAVE', finalApproverRoles: ['HR', 'ADMIN'], routableAs: approvalRoutableAs('LEAVE'), onStatusChange: makeLeaveLedger(leaves, balanceRepository, leaveLock) });
+  const planLink = new LeavePlanLink();
+  approvals.registerKind({ kind: 'LEAVE', finalApproverRoles: ['HR', 'ADMIN'], routableAs: approvalRoutableAs('LEAVE'), onStatusChange: makeLeaveLedger(leaves, balanceRepository, leaveLock, planLink) });
 
   // 2. Use cases
   const holidayCalendar = new HolidayCalendar(holidays, territory);
@@ -104,6 +108,7 @@ export function buildHrContainer(
     leaveViews,
     probation,
     leaveLock,
+    planLink,
   );
   const lookups = new LeaveLookups(leaves, approvals, probation, leaveTypes);
   const createHoliday = new CreateHolidayUseCase(holidays, territory);
@@ -136,6 +141,7 @@ export function buildHrContainer(
       },
       listHolidayDates: async (userId, from, to) => [...(await holidayCalendar.datesFor(userId, from, to))].sort(),
       listPlanOffDays: (userId, from, to) => planOffDays.list(userId, from, to),
+      listPlanLeaveDays: (userId, from, to) => lookups.planLeaveDays(userId, from, to),
       countLeaverLeaves: (userId, lastWorkingDay) => leaverLeaves.count(userId, lastWorkingDay),
       closeLeaverLeaves: (userId, lastWorkingDay) => leaverLeaves.close(userId, lastWorkingDay),
     },
@@ -166,5 +172,6 @@ export function buildHrContainer(
     },
     seed: () => leaveTypes.seed(DEFAULT_LEAVE_TYPES),
     bindPayrollLock: (check) => leaveLock.bind(check),
+    bindPlans: (clearer, worked) => planLink.bind(clearer, worked),
   };
 }

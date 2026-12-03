@@ -5,7 +5,7 @@
  */
 import type { GeoPoint } from './geofence.js';
 import type { HttpSuccessBody } from './http.js';
-import type { PlanOffDayDto } from './planning.js';
+import type { PlanLeaveDayDto, PlanOffDayDto } from './planning.js';
 import type { WeeklyOffVersion } from './weeklyOff.js';
 
 // ---- Push: the daily report's Submit -----------------------------------------------------------
@@ -524,6 +524,8 @@ export interface PlanningSnapshot {
    * what the Monthly Plan screen shows locked offline. Not the HR snapshot's holiday list, which follows every HQ they cover.
    */
   planOffDays: PlanOffDayDto[];
+  /** The days of the employee's leaves still in play, this month and the next (2026-11-30): shown, and locked after today, on the Monthly Plan screen. */
+  planLeaveDays: PlanLeaveDayDto[];
 }
 
 /** The enveloped responses, as the phone receives them. */

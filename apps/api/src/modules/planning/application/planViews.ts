@@ -5,7 +5,7 @@ import type { ApprovalsPort, PlanApprovalStatus } from '../domain/approvals.port
 import type { LateSubmitGrantRepositoryPort } from '../domain/lateSubmitGrant.repository.port.js';
 import type { PlanKind } from '../domain/plan.js';
 import { resubmitWindowEnd, type ResubmitPolicy } from '../domain/resubmitWindow.js';
-import type { PlanOffDay } from '../domain/offDays.js';
+import type { PlanLeaveDay, PlanOffDay } from '../domain/offDays.js';
 import { OffDays } from './offDays.js';
 import type { PlanDeadlines } from './planDeadlines.js';
 
@@ -31,8 +31,9 @@ export interface PlanStateView {
 /** `changedFromMonthly`: the employee changed the day the Monthly Plan wrote; `plannedFrom` is what it said. */
 export type DailyPlanView = DailyPlan & PlanStateView & { changedFromMonthly: boolean };
 /** `offDays`: the month's locked days for the owner as they stand now (weekly off, holidays of their main HQ). */
+/** `leaveDays`: the owner's leave days in the month still in play, waiting or approved (2026-11-30); after today they are locked too. */
 /** `lockedDays`: days nobody can change any more (over, or their Daily Plan has gone to approval): the phone and web show them locked. */
-export type MonthlyPlanView = MonthlyPlan & PlanStateView & { offDays: PlanOffDay[]; lockedDays: string[] };
+export type MonthlyPlanView = MonthlyPlan & PlanStateView & { offDays: PlanOffDay[]; leaveDays: PlanLeaveDay[]; lockedDays: string[] };
 
 export const planStatus = (request: ApprovalRequest | null): PlanApprovalStatus => request?.status ?? 'DRAFT';
 
@@ -85,13 +86,14 @@ export class PlanViews {
   }
 
   async monthly(plan: MonthlyPlan): Promise<MonthlyPlanView> {
-    const [deadline, policy, offDays] = await Promise.all([
+    const [deadline, policy, offDays, leaveDays] = await Promise.all([
       this.deadlines.monthly(plan.planMonth),
       this.deadlines.monthlyResubmitPolicy(plan.planMonth),
       this.offDays.forMonth(plan.userId, plan.planMonth),
+      this.offDays.leavesForMonth(plan.userId, plan.planMonth),
     ]);
     const lockedDays = this.locks ? [...(await this.locks.lockedDays(plan)).locked.keys()].sort() : [];
-    return { ...plan, offDays, lockedDays, ...(await this.state('MONTHLY_PLAN', plan, plan.planMonth, deadline, policy)) };
+    return { ...plan, offDays, leaveDays, lockedDays, ...(await this.state('MONTHLY_PLAN', plan, plan.planMonth, deadline, policy)) };
   }
 
   private async state(

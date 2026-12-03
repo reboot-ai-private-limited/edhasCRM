@@ -232,6 +232,8 @@ export interface TourPlanExportPort {
     status: string;
     entries: Array<{ date: string; workingType: string; dayKind: string; routeIds: string[]; fromPlaceId?: string | null; toPlaceId?: string | null; workWith: string[]; remarks: string | null; returnDate: string | null }>;
     offDays: Array<{ date: string; reason: 'WEEKLY_OFF' | 'HOLIDAY'; name: string | null }>;
+    /** The person's leave days in the month still in play (2026-11-30). Optional so an older binding still type-checks. */
+    leaveDays?: Array<{ date: string; leaveType: string | null; status: 'WAITING' | 'APPROVED' }>;
   } | null>;
 }
 

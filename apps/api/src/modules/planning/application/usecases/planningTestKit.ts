@@ -462,8 +462,8 @@ export function planningKit(clock: Clock) {
   const monthlyPlans = new FakeMonthlyPlans();
   const grants = new FakeGrants();
   const deadlines = new PlanDeadlines(config, clock.now);
-  /** Unbound: no day is locked. A test that needs off days binds its own list. */
-  const offDays = new OffDays();
+  /** Unbound: no day is locked. A test that needs off days or leave binds its own list. */
+  const offDays = new OffDays(() => deadlines.today());
   const views = new PlanViews(approvals, grants, deadlines, offDays);
   const scope = new ManagerScope(users, config, routes, { plans: dailyPlans, approvals });
   const submitter = new PlanSubmitter(users, routes, approvals, grants, inlineTransactions, clock.now, scope);

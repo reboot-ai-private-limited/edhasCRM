@@ -72,6 +72,7 @@ export class TourPlanReport {
     const people = new Map((peopleIds.length ? await this.identity.getUserSummaries(peopleIds) : []).map((u) => [u.id, u.name]));
     const entryOf = new Map(plan.entries.map((e) => [e.date, e]));
     const offOf = new Map(plan.offDays.map((d) => [d.date, d]));
+    const leaveOf = new Map((plan.leaveDays ?? []).map((d) => [d.date, d]));
 
     const range = monthRange(input.month);
     const rows: TourPlanRow[] = [];
@@ -82,7 +83,9 @@ export class TourPlanReport {
       const e = entryOf.get(date);
       if (!e) {
         const off = offOf.get(date);
-        const label = off ? (off.reason === 'HOLIDAY' ? `Holiday · ${off.name ?? 'Holiday'}` : 'Weekly off') : 'Not planned';
+        const leave = leaveOf.get(date);
+        const leaveLabel = leave ? ['Leave', leave.leaveType, leave.status === 'WAITING' ? 'waiting' : null].filter(Boolean).join(' · ') : null;
+        const label = off ? (off.reason === 'HOLIDAY' ? `Holiday · ${off.name ?? 'Holiday'}` : 'Weekly off') : (leaveLabel ?? 'Not planned');
         rows.push({ date, weekday, workType: label, trip: '', routes: '', from: '', to: '', routeType: '', workWith: '', remarks: '' });
         continue;
       }

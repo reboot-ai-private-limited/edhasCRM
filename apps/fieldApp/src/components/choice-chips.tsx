@@ -12,13 +12,15 @@ type Props<T extends string> = {
   value: T | null;
   onChange: (value: T) => void;
   disabled?: boolean;
+  /** Pills break onto new lines instead of scrolling sideways. */
+  wrap?: boolean;
 };
 
-/** A single-choice row of pills (date, working type…). Scrolls sideways when there are many. */
-export function ChoiceChips<T extends string>({ options, value, onChange, disabled }: Props<T>) {
+/** A single-choice row of pills (date, working type…). Scrolls sideways when there are many, or wraps. Pills keep their own height. */
+export function ChoiceChips<T extends string>({ options, value, onChange, disabled, wrap }: Props<T>) {
   const theme = useTheme();
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
+    <ScrollView horizontal={!wrap} scrollEnabled={!wrap} showsHorizontalScrollIndicator={false} style={styles.scroll} contentContainerStyle={[styles.row, wrap && styles.wrapped]}>
       {options.map((o) => {
         const selected = o.value === value;
         return (
@@ -45,7 +47,9 @@ export function ChoiceChips<T extends string>({ options, value, onChange, disabl
 }
 
 const styles = StyleSheet.create({
-  row: { gap: Spacing.two, paddingVertical: Spacing.one },
+  scroll: { flexGrow: 0 },
+  row: { gap: Spacing.two, paddingVertical: Spacing.one, alignItems: 'flex-start' },
+  wrapped: { flexDirection: 'row', flexWrap: 'wrap' },
   chip: {
     borderWidth: 1,
     borderRadius: 999,

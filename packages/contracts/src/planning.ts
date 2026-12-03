@@ -86,6 +86,18 @@ export interface PlanOffDayDto {
   name: string | null;
 }
 
+/**
+ * A day taken by one of the employee's leaves still in play (2026-11-30): shown as "Leave · <type>" ("· waiting" until the manager
+ * decides). Days after today are locked like an off day; a rejected or withdrawn leave drops out and frees the day.
+ */
+export interface PlanLeaveDayDto {
+  date: string;
+  leaveId: string;
+  leaveType: string | null;
+  /** `WAITING`: with the manager. `APPROVED`: manager-approved or fully approved — it counts as leave. */
+  status: 'WAITING' | 'APPROVED';
+}
+
 export interface MonthlyPlanDto extends PlanStateDto {
   id: string;
   userId: string;
@@ -94,6 +106,8 @@ export interface MonthlyPlanDto extends PlanStateDto {
   entries: MonthlyPlanEntryDto[];
   /** The month's locked days for this employee, as they stand now (a holiday HR adds later shows up here). No entry may sit on one. */
   offDays: PlanOffDayDto[];
+  /** The month's leave days for this employee, as they stand now. No entry may sit on one after today. */
+  leaveDays: PlanLeaveDayDto[];
   revision: number;
   updatedAt: string;
 }

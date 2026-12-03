@@ -3,7 +3,7 @@ import { monthRange } from '@/shared/time/businessTime.js';
 import type { ApprovalsPort } from '../domain/approvals.port.js';
 import type { MonthlyPlan, MonthlyPlanEntry } from '../domain/monthlyPlan.entity.js';
 import type { MonthlyPlanRepositoryPort } from '../domain/monthlyPlan.repository.port.js';
-import { assertNoOffDays, lastDayOf } from '../domain/offDays.js';
+import { assertNoLeaveDays, assertNoOffDays, lastDayOf } from '../domain/offDays.js';
 import { assertMonthlyEntries } from '../domain/planRules.js';
 import type { PlanPlaces } from './planPlaces.js';
 import { carriedInto, expandTrips, shiftMonth } from '../domain/tripExpansion.js';
@@ -35,8 +35,8 @@ export class MonthlyPlanWriter {
     private readonly places?: PlanPlaces,
   ) {}
 
-  /** `beforeExpand` runs once the days are known to be well-formed — the caller's own check on the plan's state goes there. */
-  async prepare(userId: string, planMonth: string, entries: MonthlyPlanEntry[], beforeExpand: () => Promise<void>): Promise<PreparedMonth> {
+  /** `beforeExpand` runs once the days are known to be well-formed — the caller's own check on the plan's state goes there. It may name dates a leave must not lock. */
+  async prepare(userId: string, planMonth: string, entries: MonthlyPlanEntry[], beforeExpand: () => Promise<void | { ignoreLeaveOn: string }>): Promise<PreparedMonth> {
     // Days the server wrote for a trip come back with the plan; they're rebuilt from the trip, not kept or checked as typed.
     // The Tour Plan has no "Works with" (decision-log 2026-11-17): who the day is worked with is chosen on the Daily Plan. An older client may still
     // send it; it is dropped, never stored.
@@ -46,7 +46,12 @@ export class MonthlyPlanWriter {
     const lastDay = lastDayOf(typed, monthRange(planMonth).to);
     const off = await this.offDays.byDate(userId, monthRange(planMonth).from, lastDay);
     assertNoOffDays(entries, off);
-    await beforeExpand();
+    const allowed = await beforeExpand();
+    // A leave still in play locks its days from today on, and a trip can't run over one (2026-11-30). Only the typed days and trips are
+    // checked: stay and transit rows are rebuilt from the trip.
+    const leave = await this.offDays.lockedLeaveByDate(userId, monthRange(planMonth).from, lastDay);
+    if (allowed) leave.delete(allowed.ignoreLeaveOn);
+    assertNoLeaveDays(typed, leave);
 
     // A trip that set out last month and comes back in this one owns its days here; one that comes back next month puts days there.
     const earlier = await this.plans.findByUserAndMonth(userId, shiftMonth(planMonth, -1));

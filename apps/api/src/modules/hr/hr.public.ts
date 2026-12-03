@@ -25,6 +25,17 @@ export interface LeaveDay {
 }
 
 /**
+ * A day taken by a leave still in play, as the Tour Plan shows and locks it. `WAITING`: the manager hasn't decided yet;
+ * `APPROVED`: manager-approved or fully approved (it counts as leave, the same rule as `isOnLeave`).
+ */
+export interface PlanLeaveDay {
+  date: string;
+  leaveId: string;
+  leaveType: string | null;
+  status: 'WAITING' | 'APPROVED';
+}
+
+/**
  * The only thing another module may import from `hr/`. Dates are calendar days (`YYYY-MM-DD`).
  */
 export interface HrPublicContract {
@@ -49,6 +60,8 @@ export interface HrPublicContract {
    * of their main HQ (or its Zone) — not every HQ they cover. See `application/planOffDays.ts`.
    */
   listPlanOffDays(userId: string, from: string, to: string): Promise<PlanOffDay[]>;
+  /** The days in a range taken by this employee's leaves still in play (waiting or approved), in date order: locked on the Tour Plan. */
+  listPlanLeaveDays(userId: string, from: string, to: string): Promise<PlanLeaveDay[]>;
   /** A leaver's leave requests starting after their last working day and still waiting for a decision. */
   countLeaverLeaves(userId: string, lastWorkingDay: string): Promise<number>;
   /** Rejects those with the reason (their days go back to the balance); returns how many. Safe to run again. */

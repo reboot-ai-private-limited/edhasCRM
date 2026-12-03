@@ -7,6 +7,7 @@ import { Probation } from '../probation.js';
 import { LeaveBalances } from '../leaveBalances.js';
 import { makeLeaveLedger } from '../leaveLedger.js';
 import { LeaveLock } from '../leaveLock.js';
+import { LeavePlanLink } from '../leavePlanLink.js';
 import { LeaveLookups } from '../leaveLookups.js';
 import { LeaveRequests, type LeaveInput } from '../leaveRequests.js';
 import { LeaveViews } from '../leaveViews.js';
@@ -48,6 +49,10 @@ describe('Leave requests', () => {
   let users: FakeUsers;
   let config: FakeConfig;
   let lock: LeaveLock;
+  let planLink: LeavePlanLink;
+  /** What the Tour Plan side was told to clear, and the days it says were worked (2026-11-30). */
+  let cleared: Array<{ userId: string; dates: string[]; by: string }>;
+  let worked: Map<string, 'DAILY_PLAN_SENT' | 'REPORTED'>;
   const finalizedMonths = new Set<string>();
   let requests: LeaveRequests;
   let lookups: LeaveLookups;
@@ -94,8 +99,21 @@ describe('Leave requests', () => {
     lock.bind(async (userId, month) => finalizedMonths.has(`${userId}:${month}`));
     const balances = new LeaveBalances(balanceRepo, policies, types, users, calendar);
     const views = new LeaveViews(approvals, types);
-    approvals.registerKind({ kind: 'LEAVE', finalApproverRoles: ['HR', 'ADMIN'], onStatusChange: makeLeaveLedger(leaves, balanceRepo, lock) });
-    requests = new LeaveRequests(leaves, types, balanceRepo, balances, calendar, new HolidayCalendar(holidays, territory), approvals, inlineTransactions, views, probation, lock);
+    cleared = [];
+    worked = new Map();
+    planLink = new LeavePlanLink();
+    planLink.bind(
+      async (userId, dates, by) => {
+        cleared.push({ userId, dates, by });
+        return 1;
+      },
+      async (userId, dates) => {
+        const date = dates.find((d) => worked.has(`${userId}:${d}`));
+        return date ? { date, how: worked.get(`${userId}:${date}`)! } : null;
+      },
+    );
+    approvals.registerKind({ kind: 'LEAVE', finalApproverRoles: ['HR', 'ADMIN'], onStatusChange: makeLeaveLedger(leaves, balanceRepo, lock, planLink) });
+    requests = new LeaveRequests(leaves, types, balanceRepo, balances, calendar, new HolidayCalendar(holidays, territory), approvals, inlineTransactions, views, probation, lock, planLink);
     lookups = new LeaveLookups(leaves, approvals, probation, types);
     get = new GetLeaveUseCase(leaves, users, views);
   });
@@ -373,6 +391,48 @@ describe('Leave requests', () => {
     it('does nothing until Payroll is bound', async () => {
       const unbound = new LeaveLock(config);
       await expect(unbound.assertUnlocked('mr', ['2026-10-05'])).resolves.toBeUndefined();
+    });
+  });
+
+  describe('the Tour Plan (2026-11-30)', () => {
+    it('refuses leave over a day with a sent Daily Plan or a daily report, naming it', async () => {
+      worked.set('mr:2026-10-05', 'DAILY_PLAN_SENT');
+      expect((await expectError(requests.request('mr', casual()), 409)).message).toBe('You already sent a daily plan for Mon, 5 Oct. Withdraw it first.');
+      worked.clear();
+      worked.set('mr:2026-10-03', 'REPORTED');
+      expect((await expectError(requests.request('mr', casual()), 409)).message).toBe('You reported work on Sat, 3 Oct, so it can’t be leave.');
+      worked.clear();
+      await expect(requests.request('mr', casual())).resolves.toBeDefined();
+    });
+
+    it('clears the leave’s days off the plan when it starts counting: at the manager’s approval, not again at the final one', async () => {
+      const leave = await requests.request('mr', casual({ startDate: '2026-10-05', endDate: '2026-10-06' }));
+      expect(cleared).toEqual([]);
+      await approvals.move('LEAVE', leave.id, 'MANAGER_APPROVED');
+      expect(cleared).toEqual([{ userId: 'mr', dates: ['2026-10-05', '2026-10-06'], by: 'x' }]);
+      await approvals.move('LEAVE', leave.id, 'APPROVED');
+      expect(cleared).toHaveLength(1);
+    });
+
+    it('clears at a straight approval too (no manager stage), and never on a rejection', async () => {
+      const a = await requests.request('mr', casual({ startDate: '2026-10-05', endDate: '2026-10-05' }));
+      const b = await requests.request('mr', casual({ startDate: '2026-10-07', endDate: '2026-10-07' }));
+      await approvals.move('LEAVE', a.id, 'APPROVED');
+      await approvals.move('LEAVE', b.id, 'REJECTED');
+      expect(cleared.map((c) => c.dates)).toEqual([['2026-10-05']]);
+    });
+
+    it('lists every day of a leave still in play for the plan, waiting or approved, and drops a rejected one', async () => {
+      const a = await requests.request('mr', casual({ startDate: '2026-10-05', endDate: '2026-10-06' }));
+      const b = await requests.request('mr', casual({ startDate: '2026-10-08', endDate: '2026-10-08' }));
+      await approvals.move('LEAVE', a.id, 'MANAGER_APPROVED');
+      expect((await lookups.planLeaveDays('mr', '2026-10-01', '2026-10-31')).map((d) => `${d.date}:${d.status}:${d.leaveType}`)).toEqual([
+        '2026-10-05:APPROVED:Casual',
+        '2026-10-06:APPROVED:Casual',
+        '2026-10-08:WAITING:Casual',
+      ]);
+      await approvals.move('LEAVE', b.id, 'REJECTED');
+      expect((await lookups.planLeaveDays('mr', '2026-10-07', '2026-10-31'))).toEqual([]);
     });
   });
 });

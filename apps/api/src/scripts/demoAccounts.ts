@@ -3,6 +3,11 @@ import type mongoose from 'mongoose';
 import { logger } from '@/shared/logging/logger.js';
 import { DoctorAssignmentModel } from '@/modules/field-master-data/infrastructure/doctorAssignment.schema.js';
 import { DoctorModel } from '@/modules/field-master-data/infrastructure/doctor.schema.js';
+import { ChemistModel } from '@/modules/field-master-data/infrastructure/chemist.schema.js';
+import { ChemistAssignmentModel } from '@/modules/field-master-data/infrastructure/chemistAssignment.schema.js';
+import { DistributorModel } from '@/modules/field-master-data/infrastructure/distributor.schema.js';
+import { PlaceModel } from '@/modules/territory/infrastructure/place.schema.js';
+import { pairKeyOf } from '@/modules/territory/domain/place.entity.js';
 import { DesignationModel } from '@/modules/identity/infrastructure/designation.schema.js';
 import { EmployeeProfileModel } from '@/modules/identity/infrastructure/employeeProfile.schema.js';
 import { PayBandModel } from '@/modules/identity/infrastructure/payBand.schema.js';
@@ -16,7 +21,7 @@ import { ZoneModel } from '@/modules/territory/infrastructure/zone.schema.js';
 
 /**
  * The Google Play reviewer's demo Manager: DEMOMGR (an ASM) with three field employees under them (DEMOMR1-3), on a
- * demo zone, HQ and route with a few doctors. Login skips the device-approval step for demo accounts, so the reviewer is not stopped at
+ * demo zone, HQ, two places and the route between them, with a few doctors, chemists and one distributor. Login skips the device-approval step for demo accounts, so the reviewer is not stopped at
  * "waiting for Admin approval". Safe to run in production; the demo users carry `isDemo`, so payroll, attendance and the
  * daily jobs leave them out, and the account cannot be deleted.
  *
@@ -32,7 +37,11 @@ import { ZoneModel } from '@/modules/territory/infrastructure/zone.schema.js';
 const CODES = { manager: 'DEMOMGR', mrs: ['DEMOMR1', 'DEMOMR2', 'DEMOMR3'] } as const;
 const ZONE = 'DEMO Zone';
 const HQ = 'DEMO HQ';
-const ROUTE = 'DEMO Route';
+/** The place the demo doctors and chemists are in; the day's route runs from the HQ town to it (Places, 2026-11-26). */
+const DESTINATION = 'DEMO Market';
+const ROUTE = `${HQ} to ${DESTINATION}`;
+const DISTRIBUTOR = 'DEMO Pharma Distributors';
+const CHEMISTS = ['DEMO Medical Hall', 'DEMO Seva Pharmacy', 'DEMO Care Chemist'] as const;
 const PLACE = { label: 'Siliguri, West Bengal', latitude: 26.7271, longitude: 88.3953, placeId: 'demo-place-siliguri' };
 const DOCTORS = [
   ['DEMO Dr. A. Sen', 'General Physician', 'MBBS'],
@@ -133,7 +142,13 @@ export async function removeDemoAccounts(): Promise<void> {
   const hqs = zone ? await HqModel.find({ zoneId: zone._id }, { _id: 1 }).lean() : [];
   const routes = await RouteModel.find({ hqId: { $in: hqs.map((h) => h._id) } }, { _id: 1 }).lean();
   const doctors = await DoctorModel.find({ routeId: { $in: routes.map((r) => r._id) }, name: /^DEMO / }, { _id: 1 }).lean();
+  const routeIds = routes.map((r) => r._id);
+  const chemists = await ChemistModel.find({ routeId: { $in: routeIds }, name: /^DEMO / }, { _id: 1 }).lean();
   const out = {
+    chemistAssignments: (await ChemistAssignmentModel.deleteMany({ chemistId: { $in: chemists.map((c) => c._id) } })).deletedCount,
+    chemists: (await ChemistModel.deleteMany({ _id: { $in: chemists.map((c) => c._id) } })).deletedCount,
+    distributors: (await DistributorModel.deleteMany({ name: DISTRIBUTOR, routeIds: { $in: routeIds } })).deletedCount,
+    places: (await PlaceModel.deleteMany({ hqId: { $in: hqs.map((h) => h._id) } })).deletedCount,
     doctorAssignments: (await DoctorAssignmentModel.deleteMany({ doctorId: { $in: doctors.map((d) => d._id) } })).deletedCount,
     doctors: (await DoctorModel.deleteMany({ _id: { $in: doctors.map((d) => d._id) } })).deletedCount,
     routeAssignments: (await RouteAssignmentModel.deleteMany({ userId: { $in: ids } })).deletedCount,
@@ -180,15 +195,20 @@ export async function seedDemoAccounts(password: string | undefined, opts: { res
   const now = new Date();
   const zone = await ZoneModel.create({ name: ZONE, nameKey: keyOf(ZONE), status: 'active' });
   const hq = await HqModel.create({ zoneId: zone._id, name: HQ, nameKey: keyOf(HQ), status: 'active' });
+  const town = await PlaceModel.create({ hqId: hq._id, name: HQ, nameKey: keyOf(HQ), type: 'HQ', isHqTown: true, status: 'active' });
+  const market = await PlaceModel.create({ hqId: hq._id, name: DESTINATION, nameKey: keyOf(DESTINATION), type: 'HQ', isHqTown: false, status: 'active' });
   const route = await RouteModel.create({
     hqId: hq._id,
     name: ROUTE,
     nameKey: keyOf(ROUTE),
     type: 'HQ',
     typeSource: 'MANUAL',
-    destinationName: ROUTE,
-    distanceKm: null,
+    destinationName: DESTINATION,
+    distanceKm: '8',
     taPerKmRateOverridePaise: null,
+    fromPlaceId: town._id,
+    toPlaceId: market._id,
+    pairKey: pairKeyOf(String(town._id), String(market._id)),
     status: 'active',
   });
 
@@ -199,11 +219,12 @@ export async function seedDemoAccounts(password: string | undefined, opts: { res
   for (const [i, [name, specialty, qualification]] of DOCTORS.entries()) {
     const doctor = await DoctorModel.create({
       routeId: route._id,
+      placeId: market._id,
       name,
       address: 'Hill Cart Road, Siliguri',
       email: null,
       clinicName: `${name.slice(5)} Clinic`,
-      phone: null,
+      phone: '9000000000',
       specialty,
       qualification,
       dateOfBirth: null,
@@ -221,5 +242,12 @@ export async function seedDemoAccounts(password: string | undefined, opts: { res
     await DoctorAssignmentModel.create({ doctorId: doctor._id, userId: mrs[i % 2]!._id, status: 'active', assignedAt: now, assignedBy: admin._id, unassignedAt: null, unassignedBy: null });
   }
 
-  logger.info({ manager: CODES.manager, mrs: CODES.mrs, doctors: DOCTORS.length }, 'demo data created');
+  for (const [i, name] of CHEMISTS.entries()) {
+    const at = { latitude: PLACE.latitude + i * 0.002, longitude: PLACE.longitude - i * 0.002 };
+    const chemist = await ChemistModel.create({ routeId: route._id, placeId: market._id, name, address: 'Hill Cart Road, Siliguri', phone: '9000000000', ...at, capturedLatitude: null, capturedLongitude: null, status: 'active', addedBy: admin._id, clientRequestId: null, approvedAt: now });
+    await ChemistAssignmentModel.create({ chemistId: chemist._id, userId: mrs[i % 2]!._id, status: 'active', assignedAt: now, assignedBy: admin._id, unassignedAt: null, unassignedBy: null });
+  }
+  await DistributorModel.create({ name: DISTRIBUTOR, routeIds: [route._id], placeIds: [market._id], hqIds: [hq._id], zoneIds: [zone._id], assignedUserIds: mrs.map((m) => m._id), address: 'Hill Cart Road, Siliguri', gstNumber: '19DEMO0000D1Z5', contactPerson: 'Demo Contact', mobile: '9000000000', latitude: PLACE.latitude, longitude: PLACE.longitude, openingDuesPaise: 0, status: 'active' });
+
+  logger.info({ manager: CODES.manager, mrs: CODES.mrs, doctors: DOCTORS.length, chemists: CHEMISTS.length }, 'demo data created');
 }

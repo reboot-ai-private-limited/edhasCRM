@@ -6,10 +6,10 @@ import { router } from 'expo-router';
 import { ApprovalHistory } from '@/components/approval-history';
 import { ChoiceChips } from '@/components/choice-chips';
 import { FormField } from '@/components/form-field';
-import { DateStepper } from '@/components/date-stepper';
 import { LeaveProof } from '@/components/leave-proof';
 import { Notice } from '@/components/notice';
 import { PrimaryButton } from '@/components/primary-button';
+import { RangeCalendar } from '@/components/range-calendar';
 import { Skeleton } from '@/components/skeleton';
 import { ScreenShell } from '@/components/screen-shell';
 import { TextField } from '@/components/text-field';
@@ -19,11 +19,12 @@ import { Spacing, type Accent } from '@/constants/theme';
 import { useDayGate } from '@/hooks/use-day-gate';
 import { useWindowed } from '@/hooks/use-windowed';
 import { useFormErrors } from '@/hooks/use-form-errors';
-import { ApiError, NetworkError } from '@/lib/api';
 import {
   addLeaveProof,
   editLeave,
+  isRequestableLeave,
   LEAVE_EDITABLE,
+  leaveErrorText,
   listLeaveTypes,
   listMyLeaves,
   MAX_PROOF_FILES,
@@ -36,8 +37,8 @@ import { getApproval, type ApprovalDetail } from '@/lib/approvals';
 import { getRejectionReason } from '@/lib/planning';
 import { useOnline } from '@/offline';
 import { useCachedSource } from '@/offline/cache';
-import { prettyDay, prettyMonth } from '@/offline/day';
-import type { HrSnapshot } from '@/types/sync';
+import { addDays, prettyDay, prettyMonth, weeklyOffLabel } from '@/offline/day';
+import type { HrSnapshot, PlanningSnapshot } from '@/types/sync';
 
 const STATUS_TEXT: Record<string, string> = {
   SUBMITTED: 'Waiting for your manager',
@@ -50,15 +51,6 @@ const STATUS_TEXT: Record<string, string> = {
 
 /** The request form's fields top to bottom, so a failed send scrolls to the first one with a problem. */
 const FIELD_ORDER = ['type', 'end', 'reason'];
-const errorText = (err: unknown, typeName?: string) => {
-  if (err instanceof ApiError) {
-    if (err.data?.code === 'PAYROLL_FINALIZED' || /salary .* already finalized/i.test(err.message)) return 'This month’s salary is already finalized.';
-    if (err.status === 409 && (/day\(s\) of .* left|not enough leave left/i.test(err.message) || err.data?.field === 'leaveTypeId')) {
-      return `Not enough ${typeName ?? 'leave'} left. Request Loss of Pay for the rest.`;
-    }
-  }
-  return err instanceof ApiError || err instanceof NetworkError ? err.message : 'Something went wrong. Please try again.';
-};
 
 type Msg = { tone: 'danger' | 'success' | 'info'; text: string };
 
@@ -91,11 +83,19 @@ export default function LeaveScreen() {
 
   const allTypes = hr.data?.leaveTypes ?? [];
   // A new request is for Casual, Sick or Earned leave (not Loss of Pay). The type of a leave already made is kept, so it can still be changed and sent again.
-  const requestable = (name: string) => ['casual', 'sick', 'earned'].includes(name.trim().toLowerCase());
-  const types = allTypes.filter((t) => requestable(t.name));
+  const types = allTypes.filter((t) => isRequestableLeave(t.name));
   // A leave may start in the past, back to the start of the leave year (docs/mobile/leave.md rule 6); only a finalized salary stops it.
   // An older server sends no `leaveYearFrom`, and there a leave still can't start before today.
   const earliest = hr.data?.leaveYearFrom ?? today;
+
+  // Days already on another leave still in play can't be picked again; this month's and next month's holidays are marked.
+  const takenDays = new Set<string>();
+  for (const l of leaves ?? []) {
+    if ((l.status !== 'SUBMITTED' && l.status !== 'MANAGER_APPROVED' && l.status !== 'APPROVED') || (editing && editing !== 'new' && editing.id === l.id)) continue;
+    for (let d = l.startDate; d <= l.endDate; d = addDays(d, 1)) takenDays.add(d);
+  }
+  const planning = useCachedSource<PlanningSnapshot>('planning');
+  const holidays = new Set((planning.data?.planOffDays ?? []).filter((d) => d.reason === 'HOLIDAY').map((d) => d.date));
 
   const [reloadKey, setReloadKey] = useState(0);
   const reload = () => setReloadKey((k) => k + 1);
@@ -121,7 +121,7 @@ export default function LeaveScreen() {
           }
         }
       } catch (err) {
-        if (alive) setLoadError(errorText(err));
+        if (alive) setLoadError(leaveErrorText(err));
       }
     })();
     return () => {
@@ -142,7 +142,7 @@ export default function LeaveScreen() {
       const detail = await getApproval(l.approval.requestId);
       setTrails((t) => ({ ...t, [l.id]: detail }));
     } catch (err) {
-      setMsg({ tone: 'danger', text: errorText(err) });
+      setMsg({ tone: 'danger', text: leaveErrorText(err) });
     }
   };
 
@@ -189,7 +189,7 @@ export default function LeaveScreen() {
         try {
           await addLeaveProof(leave.id, f);
         } catch (err) {
-          failed.push(`${f.name} (${errorText(err)})`);
+          failed.push(`${f.name} (${leaveErrorText(err)})`);
         }
       }
       setEditing(null);
@@ -201,7 +201,7 @@ export default function LeaveScreen() {
       );
       reload();
     } catch (err) {
-      setMsg({ tone: 'danger', text: errorText(err, allTypes.find((t) => t.id === typeId)?.name) });
+      setMsg({ tone: 'danger', text: leaveErrorText(err, allTypes.find((t) => t.id === typeId)?.name) });
     } finally {
       setBusy(false);
     }
@@ -224,7 +224,7 @@ export default function LeaveScreen() {
       setMsg({ tone: 'success', text: 'Leave withdrawn.' });
       reload();
     } catch (err) {
-      setMsg({ tone: 'danger', text: errorText(err) });
+      setMsg({ tone: 'danger', text: leaveErrorText(err) });
     } finally {
       setBusy(false);
     }
@@ -251,7 +251,7 @@ export default function LeaveScreen() {
           ) : (
             <FormField form={fe} name="type">
               <ChoiceChips
-                options={allTypes.filter((t) => requestable(t.name) || t.id === typeId).map((t) => ({ value: t.id, label: t.name }))}
+                options={allTypes.filter((t) => isRequestableLeave(t.name) || t.id === typeId).map((t) => ({ value: t.id, label: t.name }))}
                 value={typeId}
                 onChange={(v) => {
                   setTypeId(v);
@@ -263,28 +263,22 @@ export default function LeaveScreen() {
           )}
         </CardSection>
         <CardSection icon={sym('calendar', 'event')} accent="blue" title="Dates">
-          <DateStepper
-            label="First day"
-            value={start}
-            min={earliest}
-            weekSteps
-            disabled={busy}
-            onChange={(d) => {
-              setStart(d);
-              if (end < d) setEnd(d);
-            }}
-          />
           <FormField form={fe} name="end">
-            <DateStepper
-              label="Last day"
-              value={end}
-              min={start}
-              weekSteps
-              disabled={busy}
-              onChange={(d) => {
-                setEnd(d);
+            <RangeCalendar
+              // A new form, or another leave opened for change, starts the calendar afresh on its own month.
+              key={editing === 'new' ? 'new' : editing.id}
+              start={start}
+              end={end}
+              onChange={(from, to) => {
+                setStart(from);
+                setEnd(to);
                 fe.clear('end');
               }}
+              min={earliest}
+              taken={takenDays}
+              isOff={(d) => holidays.has(d) || weeklyOffLabel(d, hr.data?.weeklyOffSchedule) !== null}
+              available={hr.data?.balances.find((b) => b.leaveTypeId === typeId)?.availableDays}
+              disabled={busy}
             />
           </FormField>
         </CardSection>

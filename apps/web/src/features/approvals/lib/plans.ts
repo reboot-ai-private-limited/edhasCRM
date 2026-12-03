@@ -1,4 +1,4 @@
-import type { AmendMonthlyPlanDto, MonthlyPlanEntryDto, PlanOffDayDto, PlanRouteDto } from '@edhas/contracts';
+import type { AmendMonthlyPlanDto, MonthlyPlanEntryDto, PlanLeaveDayDto, PlanOffDayDto, PlanRouteDto } from '@edhas/contracts';
 import { WORKING_TYPE_LABEL } from './review';
 
 /** A whole month at a glance: how many days of each working type. */
@@ -50,19 +50,26 @@ export function sortedEntries<T extends Pick<MonthlyPlanEntryDto, 'planDate'>>(
 /** "Weekly off" or "Holiday · Durga Puja". */
 export const offDayLabel = (day: PlanOffDayDto): string => (day.reason === 'HOLIDAY' ? `Holiday · ${day.name ?? ''}` : 'Weekly off');
 
+/** "Leave · Casual" or "Leave · Casual · waiting" (2026-11-30). */
+export const leaveDayLabel = (day: PlanLeaveDayDto): string => ['Leave', day.leaveType, day.status === 'WAITING' ? 'waiting' : null].filter(Boolean).join(' · ');
+
 /**
- * The month as the reviewer reads it: every planned day and every locked day (weekly off, holiday), in date order. A day can
- * have both only in a plan saved before the lock or before HR added the holiday; the screen flags it.
+ * The month as the reviewer reads it: every planned day, every locked day (weekly off, holiday) and every leave day, in date order.
+ * A day can have both an entry and a lock only in a plan saved before the lock (a holiday HR added, a leave asked for after the plan
+ * was sent); the screen flags it.
  */
 export function monthRows<T extends Pick<MonthlyPlanEntryDto, 'planDate'>>(
   entries: readonly T[],
   offDays: readonly PlanOffDayDto[],
-): Array<{ date: string; entry: T | null; off: PlanOffDayDto | null }> {
+  leaveDays: readonly PlanLeaveDayDto[] = [],
+): Array<{ date: string; entry: T | null; off: PlanOffDayDto | null; leave: PlanLeaveDayDto | null }> {
   const off = new Map(offDays.map((d) => [d.date, d]));
-  const rows: Array<{ date: string; entry: T | null; off: PlanOffDayDto | null }> = entries.map((entry) => ({ date: entry.planDate, entry, off: off.get(entry.planDate) ?? null }));
-  const planned = new Set(entries.map((e) => e.planDate));
-  for (const d of offDays) if (!planned.has(d.date)) rows.push({ date: d.date, entry: null, off: d });
-  return rows.sort((a, b) => a.date.localeCompare(b.date));
+  const leave = new Map(leaveDays.map((d) => [d.date, d]));
+  const rows = new Map<string, { date: string; entry: T | null; off: PlanOffDayDto | null; leave: PlanLeaveDayDto | null }>();
+  for (const entry of entries) rows.set(entry.planDate, { date: entry.planDate, entry, off: off.get(entry.planDate) ?? null, leave: leave.get(entry.planDate) ?? null });
+  for (const d of offDays) if (!rows.has(d.date)) rows.set(d.date, { date: d.date, entry: null, off: d, leave: leave.get(d.date) ?? null });
+  for (const d of leaveDays) if (!rows.has(d.date)) rows.set(d.date, { date: d.date, entry: null, off: null, leave: d });
+  return [...rows.values()].sort((a, b) => a.date.localeCompare(b.date));
 }
 
 /** A day while it is being edited: a plan entry whose `returnDate` may be unset. */

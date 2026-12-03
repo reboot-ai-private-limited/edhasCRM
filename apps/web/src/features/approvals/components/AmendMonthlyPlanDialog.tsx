@@ -10,7 +10,7 @@ import { Input, Textarea } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { ApiError } from '@/lib/api/ApiError';
 import { useAmendMonthlyPlan, usePlanOwnerRoutes } from '../hooks/usePreviews';
-import { amendEntries, changedDates, clearedForType, dayProblem, draftsOf, hasPlaces, isFieldDay, isTripDay, localToday, nextDay, offDayLabel, planDayLabel, tripLines, withDay, type DraftDay } from '../lib/plans';
+import { amendEntries, changedDates, clearedForType, dayProblem, draftsOf, hasPlaces, isFieldDay, isTripDay, localToday, leaveDayLabel, nextDay, offDayLabel, planDayLabel, tripLines, withDay, type DraftDay } from '../lib/plans';
 import { DAY_KIND_LABEL, WORKING_TYPE_LABEL } from '../lib/review';
 import { FromToFields } from './FromToFields';
 import { PlanDayView } from './PlanDayView';
@@ -56,6 +56,8 @@ export function AmendMonthlyPlanDialog({ plan, approved = false, onClose }: { pl
   }, [ownerRoutes.data, plan.routes]);
   const offByDate = useMemo(() => new Map(plan.offDays.map((d) => [d.date, d])), [plan.offDays]);
   const offDates = useMemo(() => [...offByDate.keys()], [offByDate]);
+  // The employee's leave days are shown, and locked from today on (2026-11-30); a day still planned on one can only be cleared.
+  const leaveByDate = useMemo(() => new Map((plan.leaveDays ?? []).map((d) => [d.date, d])), [plan.leaveDays]);
   const changed = changedDates(original, edited);
   const today = localToday();
   const isLocked = (date: string) => approved && date <= today;
@@ -167,6 +169,7 @@ export function AmendMonthlyPlanDialog({ plan, approved = false, onClose }: { pl
       <ol className="max-h-[50vh] divide-y divide-border overflow-y-auto rounded-md border border-border">
         {datesOf(plan.planMonth).map((date) => {
           const off = offByDate.get(date);
+          const leave = off ? undefined : leaveByDate.get(date);
           const day = edited[date];
           const wasChanged = changed.includes(date);
           return (
@@ -175,16 +178,23 @@ export function AmendMonthlyPlanDialog({ plan, approved = false, onClose }: { pl
                 <p className="text-sm font-medium tabular-nums text-text">{planDayLabel(date)}</p>
                 <div className="space-y-1.5">
                   {off ? <Badge tone="neutral">{offDayLabel(off)}</Badge> : null}
+                  {leave ? <Badge tone="neutral">{leaveDayLabel(leave)}</Badge> : null}
                   {day ? (
                     <>
                       {isTripDay(day.dayKind) ? <Badge tone="neutral">{DAY_KIND_LABEL[day.dayKind as 'STAY' | 'TRANSIT']} · part of a trip</Badge> : <PlanDayView day={day} />}
                     </>
-                  ) : !off ? (
+                  ) : !off && !leave ? (
                     <p className="text-sm text-text-subtle">Not planned</p>
                   ) : null}
                   {wasChanged ? <Badge tone="warning">Changed</Badge> : null}
                 </div>
-                {!off && !(day && isTripDay(day.dayKind)) ? (
+                {leave && date >= today ? (
+                  day && !isTripDay(day.dayKind) && !isLocked(date) ? (
+                    <Button variant="secondary" size="sm" onClick={() => setEdited((e) => withDay(e, date, null))} aria-label={`Clear ${planDayLabel(date)}`}>
+                      Clear
+                    </Button>
+                  ) : null
+                ) : !off && !(day && isTripDay(day.dayKind)) ? (
                   isLocked(date) && !isOngoingTrip(date) ? (
                     <Badge tone="neutral">Locked</Badge>
                   ) : (

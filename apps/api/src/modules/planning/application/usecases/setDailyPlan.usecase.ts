@@ -5,7 +5,9 @@ import type { DailyPlan } from '../../domain/dailyPlan.entity.js';
 import type { DailyPlanRepositoryPort } from '../../domain/dailyPlan.repository.port.js';
 import { isFieldDay, sameDay, type PlanDay, type PlanSource, type WorkingType } from '../../domain/plan.js';
 import type { UserDirectoryPort } from '../../domain/userDirectory.port.js';
+import { leaveDayError } from '../../domain/offDays.js';
 import { assertEditable } from '../assertEditable.js';
+import type { OffDays } from '../offDays.js';
 import type { PlanDoctorPolicy } from '../planDoctorPolicy.js';
 import type { ManagerScope } from '../managerScope.js';
 import type { PlanSubmitter } from '../planSubmitter.js';
@@ -46,6 +48,7 @@ export class SetDailyPlanUseCase {
     private readonly scope: ManagerScope,
     private readonly views: PlanViews,
     private readonly routes?: Pick<RouteDirectoryPort, 'anchorRouteForPlace'>,
+    private readonly offDays?: OffDays,
   ) {}
 
   async execute(userId: string, planDate: string, input: DayInput): Promise<DailyPlanView> {
@@ -53,6 +56,9 @@ export class SetDailyPlanUseCase {
     const plan = await this.plans.findByUserAndDate(userId, planDate);
     if (!plan) throw AppError.notFound('There is no plan for this day. Your monthly plan has to cover it first.');
     await assertEditable(this.approvals, 'DAILY_PLAN', plan.id);
+    // A day on leave, waiting or approved, can't be worked (2026-11-30).
+    const [leave] = (await this.offDays?.leaves(userId, planDate, planDate)) ?? [];
+    if (leave) throw leaveDayError(leave, 'planDate', false);
 
     const field = isFieldDay(input.workingType);
     if (!field && input.doctorIds.length > 0) {

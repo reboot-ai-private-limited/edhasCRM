@@ -3,7 +3,7 @@
 import { Badge } from '@/components/ui/Badge';
 import { formatDateTime } from '@/lib/format';
 import { useMonthlyPlan } from '../hooks/usePreviews';
-import { monthRows, monthSummary, offDayLabel, planDayLabel } from '../lib/plans';
+import { leaveDayLabel, monthRows, monthSummary, offDayLabel, planDayLabel } from '../lib/plans';
 import { PlanDayView } from './PlanDayView';
 import { PreviewFrame } from './PreviewFrame';
 
@@ -18,20 +18,21 @@ export function MonthlyPlanPreview({ recordId }: { recordId: string }) {
   const query = useMonthlyPlan(recordId);
   const plan = query.data;
   return (
-    <PreviewFrame title="Monthly plan" description="Every day the employee has planned for the month, with their weekly offs and holidays." query={query}>
+    <PreviewFrame title="Monthly plan" description="Every day the employee has planned for the month, with their weekly offs, holidays and leave." query={query}>
       {plan ? (
         <div className="space-y-4 p-5">
           <div>
             <p className="text-sm font-medium text-text">{monthLabel(plan.planMonth)}</p>
             <p className="text-sm text-text-muted">{monthSummary(plan.entries)}</p>
           </div>
-          {plan.entries.length > 0 || plan.offDays.length > 0 ? (
+          {plan.entries.length > 0 || plan.offDays.length > 0 || (plan.leaveDays ?? []).length > 0 ? (
             <ol className="divide-y divide-border rounded-md border border-border">
-              {monthRows(plan.entries, plan.offDays).map(({ date, entry, off }) => (
+              {monthRows(plan.entries, plan.offDays, plan.leaveDays ?? []).map(({ date, entry, off, leave }) => (
                 <li key={date} className={`grid gap-3 px-4 py-3 sm:grid-cols-[7rem_1fr] ${entry ? '' : 'bg-surface-hover/60'}`}>
                   <p className="text-sm font-medium tabular-nums text-text">{planDayLabel(date)}</p>
                   <div className="space-y-1.5">
                     {off ? <Badge tone={entry ? 'warning' : 'neutral'}>{entry ? `Planned on a locked day: ${offDayLabel(off)}` : offDayLabel(off)}</Badge> : null}
+                    {leave && !off ? <Badge tone={entry ? 'warning' : 'accent'}>{entry ? `Planned on a leave day: ${leaveDayLabel(leave)}` : leaveDayLabel(leave)}</Badge> : null}
                     {entry ? <PlanDayView day={entry} /> : null}
                   </div>
                 </li>
