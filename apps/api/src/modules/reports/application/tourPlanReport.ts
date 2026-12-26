@@ -21,6 +21,11 @@ export interface TourPlanRow {
   to: string;
   /** One line per route, in plan order, like `from` and `to`. */
   routeType: string;
+  /** The place worked at, and which of From / To it is (bold in the sheet); blank for a day without places. */
+  workingAt: string;
+  workedEnd: 'FROM' | 'TO' | null;
+  /** "Yes" / "No" on an Out-station day, else blank. */
+  returnDay: string;
   workWith: string;
   remarks: string;
 }
@@ -86,7 +91,7 @@ export class TourPlanReport {
         const leave = leaveOf.get(date);
         const leaveLabel = leave ? ['Leave', leave.leaveType, leave.status === 'WAITING' ? 'waiting' : null].filter(Boolean).join(' · ') : null;
         const label = off ? (off.reason === 'HOLIDAY' ? `Holiday · ${off.name ?? 'Holiday'}` : 'Weekly off') : (leaveLabel ?? 'Not planned');
-        rows.push({ date, weekday, workType: label, trip: '', routes: '', from: '', to: '', routeType: '', workWith: '', remarks: '' });
+        rows.push({ date, weekday, workType: label, trip: '', routes: '', from: '', to: '', routeType: '', workingAt: '', workedEnd: null, returnDay: '', workWith: '', remarks: '' });
         continue;
       }
       const known = e.routeIds.map((id) => routes.get(id)).filter((r): r is NonNullable<typeof r> => r != null);
@@ -104,6 +109,9 @@ export class TourPlanReport {
           from: from.name,
           to: to.name,
           routeType: ROUTE_TYPE[to.type] ?? to.type,
+          workingAt: e.workAt === 'FROM' ? from.name : to.name,
+          workedEnd: e.fromPlaceId === e.toPlaceId ? null : (e.workAt ?? 'TO'),
+          returnDay: e.returnDay == null ? '' : e.returnDay ? 'Yes' : 'No',
           workWith: e.workWith.map((id) => people.get(id) ?? 'Colleague').join('; '),
           remarks: e.remarks ?? '',
         });
@@ -115,12 +123,15 @@ export class TourPlanReport {
         date,
         weekday,
         workType: WORKING_TYPE[e.workingType] ?? e.workingType,
-        trip: e.dayKind === 'STAY' ? 'Stay day' : e.dayKind === 'TRANSIT' ? 'Return day' : '',
+        trip: e.dayKind === 'STAY' ? 'Stay day' : e.dayKind === 'TRANSIT' ? 'Trip return' : '',
         routes: e.routeIds.length === 0 ? '' : e.routeIds.map((id) => { const r = routes.get(id); return r ? `${r.name}${r.routeType ? ` (${ROUTE_TYPE[r.routeType] ?? r.routeType})` : ''}` : 'Route no longer exists'; }).join(', '),
         // Several routes: one line each, in plan order, so line 1 of From goes with line 1 of To and of Route type.
         from: anyFrom ? ends.map((x) => x.from || '-').join('\n') : '',
         to: ends.map((x) => x.to).join('\n'),
         routeType: known.map((r) => (r.routeType ? ROUTE_TYPE[r.routeType] ?? r.routeType : '-')).join('\n'),
+        workingAt: '',
+        workedEnd: null,
+        returnDay: '',
         workWith: e.workWith.map((id) => people.get(id) ?? 'Colleague').join('; '),
         remarks: e.remarks ?? '',
       });

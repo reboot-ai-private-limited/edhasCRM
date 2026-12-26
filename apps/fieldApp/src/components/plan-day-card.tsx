@@ -8,6 +8,7 @@ import { OFF_COLORS, typeColors } from '@/lib/plan-style';
 import type { Colleague } from '@/offline/colleagues';
 import { prettyDay, weekdayName } from '@/offline/day';
 
+import { ReturnChip } from './plan-place';
 import { ThemedText } from './themed-text';
 import { dayWhere, placeName } from '@/lib/places';
 import { useCachedSource } from '@/offline/cache';
@@ -99,13 +100,7 @@ export function PlanDayCard({ date, entry, off, offLabel, editable, locked, pres
             </ThemedText>
           </View>
         ) : null}
-        {returnDay != null ? (
-          <View style={[styles.badge, { backgroundColor: returnDay ? theme.primary : theme.backgroundElement }]}>
-            <ThemedText type="small" style={[styles.badgeText, { color: returnDay ? theme.background : theme.textSecondary }]}>
-              {returnDay ? 'Return day' : 'Not a return'}
-            </ThemedText>
-          </View>
-        ) : null}
+        <ReturnChip returnDay={returnDay} />
         </View>
         {entry && !off && (isTripDay(entry.dayKind) || entry.returnDate) ? (
           <ThemedText type="small" themeColor="primary" numberOfLines={1}>

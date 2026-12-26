@@ -14,7 +14,7 @@ import { ThemedText } from '../../themed-text';
 import { InfoCard, Pill } from '../../ui-cards';
 import { DayLines } from './day-lines';
 import { ReopenTourPlan } from './reopen-tour-plan';
-import { tourWordsOn, useTourPlan } from './tour-plan-data';
+import { tourPlacesOn, tourWordsOn, useTourPlan } from './tour-plan-data';
 
 /** The person's month, day by day: the Daily Plan (routes and doctors by name, remarks, status) and, under it, what was done. Newest first. */
 export function usePersonDays(userId: string, month: string) {
@@ -60,6 +60,7 @@ export function PlansTab({ userId, month, personName, onOpenReport }: { userId: 
                 date={date}
                 showDate
                 tourWords={tourWordsOn(tour.data, date)}
+                tourPlaces={tourPlacesOn(tour.data, date)}
                 tourStatus={data?.monthlyPlanStatus}
                 plan={plan}
                 deadlinePassed={date < today}

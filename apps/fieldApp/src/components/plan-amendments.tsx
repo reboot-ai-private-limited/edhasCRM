@@ -1,3 +1,4 @@
+import { dayWhere } from '@/lib/places';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -33,7 +34,7 @@ const dayText = (d: MonthlyPlanEntry | undefined, routes: NamedRoute[] | undefin
   d
     ? [
         workingTypeLabel(d.workingType),
-        d.routeIds.length > 0 ? routeNamesText(d.routeIds, routes) : null,
+        dayWhere(d) ?? (d.routeIds.length > 0 ? routeNamesText(d.routeIds, routes) : null),
         d.returnDate ? `trip, back ${prettyDay(d.returnDate)}` : null,
         d.workWith.length > 0 ? `with ${d.workWith.map((id) => nameOf(id) ?? 'a colleague').join(', ')}` : null,
         d.remarks,
@@ -43,7 +44,7 @@ const dayText = (d: MonthlyPlanEntry | undefined, routes: NamedRoute[] | undefin
     : 'Not planned';
 
 const sameDay = (a: MonthlyPlanEntry | undefined, b: MonthlyPlanEntry | undefined) =>
-  !!a && !!b && a.workingType === b.workingType && a.remarks === b.remarks && (a.returnDate ?? null) === (b.returnDate ?? null) &&
+  !!a && !!b && a.workingType === b.workingType && (a.fromPlaceId ?? null) === (b.fromPlaceId ?? null) && (a.toPlaceId ?? null) === (b.toPlaceId ?? null) && a.remarks === b.remarks && (a.returnDate ?? null) === (b.returnDate ?? null) &&
   [...a.routeIds].sort().join() === [...b.routeIds].sort().join() && [...a.workWith].sort().join() === [...b.workWith].sort().join();
 
 /** The days one edit changed: each day as it was before and as the edit left it (trip stay/return days follow their first day). */

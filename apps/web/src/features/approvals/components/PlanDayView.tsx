@@ -26,12 +26,24 @@ export function PlanDayView({ day }: { day: PlanDayDto & { doctors?: PlannedDoct
       {day.dayKind !== 'NORMAL' ? <Badge tone="neutral">{DAY_KIND_LABEL[day.dayKind]}</Badge> : null}
       {day.dayKind === 'NORMAL' && day.returnDate ? <Badge tone="neutral">Trip starts · back {planDayLabel(day.returnDate)}</Badge> : null}
       {day.fromPlaceId && day.toPlaceId ? (
-        <p>
-          <span className="text-text-subtle">{day.fromPlaceId === day.toPlaceId ? 'At: ' : 'From → To: '}</span>
-          {day.fromPlaceId === day.toPlaceId ? places.labelOf(day.toPlaceId) : `${places.labelOf(day.fromPlaceId)} → ${places.labelOf(day.toPlaceId)}`}
-        </p>
+        day.fromPlaceId === day.toPlaceId ? (
+          <p>
+            <span className="text-text-subtle">At: </span>
+            {places.labelOf(day.toPlaceId)}
+          </p>
+        ) : (
+          <div>
+            <p>
+              <span className="text-text-subtle">From → To: </span>
+              <span className={day.workAt === 'FROM' ? 'font-semibold text-accent' : undefined}>{places.labelOf(day.fromPlaceId)}</span>
+              {' → '}
+              <span className={day.workAt === 'FROM' ? undefined : 'font-semibold text-accent'}>{places.labelOf(day.toPlaceId)}</span>
+            </p>
+            <p className="text-accent">Working at {places.labelOf(day.workAt === 'FROM' ? day.fromPlaceId : day.toPlaceId)}</p>
+          </div>
+        )
       ) : null}
-      {day.returnDay != null ? <p><span className="text-text-subtle">Return day: </span>{day.returnDay ? 'Yes' : 'No'}</p> : null}
+      {day.returnDay != null ? <Badge tone={day.returnDay ? 'accent' : 'neutral'}>{day.returnDay ? 'Return day' : 'Not a return'}</Badge> : null}
       {day.routeIds.length > 0 && !(day.fromPlaceId && day.toPlaceId) ? (
         <p>
           <span className="text-text-subtle">Routes: </span>

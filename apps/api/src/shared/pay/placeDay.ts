@@ -32,3 +32,20 @@ export function placeDayKind(from: DayPlace, to: DayPlace, ownHqId: string): Pla
   if (toAway) return from.id === to.id ? 'STAY' : 'AWAY';
   return fromAway ? 'RETURN' : 'DAY_TRIP';
 }
+
+/** A planned day's two places by name, as readers outside Planning show it (2026-12-07). */
+export interface DayPlaces {
+  fromPlaceId: string;
+  toPlaceId: string;
+  fromPlaceName: string;
+  toPlaceName: string;
+  workAt: 'FROM' | 'TO' | null;
+  returnDay: boolean | null;
+}
+
+/** "Gangtok → Siliguri · Working at Gangtok · Return day: Yes"; just the name for a day spent at one place. */
+export function placesText(p: DayPlaces): string {
+  if (p.fromPlaceId === p.toPlaceId) return p.toPlaceName;
+  const back = p.returnDay == null ? '' : ` · Return day: ${p.returnDay ? 'Yes' : 'No'}`;
+  return `${p.fromPlaceName} → ${p.toPlaceName} · Working at ${p.workAt === 'FROM' ? p.fromPlaceName : p.toPlaceName}${back}`;
+}

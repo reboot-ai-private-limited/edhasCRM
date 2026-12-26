@@ -272,6 +272,11 @@ export type PlanDayView = {
   routeIds: string[];
   /** "Return day" of an Out-station day; null or absent on other days. */
   returnDay?: boolean | null;
+  fromPlaceId?: string | null;
+  toPlaceId?: string | null;
+  fromPlaceName?: string | null;
+  toPlaceName?: string | null;
+  workAt?: 'FROM' | 'TO' | null;
   remarks: string | null;
 };
 

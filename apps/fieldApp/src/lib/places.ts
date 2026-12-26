@@ -36,7 +36,7 @@ export function rememberPlaces(places: readonly PlaceRow[]): void {
 }
 /** Names the server sent with a plan day (`fromPlaceName` / `toPlaceName`), for places outside this phone's own HQ. */
 const knownNames = new Map<string, string>();
-type NamedDay = { fromPlaceId?: string | null; toPlaceId?: string | null; fromPlaceName?: string | null; toPlaceName?: string | null; returnDay?: boolean | null };
+type NamedDay = { fromPlaceId?: string | null; toPlaceId?: string | null; fromPlaceName?: string | null; toPlaceName?: string | null; returnDay?: boolean | null; workAt?: 'FROM' | 'TO' | null };
 export function rememberPlaceNames(day: NamedDay): void {
   if (day.fromPlaceId && day.fromPlaceName) knownNames.set(day.fromPlaceId, day.fromPlaceName);
   if (day.toPlaceId && day.toPlaceName) knownNames.set(day.toPlaceId, day.toPlaceName);
@@ -60,7 +60,8 @@ export function dayWhere(day: NamedDay, territory?: TerritorySnapshot | null): s
   if (!to) return null;
   if (day.fromPlaceId === day.toPlaceId) return to;
   const marked = day.returnDay == null ? '' : ` · Return day: ${day.returnDay ? 'Yes' : 'No'}`;
-  return `${from ?? 'Start'} → ${to}${marked}`;
+  const worked = day.workAt === 'FROM' ? (from ?? 'Start') : to;
+  return `${from ?? 'Start'} → ${to} · Working at ${worked}${marked}`;
 }
 
 /**

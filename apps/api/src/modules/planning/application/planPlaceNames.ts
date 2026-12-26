@@ -1,3 +1,4 @@
+import type { DayPlaces } from '@/shared/pay/placeDay.js';
 import type { RouteDirectoryPort } from '../domain/routeDirectory.port.js';
 
 type PlacedDay = { fromPlaceId?: string | null | undefined; toPlaceId?: string | null | undefined };
@@ -25,5 +26,15 @@ export async function makePlaceNamer(
   return (day) => ({
     fromPlaceName: (day.fromPlaceId && names.get(day.fromPlaceId)) || null,
     toPlaceName: (day.toPlaceId && names.get(day.toPlaceId)) || null,
+  });
+}
+
+/** Adds `places` (both names, which end is worked at, return day) to days read by other modules; `null` for a day without two named places. */
+export async function withDayPlaces<T extends PlacedDay & { workAt?: 'FROM' | 'TO' | null | undefined; returnDay?: boolean | null | undefined }>(routes: RouteDirectoryPort, days: T[]): Promise<Array<T & { places: DayPlaces | null }>> {
+  const namesOf = await makePlaceNamer(routes, days);
+  return days.map((d) => {
+    const { fromPlaceName, toPlaceName } = namesOf(d);
+    const places = d.fromPlaceId && d.toPlaceId && fromPlaceName && toPlaceName ? { fromPlaceId: d.fromPlaceId, toPlaceId: d.toPlaceId, fromPlaceName, toPlaceName, workAt: d.workAt ?? null, returnDay: d.returnDay ?? null } : null;
+    return { ...d, places };
   });
 }

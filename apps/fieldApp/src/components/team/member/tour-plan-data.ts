@@ -1,4 +1,5 @@
 import { useFinancialYear } from '@/lib/financial-year';
+import { dayWhere } from '@/lib/places';
 import { getTeamMemberTourPlan } from '@/lib/planning';
 import { useCachedFetch } from '@/offline/cached-fetch';
 
@@ -16,7 +17,13 @@ export function tourWordsOn(plan: TourPlan | null | undefined, date: string): st
   if (!entry) return null;
   const names = new Map((plan?.routes ?? []).map((r) => [r.id, r.name]));
   const field = entry.workingType === 'FIELD_WORK' || entry.workingType === 'DOCTOR_CAMPAIGN';
-  const words = field ? (entry.routeIds.length > 0 ? entry.routeIds.map((id) => names.get(id) ?? 'Route').join(', ') : 'No route') : entry.workingType.replace(/_/g, ' ').toLowerCase();
-  const marked = entry.returnDay == null ? words : `${words} · Return day: ${entry.returnDay ? 'Yes' : 'No'}`;
-  return entry.dayKind === 'STAY' ? `${marked} · stay (trip)` : entry.dayKind === 'TRANSIT' ? `${marked} · return (trip)` : marked;
+  const words = field ? (dayWhere(entry) ?? (entry.routeIds.length > 0 ? entry.routeIds.map((id) => names.get(id) ?? 'Route').join(', ') : 'No route')) : entry.workingType.replace(/_/g, ' ').toLowerCase();
+  return entry.dayKind === 'STAY' ? `${words} · stay (trip)` : entry.dayKind === 'TRANSIT' ? `${words} · return (trip)` : words;
+}
+
+/** The day's Tour Plan entry when it has places, to show them marked; `null` for a day told in words. */
+export function tourPlacesOn(plan: TourPlan | null | undefined, date: string) {
+  const entry = plan?.entries.find((e) => e.planDate === date);
+  const field = entry?.workingType === 'FIELD_WORK' || entry?.workingType === 'DOCTOR_CAMPAIGN';
+  return entry && field && dayWhere(entry) ? entry : null;
 }

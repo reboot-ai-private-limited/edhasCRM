@@ -48,6 +48,7 @@ import { dayTitle, describeEach, monthTitle } from '@/modules/approval/approval.
 import type { ConfigProviderPort } from './domain/configProvider.port.js';
 import type { PlanKind } from './domain/plan.js';
 import type { RouteDirectoryPort } from './domain/routeDirectory.port.js';
+import { withDayPlaces } from './application/planPlaceNames.js';
 import { PlanPlaces } from './application/planPlaces.js';
 import { PlanPlacesUseCase } from './application/usecases/planPlaces.usecase.js';
 import type { UserDirectoryPort } from './domain/userDirectory.port.js';
@@ -167,7 +168,7 @@ export function buildPlanningContainer(
       isDailyPlanApproved: (userId, planDate) => status.isDailyPlanApproved(userId, planDate),
       isMonthlyPlanApproved: (userId, planMonth) => status.isMonthlyPlanApproved(userId, planMonth),
       getDailyPlanDay: (userId, planDate) => status.day(userId, planDate),
-      listDailyPlanDays: (userId, from, to) => status.days(userId, from, to),
+      listDailyPlanDays: async (userId, from, to) => withDayPlaces(routes, await status.days(userId, from, to)),
       listDailyPlanDaysForUsers: (userIds, from, to) => status.daysForUsers(userIds, from, to),
       listPlannedDoctors: async (userId, planMonth) => {
         const range = monthRange(planMonth);
@@ -175,13 +176,13 @@ export function buildPlanningContainer(
         const to = range.to < yesterday ? range.to : yesterday;
         return range.from > to ? [] : planDoctors.plannedDays(userId, range.from, to);
       },
-      listMonthlyPlanDays: async (userId, planMonth) => ((await monthlyPlans.findByUserAndMonth(userId, planMonth))?.entries ?? []).map((e) => ({ date: e.planDate, workingType: e.workingType, dayKind: e.dayKind, routeIds: e.routeIds })),
+      listMonthlyPlanDays: async (userId, planMonth) => withDayPlaces(routes, ((await monthlyPlans.findByUserAndMonth(userId, planMonth))?.entries ?? []).map((e) => ({ date: e.planDate, workingType: e.workingType, dayKind: e.dayKind, routeIds: e.routeIds, fromPlaceId: e.fromPlaceId ?? null, toPlaceId: e.toPlaceId ?? null, workAt: e.workAt ?? null, returnDay: e.returnDay ?? null }))),
       readTourPlanForExport: async (userId, planMonth) => {
         const plan = await monthlyPlans.findByUserAndMonth(userId, planMonth);
         if (!plan) return null;
         return {
           status: (await status.monthly(userId, planMonth)) ?? 'DRAFT',
-          entries: plan.entries.map((e) => ({ date: e.planDate, workingType: e.workingType, dayKind: e.dayKind, routeIds: e.routeIds, fromPlaceId: e.fromPlaceId ?? null, toPlaceId: e.toPlaceId ?? null, workWith: e.workWith, remarks: e.remarks, returnDate: e.returnDate })),
+          entries: plan.entries.map((e) => ({ date: e.planDate, workingType: e.workingType, dayKind: e.dayKind, routeIds: e.routeIds, fromPlaceId: e.fromPlaceId ?? null, toPlaceId: e.toPlaceId ?? null, workAt: e.workAt ?? null, returnDay: e.returnDay ?? null, workWith: e.workWith, remarks: e.remarks, returnDate: e.returnDate })),
           offDays: await offDays.forMonth(userId, planMonth),
           leaveDays: await offDays.leavesForMonth(userId, planMonth),
         };

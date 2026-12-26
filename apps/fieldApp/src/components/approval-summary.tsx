@@ -37,6 +37,8 @@ import { SkeletonLines } from './skeleton';
 import { StockCountCorrect } from './stock-count-correct';
 import { StockCountsCard } from './stock-counts-card';
 import { TeamReportFigures } from './team-report-card';
+import { dayWhere } from '@/lib/places';
+import { PlanPlace } from './plan-place';
 import { ThemedText } from './themed-text';
 import { ThemedView } from './themed-view';
 
@@ -89,8 +91,14 @@ function dayLines(day: PlanDayView, routes?: NamedRoute[]) {
   return (
     <>
       <Line label="Working type" value={workingTypeLabel(day.workingType)} />
-      <Line label="Routes" value={routeNamesText(day.routeIds, routes)} />
-      {day.returnDay != null ? <Line label="Return day" value={day.returnDay ? 'Yes' : 'No'} /> : null}
+      {day.fromPlaceId && day.toPlaceId && dayWhere(day) ? (
+        <>
+          <ThemedText type="small" themeColor="textSecondary">Places</ThemedText>
+          <PlanPlace day={day} />
+        </>
+      ) : (
+        <Line label="Routes" value={routeNamesText(day.routeIds, routes)} />
+      )}
       <Line label="Works with" value={workWithText(day)} />
       {day.remarks ? <Line label="Remarks" value={day.remarks} /> : null}
     </>
