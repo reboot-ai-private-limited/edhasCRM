@@ -19,11 +19,13 @@ export interface EmploymentDetails {
   designationName: string | null;
   bankName: string | null;
   bankAccountNumber: string | null;
+  /** An office account that payroll covers. Always false for a field employee, who is covered by role. */
+  onPayroll: boolean;
 }
 
 /**
- * A FIELD employee's Pay Band and joining date — what HR seeds leave balances from. `null` when
- * the user has no `EmployeeProfile` (every non-FIELD role, or an unknown id).
+ * An employee's Pay Band and joining date — what HR seeds leave balances from. `null` when
+ * the user has no `EmployeeProfile` (an office account nobody has filled in, or an unknown id).
  */
 export class GetEmploymentDetailsUseCase {
   constructor(
@@ -44,7 +46,8 @@ export class GetEmploymentDetailsUseCase {
       probationMonths: profile.probationMonths,
       esiNumber: profile.esiNumber,
       epfNumber: profile.epfNumber,
-      designationName: designation?.name ?? null,
+      designationName: designation?.name ?? profile.jobTitle ?? null,
+      onPayroll: profile.onPayroll ?? false,
       bankName: profile.bankDetails?.bankName ?? null,
       bankAccountNumber: profile.bankDetails?.accountNumber ?? null,
     };

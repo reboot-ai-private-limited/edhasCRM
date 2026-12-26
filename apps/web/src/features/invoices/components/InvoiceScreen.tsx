@@ -10,6 +10,7 @@ import { downloadCsv, toCsv } from '@/lib/csv';
 import { formatDate, formatMoney } from '@/lib/format';
 import { downloadXlsx } from '@/lib/xlsx';
 import { useInvoice } from '../hooks/useInvoices';
+import { InvoiceExtras } from './InvoiceExtras';
 import { COMPANY } from '../lib/company';
 import { expiryLabel, invoiceFilename, invoiceLinesTable, rupeesInWords, taxBreakup } from '../lib/invoices';
 
@@ -68,6 +69,7 @@ export function InvoiceScreen({ id }: { id: string }) {
           </Button>
         </div>
       </div>
+      {inv ? <InvoiceExtras invoice={inv} /> : null}
       <DataState
         isLoading={query.isLoading}
         error={query.error ? toErrorState(query.error, () => void query.refetch()) : null}
@@ -145,7 +147,7 @@ export function InvoiceScreen({ id }: { id: string }) {
                       <td className={TD}>{at + 1}</td>
                       <td className={TD}>{l.productName}</td>
                       <td className={`${TD} tabular-nums`}>{l.hsn ?? '—'}</td>
-                      <td className={TD}>{l.batchNo ?? '—'}</td>
+                      <td className={TD}>{l.batches.length ? l.batches.map((b) => <p key={b.batchNo}>{b.batchNo}{l.batches.length > 1 ? ` × ${b.quantity}` : ''}</p>) : '—'}</td>
                       <td className={`${TD} tabular-nums`}>{expiryLabel(l.expiry)}</td>
                       <td className={`${TD} text-right tabular-nums`}>{l.mrpPaise === null ? '—' : formatMoney(l.mrpPaise)}</td>
                       <td className={`${TD} text-right tabular-nums`}>

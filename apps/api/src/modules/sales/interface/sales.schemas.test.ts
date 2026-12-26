@@ -12,13 +12,13 @@ describe('order line uniqueness', () => {
     expect(placeOrderBodySchema.safeParse(body([line(), line({ productId: id(2) })])).success).toBe(true);
   });
 
-  it('the office may split a product across lines with different discounts or prices, but not repeat a line', () => {
+  it('the office may split a product across lines with different discounts or prices, or even repeat a line (2026-12-10)', () => {
     const forEmployee = (lines: unknown[]) => placeOrderForBodySchema.safeParse({ ...body(lines), userId: id(3) }).success;
     expect(forEmployee([line({ discount: pct(5) }), line({ discount: pct(10) })])).toBe(true);
     expect(forEmployee([line(), line({ unitPricePaise: 900 })])).toBe(true);
-    expect(forEmployee([line({ discount: pct(5) }), line({ discount: pct(5) })])).toBe(false);
+    expect(forEmployee([line({ discount: pct(5) }), line({ discount: pct(5) })])).toBe(true);
     expect(editOrderBodySchema.safeParse({ lines: [line({ discount: pct(5) }), line({ discount: pct(10) })] }).success).toBe(true);
-    expect(editOrderBodySchema.safeParse({ lines: [line(), line()] }).success).toBe(false);
+    expect(editOrderBodySchema.safeParse({ lines: [line(), line()] }).success).toBe(true);
   });
 
   it('a supply names each line once, by position or by product', () => {

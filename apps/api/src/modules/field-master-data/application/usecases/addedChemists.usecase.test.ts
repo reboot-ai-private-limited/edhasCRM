@@ -30,7 +30,7 @@ describe('An employee adds a Chemist', () => {
     territory.userRoutes.set('mr2', ['route-2']);
     territory.userRoutes.set('asm', ['route-1']);
     chemistAssignments = new FakeChemistAssignments();
-    added = new AddedChemists(chemists, territory, approvals, new FakeTransactions(), users, config);
+    added = new AddedChemists(chemists, territory, approvals, new FakeTransactions(), users, config, null, chemistAssignments);
     approvals.registerKind({ kind: NEW_CHEMIST_KIND, finalApproverRoles: ['ADMIN'], onStatusChange: makeChemistApprovalHandler(chemists, chemistAssignments) });
   });
 
@@ -71,6 +71,10 @@ describe('An employee adds a Chemist', () => {
     expect(await chemists.listActiveOnRoutes(['route-1'])).toHaveLength(1);
     // The employee who added it now holds it, and anyone else already holding it keeps it.
     expect((await chemistAssignments.listActiveForChemist(chemist.id)).map((a) => a.userId)).toEqual(['mr1']);
+    // The list says whether it is mine: approval alone doesn't give it (2026-12-08).
+    expect((await added.list('mr1', { page: 1, pageSize: 20 })).items[0]!.assignedToMe).toBe(true);
+    await chemistAssignments.unassign(chemist.id, 'mr1', 'admin');
+    expect((await added.list('mr1', { page: 1, pageSize: 20 })).items[0]!.assignedToMe).toBe(false);
     await approvals.decide(NEW_CHEMIST_KIND, chemist.id, 'REOPENED');
     expect((await chemists.findById(chemist.id))).toMatchObject({ status: 'pending', approvedAt: null });
   });

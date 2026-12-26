@@ -2,6 +2,7 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
+import { useEffect } from 'react';
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/Button';
 import { DataState } from '@/components/ui/DataState';
@@ -9,6 +10,7 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { toErrorState } from '@/lib/api/toErrorState';
 import { formatMoney } from '@/lib/format';
 import { usePayrollRun } from '../hooks/usePayroll';
+import { payslipFileName } from '@edhas/contracts';
 import { monthLabel } from '../lib/payroll';
 import { payslipOf, slipCountsOf, type SlipLine } from '../lib/payslip';
 
@@ -69,17 +71,28 @@ function Amounts({ title, lines, totalLabel, total, emptyText }: { title: string
 }
 
 /** A salary slip for one run, laid out like the company's own: print it, or save it as a PDF from the print dialog. A draft says it is not final. */
-export function PayslipScreen({ id }: { id: string }) {
+export function PayslipScreen({ id, back = { href: `/payroll/${id}`, label: 'The run' } }: { id: string; back?: { href: string; label: string } }) {
   const query = usePayrollRun(id);
   const run = query.data;
   const slip = run ? payslipOf(run) : null;
   const counts = run ? slipCountsOf(run) : null;
 
+  // The browser names a saved PDF after the page title, so the title is the file name while the slip is open (2026-12-08).
+  const fileName = run ? payslipFileName(run.userName, run.month).replace(/\.pdf$/, '') : null;
+  useEffect(() => {
+    if (!fileName) return;
+    const before = document.title;
+    document.title = fileName;
+    return () => {
+      document.title = before;
+    };
+  }, [fileName]);
+
   return (
     <>
       <div data-print-hide className="mb-4 flex items-center justify-between">
-        <Link href={`/payroll/${id}`} className="text-sm text-text-muted hover:text-accent hover:underline">
-          ← The run
+        <Link href={back.href} className="text-sm text-text-muted hover:text-accent hover:underline">
+          ← {back.label}
         </Link>
         <Button onClick={() => window.print()} disabled={!run}>
           Print or save as PDF

@@ -44,10 +44,20 @@ const SCOPED = [
   '/api/hr/leave-balances/:userId',
   '/api/sales/orders',
   '/api/sales/invoices',
+  '/api/finance/purchases',
+  '/api/finance/expenses',
+  '/api/finance/company',
+  '/api/incentives/eligible',
+  '/api/incentives/records',
+  '/api/finance/report',
   '/api/sales/distributor-payments',
   '/api/sales/distributor-payments/totals',
   '/api/sales/distributor-statement',
   '/api/sales/secondary-report',
+  '/api/sales/doctor-sales',
+  '/api/sales/doctor-sales/team',
+  '/api/sales/doctor-sales/impact',
+  '/api/sales/doctor-sales/sheet',
   '/api/sales/secondary-rollup',
   '/api/sales/secondary-stock',
   '/api/sales/stock-counts/impact',
@@ -96,12 +106,19 @@ const BY_ID = [
   '/api/hr/leaves/:id',
   '/api/sales/orders/:id',
   '/api/sales/invoices/:id',
+  '/api/finance/purchases/:id',
+  '/api/finance/invoice-profit/:id',
   '/api/reports/orders/:id',
   '/api/payroll/:id',
   '/api/approvals/:id',
   '/api/inbox/messages/:id/recipients', // one mail's recipients (2026-11-27)
 ];
 const TIMELESS = [
+  '/api/incentives/slabs', // a rule, not a dated record
+  '/api/incentives/mine', // the employee's own incentives, all years
+  '/api/finance/batches', // every batch ever bought, whatever the year in view
+  '/api/finance/suppliers', // the supplier master, not a dated record
+  '/api/finance/purchase-defaults', // settings a new purchase starts with
   '/api/planning/daily/team-suggest', // one named day's suggestion for a manager; the day is chosen by the caller
   '/api/planning/daily/route-options', // one named day's people and doctors for the chosen routes
   '/api/planning/daily/work-with-options', // one named day's team approved at the same place, for a manager (2026-11-27)
@@ -214,6 +231,9 @@ const TIMELESS = [
   '/api/team/orders', // a short window the phone chooses (at most 93 days)
   '/api/team/stock', // takes its own month
   '/api/team/expenses', // takes its own month
+  '/api/reports/doctor-sales', // takes its own month
+  '/api/reports/doctor-sales-sheet', // takes its own month
+  '/api/reports/doctor-sales-history/:id', // one doctor, the year holding its month
   '/api/reports/secondary-sheet', // takes its own year (and defaults to the current one)
   '/api/reports/employee-monthly-work', // takes its own month (the current one when left out)
   '/api/reports/tour-plan', // takes its own month

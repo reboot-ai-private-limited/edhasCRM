@@ -1,3 +1,4 @@
+import type { DayPlaces } from '@/shared/pay/placeDay.js';
 import type { DiscountDto } from '@edhas/contracts';
 /** Reports' narrow views of the modules below it; their public contracts satisfy these structurally. */
 export interface OrderRecord {
@@ -116,7 +117,7 @@ export interface FieldDaysPort {
 }
 
 export interface PlanningPort {
-  listDailyPlanDays(userId: string, from: string, to: string): Promise<Array<{ date: string; status: string; routeIds: string[] }>>;
+  listDailyPlanDays(userId: string, from: string, to: string): Promise<Array<{ date: string; status: string; routeIds: string[]; places?: DayPlaces | null }>>;
 }
 
 /** Planning's view of which doctors were planned and missed in a month. */
@@ -221,8 +222,8 @@ export interface PayrollPort {
 
 /** Planning's reads for one person's month of daily work: the Daily Plans (routes, doctors, work with), the Tour Plan's days, and the doctors' days planned. */
 export interface DailyWorkPlanningPort {
-  listDailyPlanDays(userId: string, from: string, to: string): Promise<Array<{ date: string; status: string; workingType: string; routeIds: string[]; workWith: string[]; doctorIds: string[]; remarks: string | null; changedFromMonthly: boolean }>>;
-  listMonthlyPlanDays(userId: string, planMonth: string): Promise<Array<{ date: string; workingType: string; dayKind: string; routeIds: string[] }>>;
+  listDailyPlanDays(userId: string, from: string, to: string): Promise<Array<{ date: string; status: string; workingType: string; routeIds: string[]; workWith: string[]; doctorIds: string[]; remarks: string | null; changedFromMonthly: boolean; places?: DayPlaces | null }>>;
+  listMonthlyPlanDays(userId: string, planMonth: string): Promise<Array<{ date: string; workingType: string; dayKind: string; routeIds: string[]; places?: DayPlaces | null }>>;
   listPlannedDoctors(userId: string, planMonth: string): Promise<Array<{ doctorId: string; plannedDays: number }>>;
 }
 
@@ -230,7 +231,7 @@ export interface DailyWorkPlanningPort {
 export interface TourPlanExportPort {
   readTourPlanForExport(userId: string, planMonth: string): Promise<{
     status: string;
-    entries: Array<{ date: string; workingType: string; dayKind: string; routeIds: string[]; fromPlaceId?: string | null; toPlaceId?: string | null; workWith: string[]; remarks: string | null; returnDate: string | null }>;
+    entries: Array<{ date: string; workingType: string; dayKind: string; routeIds: string[]; fromPlaceId?: string | null; toPlaceId?: string | null; workAt?: 'FROM' | 'TO' | null; returnDay?: boolean | null; workWith: string[]; remarks: string | null; returnDate: string | null }>;
     offDays: Array<{ date: string; reason: 'WEEKLY_OFF' | 'HOLIDAY'; name: string | null }>;
     /** The person's leave days in the month still in play (2026-11-30). Optional so an older binding still type-checks. */
     leaveDays?: Array<{ date: string; leaveType: string | null; status: 'WAITING' | 'APPROVED' }>;

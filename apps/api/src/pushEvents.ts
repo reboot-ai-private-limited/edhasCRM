@@ -13,6 +13,7 @@ const KINDS: Record<string, { label: string; route: string }> = {
   DCR: { label: 'daily report', route: '/dcr' },
   EXPENSE_MONTH: { label: 'monthly expenses', route: '/expenses' },
   SECONDARY_SALES: { label: 'secondary sales', route: '/secondary' },
+  DOCTOR_SALES: { label: 'doctor-wise sales', route: '/doctor-sales' },
   NEW_DOCTOR: { label: 'new doctor', route: '/doctors' },
   NEW_CHEMIST: { label: 'new chemist', route: '/chemists' },
   DOCTOR_SERVICE: { label: 'doctor service', route: '/services' },
@@ -71,6 +72,14 @@ export function registerPushEvents(inbox: InboxPublicContract, config: ConfigRea
       recordId: e.recordId,
     });
   });
+
+  for (const kind of ['approved', 'paid'] as const) {
+    appEvents.on(`incentive.${kind}`, async (e) => {
+      const period = e.fromMonth === e.toMonth ? monthName(e.fromMonth) : `${monthName(e.fromMonth)} to ${monthName(e.toMonth)}`;
+      const amount = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(e.amountPaise / 100);
+      await send(e.userId, kind === 'paid' ? 'Incentive received' : 'Incentive approved', `${amount} for ${period}.`, { type: `INCENTIVE_${kind.toUpperCase()}`, route: '/incentives', recordId: e.incentiveId });
+    });
+  }
 
   appEvents.on('submit.exception.granted', async (e) => {
     const { timeZone } = await readBusinessDay(config);

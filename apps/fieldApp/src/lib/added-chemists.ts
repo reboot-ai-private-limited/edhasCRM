@@ -19,6 +19,8 @@ export type AddedChemist = {
   /** `pending` until approved. */
   status: 'pending' | 'active' | 'inactive';
   approval: { requestId: string; cycle: number; status: string } | null;
+  /** Whether I hold it now (2026-12-08). Absent from older servers. */
+  assignedToMe?: boolean;
 };
 
 /** Sending again replaces the details: a `phone` of `null`, or one left out, clears the number. */

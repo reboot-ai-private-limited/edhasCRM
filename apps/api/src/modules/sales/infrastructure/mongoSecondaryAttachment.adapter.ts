@@ -9,6 +9,7 @@ const toAttachment = (d: SecondaryAttachmentDoc & { _id: unknown }): SecondaryAt
   id: String(d._id),
   userId: String(d.userId),
   month: d.month,
+  ...(d.scope && { scope: d.scope }),
   url: d.url,
   publicId: d.publicId,
   fileName: d.fileName,
@@ -23,8 +24,8 @@ export class MongoSecondaryAttachmentAdapter implements SecondaryAttachmentRepos
     const doc = await SecondaryAttachmentModel.create({ ...input, userId: oid(input.userId), uploadedBy: oid(input.uploadedBy) });
     return toAttachment(doc.toObject());
   }
-  async list(userId: string, month: string): Promise<SecondaryAttachment[]> {
-    return (await SecondaryAttachmentModel.find({ userId: oid(userId), month }).sort({ uploadedAt: 1, _id: 1 }).lean()).map(toAttachment);
+  async list(userId: string, month: string, scope?: 'DOCTOR'): Promise<SecondaryAttachment[]> {
+    return (await SecondaryAttachmentModel.find({ userId: oid(userId), month, scope: scope ?? null }).sort({ uploadedAt: 1, _id: 1 }).lean()).map(toAttachment);
   }
   async findById(id: string): Promise<SecondaryAttachment | null> {
     if (!Types.ObjectId.isValid(id)) return null;

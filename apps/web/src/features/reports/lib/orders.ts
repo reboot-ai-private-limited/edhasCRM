@@ -36,7 +36,7 @@ export const ORDERS_CSV_HEADER = ['Order date', 'Outlet type', 'Outlet', 'MR cod
 export function ordersCsv(report: Pick<OrdersReportDto, 'rows'>): string {
   return toCsv(
     ORDERS_CSV_HEADER,
-    report.rows.map((r) => [r.orderDate, r.outletType === 'DISTRIBUTOR' ? 'Distributor' : 'Chemist', r.outlet.name, r.mr.employeeCode, r.mr.name, r.itemCount, rupeesForCsv(r.totalAmountPaise), ORDER_STATUS_LABEL[r.status], r.completedAt ? r.completedAt.slice(0, 10) : '']),
+    report.rows.map((r) => [r.orderDate, r.outletType === 'DISTRIBUTOR' ? 'Distributor' : 'Chemist', r.outlet.name, r.mr.employeeCode, r.mr.name, r.itemCount, rupeesForCsv(r.totalAmountPaise), ORDER_STATUS_LABEL[r.status], r.completedOn ?? '']),
   );
 }
 

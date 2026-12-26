@@ -131,6 +131,9 @@ export function payslipHtml(slip: MyPayslip, person: { name: string; employeeCod
 `;
 }
 
-/** `test-payslip-2026-09-grn0011.pdf`: whose slip and which month, all lower case (the same habit as the CSV names). */
-export const payslipFileName = (person: { name: string; employeeCode: string }, month: string) =>
-  `${[slug(person.name), 'payslip', month, slug(person.employeeCode)].filter(Boolean).join('-')}.pdf`;
+/** The file a salary slip is saved as: `salary-slip-laxman-mandal-november-2026.pdf`, as on the web (packages/contracts payslip.ts). */
+export function payslipFileName(name: string, month: string): string {
+  const [year, mm] = month.split('-');
+  const monthName = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'][Number(mm) - 1];
+  return `${['salary-slip', slug(name), monthName, year].filter(Boolean).join('-')}.pdf`;
+}

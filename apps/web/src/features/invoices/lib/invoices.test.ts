@@ -93,8 +93,9 @@ describe('invoiceLinesTable', () => {
     taxablePaise: 200_00,
     gstPaise: 10_00,
     roundOffPaise: 0,
+    batchChanges: [],
     lines: [
-      { productName: 'A', sku: 'a', hsn: '3004', batchNo: 'B1', expiry: '2027-03', mrpPaise: 120_00, suppliedQty: 2, freeQty: 1, unitPricePaise: 100_00, gstPercent: 5, amountPaise: 200_00, gstPaise: 10_00 },
+      { itemIndex: 0, productId: 'p1', productName: 'A', sku: 'a', hsn: '3004', batchNo: 'B1', expiry: '2027-03', batches: [], mrpPaise: 120_00, suppliedQty: 2, freeQty: 1, unitPricePaise: 100_00, gstPercent: 5, amountPaise: 200_00, gstPaise: 10_00 },
     ],
   } as InvoiceDetailDto;
   it('writes numbers for Excel and decimal text for CSV, with a Total row', () => {

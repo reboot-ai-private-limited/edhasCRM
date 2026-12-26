@@ -75,6 +75,8 @@ export const updateUserBodySchema = z.object({
   designationId: z.string().min(1).optional(),
   payBandId: z.string().min(1).optional(),
   managerId: z.string().min(1).optional(),
+  onPayroll: z.boolean().optional(),
+  jobTitle: z.string().trim().min(1).max(100).nullable().optional(),
 });
 
 const dateOnly = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Must be a date as YYYY-MM-DD.');

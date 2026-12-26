@@ -7,6 +7,8 @@ export interface UserSessionRepositoryPort {
   /** Latest active session per device, for the Admin device list. */
   findActiveForUser(userId: string): Promise<UserSession[]>;
   countActive(userId: string): Promise<number>;
+  /** Sessions Admin or a password reset ended since `since`, to refuse their access tokens again after a restart. Optional for older fakes. */
+  listForcedOutSince?(since: Date): Promise<Array<{ userId: string; deviceId: string; revokedAt: Date }>>;
   findByRefreshTokenHash(hash: string): Promise<UserSession | null>;
   revoke(sessionId: string, reason: RevokedReason): Promise<void>;
   revokeAllForUser(userId: string, reason: RevokedReason): Promise<void>;

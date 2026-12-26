@@ -1,4 +1,13 @@
-export const COMPANY_DOCUMENT_CATEGORIES = ['POLICY', 'CIRCULAR', 'FORM', 'OTHER'] as const;
+export const COMPANY_DOCUMENT_CATEGORIES = [
+  'POLICY',
+  'CIRCULAR',
+  'FORM',
+  'CONFIRMATION_LETTER',
+  'OFFER_LETTER',
+  'APPOINTMENT_LETTER',
+  'TRANSFER_LETTER',
+  'OTHER',
+] as const;
 export type CompanyDocumentCategory = (typeof COMPANY_DOCUMENT_CATEGORIES)[number];
 
 /** A file an Admin put in the library: for everyone, or for the named employees only. */

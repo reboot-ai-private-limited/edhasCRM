@@ -59,7 +59,7 @@ export class LogDoctorCallUseCase {
     const day = await this.checks.day(rec.userId, input.reportDate);
     await this.checks.managerCallOnPlan(rec.userId, day, doctor.id);
     await this.visitGap.assertAllowed(rec.userId, doctor.id, input.reportDate, ctx);
-    const { routeId, routeType, routeNotInPlan } = await this.checks.route(day, doctor.routeId);
+    const { routeId, routeType, routeNotInPlan } = await this.checks.route(day, doctor.routeId, rec.userId);
     const notInPlan = this.checks.doctorNotInPlan(day, doctor.id, routeNotInPlan);
     await this.checks.workWith(rec.userId, input.workWith);
     const geofence = await this.geofence.requirePass('doctor', await this.master.getDoctorLocation(input.doctorId), input.capturedLocation, input.accuracyMeters);
@@ -104,7 +104,7 @@ export class LogChemistCallUseCase {
     const chemist = await this.checks.chemist(rec.userId, input.chemistId);
     const day = await this.checks.day(rec.userId, input.reportDate);
     this.checks.chemistAtPlace(day, chemist);
-    const { routeId, routeType, routeNotInPlan } = await this.checks.route(day, chemist.routeId);
+    const { routeId, routeType, routeNotInPlan } = await this.checks.route(day, chemist.routeId, rec.userId);
     const geofence = await this.geofence.requirePass('chemist', await this.master.getChemistLocation(input.chemistId), input.capturedLocation, input.accuracyMeters);
     const call = await this.calls.create(
       { dcrId: dcr.id, userId: rec.userId, reportDate: input.reportDate, chemistId: input.chemistId, workingType: day.workingType, routeId, routeType, routeNotInPlan, remarks: input.remarks, capturedLocation: input.capturedLocation, accuracyMeters: input.accuracyMeters, geofence, clientId: rec.clientId, recordedAt: rec.recordedAt },
@@ -138,7 +138,7 @@ export class LogFollowupUseCase {
     const doctor = input.subject === 'DOCTOR' ? await this.checks.doctor(rec.userId, input.subjectId) : null;
     const chemist = input.subject === 'CHEMIST' ? await this.checks.chemist(rec.userId, input.subjectId) : null;
     const day = await this.checks.day(rec.userId, input.reportDate);
-    const { routeId, routeType, routeNotInPlan } = await this.checks.route(day, (doctor ?? chemist)!.routeId);
+    const { routeId, routeType, routeNotInPlan } = await this.checks.route(day, (doctor ?? chemist)!.routeId, rec.userId);
     const notInPlan = doctor ? this.checks.doctorNotInPlan(day, doctor.id, routeNotInPlan) : routeNotInPlan;
     const geofence = await this.geofence.requirePass(
       doctor ? 'doctor' : 'chemist',

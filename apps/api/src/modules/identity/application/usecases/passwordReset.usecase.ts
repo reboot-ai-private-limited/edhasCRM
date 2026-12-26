@@ -1,3 +1,4 @@
+import { revokeAccessTokens } from '@/shared/http/accessRevocations.js';
 import { randomInt } from 'node:crypto';
 import { AppError } from '@/shared/errors/AppError.js';
 import { logger } from '@/shared/logging/logger.js';
@@ -124,6 +125,7 @@ export class ConfirmPasswordResetUseCase {
 
     await users.update(user.id, { passwordHash: await hasher.hash(input.newPassword) });
     await sessions.revokeAllForUser(user.id, 'PASSWORD_RESET');
+    revokeAccessTokens(user.id);
     logger.info({ userId: user.id, reason: 'PASSWORD_RESET' }, 'Password reset with an emailed code.');
 
     if (user.email) {

@@ -1,3 +1,4 @@
+import { revokeAccessTokens } from '@/shared/http/accessRevocations.js';
 import { AppError } from '@/shared/errors/AppError.js';
 import type { UserRepositoryPort } from '../../domain/user.repository.port.js';
 import type { UserSessionRepositoryPort } from '../../domain/userSession.repository.port.js';
@@ -14,5 +15,6 @@ export class LogoutAllSessionsUseCase {
     if (!user) throw AppError.notFound();
 
     await this.userSessionRepository.revokeAllForUser(targetUserId, 'ADMIN');
+    revokeAccessTokens(targetUserId);
   }
 }

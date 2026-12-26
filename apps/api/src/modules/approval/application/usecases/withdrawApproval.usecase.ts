@@ -25,6 +25,9 @@ export class WithdrawApprovalUseCase {
       throw AppError.conflict('It has already been decided, so it can no longer be withdrawn.');
     }
 
+    const kind = this.kinds.find(request.kind);
+    if (kind?.submitterMayWithdraw === false) throw AppError.conflict('This cannot be withdrawn once sent. Ask your manager to send it back, or Admin to reopen it.');
+
     return applyTransition({ requests: this.requests, kinds: this.kinds, transactions: this.transactions }, request, {
       status: 'WITHDRAWN',
       decidedAt: new Date(),

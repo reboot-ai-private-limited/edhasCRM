@@ -182,7 +182,7 @@ describe('sectionTone', () => {
   it('gives each known module its own light colour, Payroll red, header and rows alike', () => {
     expect(sectionTone('PAYROLL').header).toContain('bg-red-100');
     expect(sectionTone('PAYROLL').body).toContain('red-100');
-    const modules = ['PAYROLL', 'APPROVAL', 'PLANNING', 'FIELD_ACTIVITY', 'NOTIFICATIONS', 'SYSTEM', 'HR', 'TERRITORY', 'FIELD_MASTER_DATA', 'AUTH', 'SALES', 'SYNC'];
+    const modules = ['PAYROLL', 'APPROVAL', 'PLANNING', 'FIELD_ACTIVITY', 'NOTIFICATIONS', 'SYSTEM', 'HR', 'TERRITORY', 'FIELD_MASTER_DATA', 'AUTH', 'SALES', 'SYNC', 'PURCHASES'];
     const headers = modules.map((m) => sectionTone(m).header);
     expect(new Set(headers).size).toBe(modules.length);
   });

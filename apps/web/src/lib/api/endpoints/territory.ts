@@ -164,6 +164,9 @@ export type RouteTickRouteDto = {
   toPlaceId: string | null;
   /** The other HQ's name when the route goes into another HQ. */
   otherHqName: string | null;
+  /** Onward routes only (2026-12-08): the town it starts from, and the routes of which one must be ticked with it. */
+  onwardFrom?: string;
+  needsRouteIds?: string[];
 };
 export type RouteTickPersonDto = {
   userId: string;

@@ -14,6 +14,7 @@ interface OrderItemDoc {
   suppliedNetPaise?: number | null;
   hsn?: string | null;
   batchNo?: string | null;
+  batches?: Array<{ batchNo: string; expiry: string; quantity: number }> | null;
   expiry?: string | null;
 }
 interface DiscountDoc {
@@ -52,6 +53,7 @@ export interface OrderDoc {
   createdBy?: Types.ObjectId | null;
   editedBy?: Types.ObjectId | null;
   editedAt?: Date | null;
+  batchChanges?: { itemIndex: number; byName: string; at: Date; from: string; to: string }[] | null;
   editHistory?: { by: Types.ObjectId; byName: string; at: Date; items: OrderItemDoc[]; totalAmountPaise: number }[] | null;
 }
 
@@ -78,6 +80,7 @@ const itemSchema = new Schema<OrderItemDoc>(
     // Set when the order is marked Done; absent on older orders, read as null.
     hsn: { type: String, default: null },
     batchNo: { type: String, default: null },
+    batches: { type: [{ _id: false, batchNo: String, expiry: String, quantity: Number }], default: undefined },
     expiry: { type: String, default: null },
   },
   { _id: false },
@@ -115,6 +118,10 @@ const orderSchema = new Schema<OrderDoc>({
   createdBy: { type: Schema.Types.ObjectId, default: null, ref: 'User' },
   editedBy: { type: Schema.Types.ObjectId, default: null, ref: 'User' },
   editedAt: { type: Date, default: null },
+  batchChanges: {
+    type: [new Schema({ itemIndex: { type: Number, required: true }, byName: { type: String, required: true }, at: { type: Date, required: true }, from: { type: String, required: true }, to: { type: String, required: true } }, { _id: false })],
+    default: undefined,
+  },
   editHistory: {
     type: [new Schema({ by: { type: Schema.Types.ObjectId, required: true, ref: 'User' }, byName: { type: String, required: true }, at: { type: Date, required: true }, items: { type: [itemSchema], required: true }, totalAmountPaise: { type: Number, required: true, min: 0 } }, { _id: false })],
     default: undefined,

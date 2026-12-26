@@ -35,6 +35,8 @@ function toEmployeeProfile(doc: EmployeeProfileDoc & { _id: unknown }): Employee
     previousEmployment: doc.previousEmployment ?? [],
     bankDetails: doc.bankDetails,
     documents: doc.documents,
+    onPayroll: doc.onPayroll ?? false,
+    jobTitle: doc.jobTitle ?? null,
     photo: doc.photo ?? null,
   };
 }

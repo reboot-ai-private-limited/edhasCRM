@@ -9,7 +9,7 @@ import { openApiRegistry } from '@/shared/http/swagger.util.js';
 import { validate } from '@/shared/http/validate.middleware.js';
 import type { SalesHandlers } from './sales.controller.js';
 import { MAX_SECONDARY_ATTACHMENT_BYTES } from '../domain/secondaryAttachment.entity.js';
-import { editSecondaryStockBodySchema, secondaryReportQuerySchema, saveSecondaryStockBodySchema, submitStockCountsBodySchema, stockCountsQuerySchema, secondaryAttachmentBodySchema, cancelPaymentBodySchema, listMonthlyStockQuerySchema, listPaymentsQuerySchema, paymentTotalsQuerySchema, recordPaymentBodySchema, saveStatementBodySchema, statementQuerySchema, listOrdersQuerySchema, missingQuerySchema, monthlyStockBodySchema, orderIdParamsSchema, placeOrderBodySchema, placeOrderForBodySchema, editOrderBodySchema, completeOrderBodySchema, listInvoicesQuerySchema, setInvoiceNumberBodySchema, unlockBodySchema } from './sales.schemas.js';
+import { editSecondaryStockBodySchema, secondaryReportQuerySchema, saveSecondaryStockBodySchema, submitStockCountsBodySchema, stockCountsQuerySchema, secondaryAttachmentBodySchema, cancelPaymentBodySchema, listMonthlyStockQuerySchema, listPaymentsQuerySchema, paymentTotalsQuerySchema, recordPaymentBodySchema, saveStatementBodySchema, statementQuerySchema, listOrdersQuerySchema, missingQuerySchema, monthlyStockBodySchema, orderIdParamsSchema, placeOrderBodySchema, placeOrderForBodySchema, editOrderBodySchema, completeOrderBodySchema, listInvoicesQuerySchema, setInvoiceNumberBodySchema, correctBatchesBodySchema, unlockBodySchema, saveDoctorSalesBodySchema, editDoctorSalesBodySchema } from './sales.schemas.js';
 
 const TAG = 'Sales';
 
@@ -65,6 +65,15 @@ doc('post', '/secondary-rollup/submit', 'A manager sends their team\'s month of 
 doc('get', '/secondary-rollup', 'A manager\'s month of team secondary sales: the live sum before it is sent, the saved snapshot after, with the MR reports it rests on and whether one has changed since (out of date); the manager, the manager above, or Admin', { query: stockCountsQuerySchema });
 doc('post', '/secondary-stock/submit', 'The MR sends the month of secondary stock to their manager for approval; only approved rows count', { body: submitStockCountsBodySchema });
 doc('get', '/secondary-stock', 'An MR\'s month of secondary stock by distributor and product, with opening/primary defaults, closing and value at PTS; the MR, the manager above, or Admin', { query: stockCountsQuerySchema });
+doc('get', '/doctor-sales', 'One MR\'s doctor-wise sales for a month: doctors with units per product, value at PTS and what was spent on each; the MR, a manager above, or Admin', { query: stockCountsQuerySchema });
+doc('post', '/doctor-sales', 'An MR saves the month\'s doctor-wise sales as a draft; the lines sent replace the month', { body: saveDoctorSalesBodySchema });
+doc('patch', '/doctor-sales', 'A manager above (or Admin) corrects units waiting for approval, with a reason; Admin needs no reason, may also correct an approved month while its financial year is open, and may add a figure the MR never entered', { body: editDoctorSalesBodySchema });
+doc('get', '/doctor-sales/sheet', 'Admin: every doctor the MR holds against every active product for the month, 0 where nothing was sent, for the correction grid', { query: stockCountsQuerySchema });
+doc('get', '/doctor-sales/impact', 'Admin: what deleting an employee\'s month of doctor-wise sales would remove', { query: stockCountsQuerySchema });
+openApiRegistry.registerPath({ method: 'delete', path: '/api/sales/doctor-sales', tags: [TAG], summary: 'Admin: delete an employee\'s month of doctor-wise sales (lines, team report, proof files) and its approval requests, so they can enter and send it again', security: [{ bearerAuth: [] }], request: { query: stockCountsQuerySchema as AnyZodObject }, responses: { 200: { description: 'Deleted' }, 409: { description: 'The month has not started, or its financial year is closed' } } });
+doc('post', '/doctor-sales/submit', 'The MR sends the month (needs a proof file with scope DOCTOR); approved at once when APPROVAL_AUTO_APPROVE_KINDS lists DOCTOR_SALES', { body: submitStockCountsBodySchema });
+doc('get', '/doctor-sales/team', 'A manager\'s team month: the approved MR reports added up by doctor and product', { query: stockCountsQuerySchema });
+doc('post', '/doctor-sales/team/submit', 'No longer used: always refused, since approved MR reports count in the team total automatically', { body: submitStockCountsBodySchema });
 doc('get', '/stock-counts/impact', 'Admin: what deleting an employee\'s month of distributor counts would remove', { query: stockCountsQuerySchema });
 openApiRegistry.registerPath({ method: 'delete', path: '/api/sales/stock-counts', tags: [TAG], summary: 'Admin: delete an employee\'s month of secondary sales (rows, team report, files) and its approval requests, so they can enter and send it again', security: [{ bearerAuth: [] }], request: { query: stockCountsQuerySchema as AnyZodObject }, responses: { 200: { description: 'Deleted' }, 409: { description: 'The month has not started, or its financial year is closed' } } });
 doc('post', '/distributor-statement', 'Admin: save the month\'s statement lines (opening, secondary, adjustment with a reason); any past month, an open financial year', { body: saveStatementBodySchema });
@@ -100,6 +109,16 @@ export function buildSalesRouter(c: SalesHandlers): Router {
   router.get('/secondary-rollup', requireRole('ADMIN', 'FIELD'), scopeToFinancialYear({ kind: 'month', from: 'month', to: 'month', fill: false, single: 'month' }), validate({ query: stockCountsQuerySchema }), c.readSecondaryRollup);
   router.post('/secondary-stock/submit', requireRole('FIELD'), validate({ body: submitStockCountsBodySchema }), c.submitSecondaryStock);
   router.get('/secondary-stock', requireRole('ADMIN', 'FIELD'), scopeToFinancialYear({ kind: 'month', from: 'month', to: 'month', fill: false, single: 'month' }), validate({ query: stockCountsQuerySchema }), c.readSecondaryStock);
+  const doctorMonth = scopeToFinancialYear({ kind: 'month', from: 'month', to: 'month', fill: false, single: 'month' });
+  router.get('/doctor-sales/team', requireRole('ADMIN', 'FIELD'), doctorMonth, validate({ query: stockCountsQuerySchema }), c.readDoctorTeam);
+  router.post('/doctor-sales/team/submit', requireRole('FIELD'), validate({ body: submitStockCountsBodySchema }), c.submitDoctorTeam);
+  router.post('/doctor-sales/submit', requireRole('FIELD'), validate({ body: submitStockCountsBodySchema }), c.submitDoctorSales);
+  router.get('/doctor-sales', requireRole('ADMIN', 'FIELD'), doctorMonth, validate({ query: stockCountsQuerySchema }), c.readDoctorSales);
+  router.post('/doctor-sales', requireRole('FIELD'), validate({ body: saveDoctorSalesBodySchema }), c.saveDoctorSales);
+  router.get('/doctor-sales/sheet', requireRole('ADMIN'), doctorMonth, validate({ query: stockCountsQuerySchema }), c.doctorSalesSheet);
+  router.get('/doctor-sales/impact', requireRole('ADMIN'), doctorMonth, validate({ query: stockCountsQuerySchema }), c.doctorSalesImpact);
+  router.delete('/doctor-sales', requireRole('ADMIN'), validate({ query: stockCountsQuerySchema }), c.deleteDoctorSales);
+  router.patch('/doctor-sales', requireRole('ADMIN', 'FIELD'), validate({ body: editDoctorSalesBodySchema }), c.editDoctorSales);
   router.get('/stock-counts/impact', requireRole('ADMIN'), scopeToFinancialYear({ kind: 'month', from: 'month', to: 'month', fill: false, single: 'month' }), validate({ query: stockCountsQuerySchema }), c.stockCountsImpact);
   router.delete('/stock-counts', requireRole('ADMIN'), validate({ query: stockCountsQuerySchema }), c.deleteStockCounts);
   router.post('/employee-secondary/attachments', requireRole('ADMIN', 'FIELD'), fileUpload, validate({ body: secondaryAttachmentBodySchema }), c.addSecondaryAttachment);
@@ -115,6 +134,7 @@ export function buildSalesRouter(c: SalesHandlers): Router {
   router.get('/orders', requireRole('FIELD', 'ADMIN', 'ACCOUNTANT'), scopeToFinancialYear({ kind: 'date', from: 'from', to: 'to', fill: true }), validate({ query: listOrdersQuerySchema }), c.listOrders);
   router.get('/invoices', requireRole('ADMIN', 'ACCOUNTANT'), scopeToFinancialYear({ kind: 'date', from: 'from', to: 'to', fill: false }), validate({ query: listInvoicesQuerySchema }), c.listInvoices);
   router.get('/invoices/:id', requireRole('ADMIN', 'ACCOUNTANT'), validate({ params: orderIdParamsSchema }), c.getInvoice);
+  router.patch('/invoices/:id/batches', requireRole('ADMIN', 'ACCOUNTANT'), validate({ params: orderIdParamsSchema, body: correctBatchesBodySchema }), c.correctBatches);
   router.get('/orders/:id', requireRole('FIELD', 'ADMIN', 'ACCOUNTANT'), validate({ params: orderIdParamsSchema }), c.getOrder);
   router.post('/orders/:id/complete', requireRole('ADMIN', 'ACCOUNTANT'), validate({ params: orderIdParamsSchema, body: completeOrderBodySchema }), c.completeOrder);
   router.patch('/orders/:id/invoice-number', requireRole('ADMIN', 'ACCOUNTANT'), validate({ params: orderIdParamsSchema, body: setInvoiceNumberBodySchema }), c.setInvoiceNumber);

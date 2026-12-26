@@ -5,6 +5,7 @@ import { AppError } from '@/shared/errors/AppError.js';
 import type { ApprovalsPort } from '../domain/approvals.port.js';
 import type { LateSubmitGrant } from '../domain/lateSubmitGrant.entity.js';
 import type { LateSubmitGrantRepositoryPort } from '../domain/lateSubmitGrant.repository.port.js';
+import { dayLabel } from '../domain/offDays.js';
 import type { PlanDay, PlanKind } from '../domain/plan.js';
 import { assertPlanDay } from '../domain/planRules.js';
 import { resubmitWindowEnd, type ResubmitPolicy } from '../domain/resubmitWindow.js';
@@ -110,7 +111,9 @@ export class PlanSubmitter {
       }
       const notYours = day.routeIds.filter((id) => !allowed.has(id));
       if (notYours.length > 0) {
-        throw AppError.badRequest(alsoRoutesOf.length > 0 ? 'A route in this plan isn’t held by you or by anyone below you.' : 'A route in this plan isn’t one of your active routes.', {
+        // A month's day is named, so the person knows which one to change.
+        const on = 'planDate' in day ? `${dayLabel(String(day.planDate))}: ` : '';
+        throw AppError.badRequest(on + (alsoRoutesOf.length > 0 ? 'A route in this plan isn’t held by you or by anyone below you.' : 'A route in this plan isn’t one of your active routes.'), {
           field: `${field}routeIds`,
           routeIds: notYours,
         });

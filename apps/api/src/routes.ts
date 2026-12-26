@@ -29,6 +29,8 @@ export function buildApiRouter(containers: AppContainers): Router {
   router.use('/attendance', containers.attendance.buildRouter());
   router.use('/reports', containers.reports.buildRouter());
   router.use('/sales', containers.sales.buildRouter());
+  router.use('/finance', containers.finance.buildRouter());
+  router.use('/incentives', containers.incentives.buildRouter());
 
   return router;
 }

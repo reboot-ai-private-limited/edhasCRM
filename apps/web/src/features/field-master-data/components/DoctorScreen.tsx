@@ -17,6 +17,7 @@ import { useDoctor, useUpdateDoctor } from '../hooks/useDoctors';
 import { DOCTOR_STATUS_LABEL, DOCTOR_STATUS_TONE, canToggleStatus, locationWasCorrected, pendingApprovalHref } from '../lib/doctors';
 import { DoctorAssignmentsTab } from './DoctorAssignmentsTab';
 import { DoctorDetailsForm } from './DoctorDetailsForm';
+import { DoctorSalesTab } from './DoctorSalesTab';
 import { DoctorVisitsTab } from './DoctorVisitsTab';
 import { DoctorSamplesTab } from './DoctorSamplesTab';
 import { RetireDoctorDialog } from './RetireDoctorDialog';
@@ -115,6 +116,7 @@ function DoctorDetail({ doctor }: { doctor: NonNullable<ReturnType<typeof useDoc
           <TabsTrigger value="visits">Visits</TabsTrigger>
           <TabsTrigger value="samples">Samples</TabsTrigger>
           <TabsTrigger value="visuals">Visuals</TabsTrigger>
+          <TabsTrigger value="sales">Sales</TabsTrigger>
         </TabsList>
         <TabsContent value="details" className="mt-6">
           {/* Keyed by what the form edits (not who is assigned), so a save refreshes the draft but changing the MR does not wipe unsaved edits. */}
@@ -128,6 +130,9 @@ function DoctorDetail({ doctor }: { doctor: NonNullable<ReturnType<typeof useDoc
         </TabsContent>
         <TabsContent value="samples" className="mt-6">
           <DoctorSamplesTab doctor={doctor} />
+        </TabsContent>
+        <TabsContent value="sales" className="mt-6">
+          <DoctorSalesTab doctorId={doctor.id} />
         </TabsContent>
         <TabsContent value="visuals" className="mt-6">
           <DoctorVisualsTab doctorId={doctor.id} />

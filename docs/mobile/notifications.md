@@ -19,7 +19,7 @@ Server built 2026-10-15; **the phone is not built** (the app team's). Design: [`
 
 Payload: `notification.title`, `notification.body`, and `data` (all strings): `type`, `route`, `messageId` (the Inbox message id, to mark it read), and for reminders `period` (the date or `YYYY-MM`) and `stage`.
 
-Routes the server sends (the phone maps them to its screens): `/plan/daily`, `/plan/monthly`, `/expenses`, `/stock`, `/leave`, `/dcr`, `/secondary`, `/doctors`, `/services`, `/team/approvals`, `/inbox`.
+Routes the server sends (the phone maps them to its screens): `/plan/daily`, `/plan/monthly`, `/expenses`, `/stock`, `/leave`, `/dcr`, `/secondary`, `/doctors`, `/services`, `/team/approvals`, `/incentives`, `/inbox`.
 
 ## What an MR (and every field employee) receives
 
@@ -37,6 +37,7 @@ Times are the defaults; each is an Admin setting (group *Notifications*). Nothin
 | A plan, leave, daily report, expense month, secondary sales, new doctor or doctor service is **approved or rejected** (once: plans and services need one approval, so one push on the first decision) | Your daily plan was rejected (body: the reason) | `DECISION_<KIND>` | the kind's screen |
 | A manager, HR or Admin **edits your monthly plan** while it waits for approval, or (HR/Admin, days after today) after it is approved (2026-10-23, 2026-10-25) | Your tour plan was edited (body: who, the month and the reason if one was given) | `PLAN_AMENDED_MONTHLY_PLAN` | `/plan/monthly` |
 | A manager or Admin gives a **late-submission exception** (not for a late daily report: Admin tells the employee, who retries) | You can send it late (body: until 15 Oct, 18:00) | `LATE_GRANT_<KIND>` | the screen |
+| Your sales **incentive is approved**, and again when **paid** (2026-12-08) | Incentive received (body: amount after cuts and period) | `INCENTIVE_APPROVED`, `INCENTIVE_PAID` | `/incentives` |
 | Admin **unblocks** you | You can submit again | `UNBLOCKED` | `/dcr` |
 | Admin sends a message | the message | `INBOX` | `/inbox` |
 

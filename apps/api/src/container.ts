@@ -16,6 +16,9 @@ import { buildLateGrantsContainer } from '@/modules/lateGrants/lateGrants.contai
 import { buildPlanningContainer } from '@/modules/planning/planning.container.js';
 import { buildRemindersContainer } from '@/modules/reminders/reminders.container.js';
 import { buildReportsContainer } from '@/modules/reports/reports.container.js';
+import { buildFinanceContainer } from '@/modules/finance/finance.container.js';
+import { buildIncentivesContainer } from '@/modules/incentives/incentives.container.js';
+import { makeIncentiveSources } from './incentiveSources.js';
 import { buildSalesContainer } from '@/modules/sales/sales.container.js';
 import { buildSyncContainer } from '@/modules/sync/sync.container.js';
 import { env } from '@/config/env.js';
@@ -25,6 +28,7 @@ import { PushNotifier } from '@/shared/push/pushNotifier.js';
 import { appEvents } from '@/shared/events/appEvents.js';
 import { registerPushEvents } from './pushEvents.js';
 import { registerCompositionSyncSources } from './syncSources.js';
+import { makeCostSources } from './companyCosts.js';
 import { makeOffboarding } from './offboarding.js';
 import { buildTerritoryContainer } from '@/modules/territory/territory.container.js';
 
@@ -45,6 +49,8 @@ export interface AppContainers {
   fieldActivity: ReturnType<typeof buildFieldActivityContainer>;
   fieldMasterData: ReturnType<typeof buildFieldMasterDataContainer>;
   sales: ReturnType<typeof buildSalesContainer>;
+  finance: ReturnType<typeof buildFinanceContainer>;
+  incentives: ReturnType<typeof buildIncentivesContainer>;
   marketing: ReturnType<typeof buildMarketingContainer>;
   payroll: ReturnType<typeof buildPayrollContainer>;
   attendance: ReturnType<typeof buildAttendanceContainer>;
@@ -133,9 +139,39 @@ export function buildContainers(): AppContainers {
   );
 
   // Tier 4 — Sales & Orders: monthly stock counts at Chemists and Distributors (Field Master Data), who may see whose (Identity), the daily push (Sync).
-  const sales = buildSalesContainer(identity.contract, fieldMasterData.contract, sync.contract, approval.contract, config.contract, { hasUsable: async (userId, kind, month) => (await lateGrants.contract.gate.findUsable(userId, kind, month)) !== null });
+  const sales = buildSalesContainer(identity.contract, fieldMasterData.contract, sync.contract, approval.contract, config.contract, { hasUsable: async (userId, kind, month) => (await lateGrants.contract.gate.findUsable(userId, kind, month)) !== null }, {
+    doctors: {
+      describe: async (doctorId) => {
+        const d = await fieldMasterData.contract.getDoctor(doctorId);
+        const area = d?.placeId ? ((await territory.contract.getPlace(d.placeId))?.name ?? '') : '';
+        return { name: d?.name ?? '(removed)', specialty: d?.specialty ?? '', clinicName: d?.clinicName ?? null, area };
+      },
+      isMine: (userId, doctorId) => fieldMasterData.contract.isAssignedToDoctor(userId, doctorId),
+      listMine: async (userId) => (await fieldMasterData.contract.listAssignedDoctors(userId)).map((d) => d.id),
+    },
+    // Approved services count in the month they were asked for, accepted gifts in the month they were allotted.
+    costs: {
+      list: async (doctorIds) => {
+        const timeZone = (await config.contract.get('BUSINESS_TIMEZONE')) || 'Asia/Kolkata';
+        const monthOf = (at: Date) => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit' }).format(at);
+        const services = (await fieldActivity.contract.listServicesForDoctors(doctorIds)).filter((s) => s.status === 'APPROVED').map((s) => ({ doctorId: s.doctorId, month: monthOf(s.createdAt), servicesPaise: s.amountPaise, giftsPaise: 0 }));
+        const gifts = (await fieldActivity.contract.listGiftsForDoctors(doctorIds)).filter((g) => g.status === 'PENDING' || g.status === 'DONE').map((g) => ({ doctorId: g.doctorId, month: monthOf(g.allocatedAt), servicesPaise: 0, giftsPaise: g.amountPaise }));
+        return [...services, ...gifts];
+      },
+    },
+  });
 
   // Tier 5 — Attendance: each day of a field employee's month as holiday, off, leave, strike, present or absent. Reads Identity, HR, Planning, Field Activity and Config; owns no data.
+  // Purchase invoices, suppliers and product-sales profit (2026-12-08).
+  const userName = async (userId: string) => (await identity.contract.findUserSummary(userId))?.name ?? null;
+  const finance = buildFinanceContainer(fieldMasterData.contract, async (userId) => (await userName(userId)) ?? 'Unknown', config.contract, () => sales.contract.listDeliveredLines(), {
+    product: async (id) => (await fieldMasterData.contract.getProduct(id))?.name ?? null,
+    distributor: async (id) => (await fieldMasterData.contract.getDistributor(id))?.name ?? null,
+    doctor: async (id) => (await fieldMasterData.contract.getDoctor(id))?.name ?? null,
+    user: userName,
+  }, makeCostSources(() => payroll.contract, fieldActivity.contract, () => sales.contract, (range) => incentives.contract.costs(range)));
+  // Sales incentives (2026-12-08). Its reads of the modules built below it are made when asked.
+  const incentives = buildIncentivesContainer(makeIncentiveSources(identity.contract, config.contract, () => marketing.contract, () => reports.contract, () => payroll.contract));
   fieldActivity.bindDayOrders((userId, date) => sales.contract.listOrders({ userId, from: date, to: date, limit: 200 }));
   const attendance = buildAttendanceContainer(identity.contract, hr.contract, planning.contract, fieldActivity.contract, config.contract);
 
@@ -208,6 +244,8 @@ export function buildContainers(): AppContainers {
   registerCompositionSyncSources({ sync: sync.contract, territory: territory.contract, config: config.contract });
 
   registerPushEvents(inbox.contract, config.contract);
+  payroll.bindIncentives((userId, month) => incentives.contract.salaryLines(userId, month));
+  appEvents.on('payroll.paid', (e) => incentives.contract.salaryPaid(e.userId, e.month));
   // Someone else changed an employee's records (a decision, a reopen, an exception, an amend): their phone's next pull is fresh, not
   // the copy saved up to a minute ago (2026-11-28).
   const fresh = (userId: string) => sync.forgetSnapshots(userId);
@@ -224,5 +262,5 @@ export function buildContainers(): AppContainers {
     await lateGrants.contract.gate.closeForPeriod(userId, [...kinds], month);
   });
 
-  return { health, config, lateGrants, identity, territory, approval, planning, hr, inbox, team, reminders, documents, fieldMasterData, sync, fieldActivity, sales, marketing, payroll, attendance, reports };
+  return { health, config, lateGrants, identity, territory, approval, planning, hr, inbox, team, reminders, documents, fieldMasterData, sync, fieldActivity, sales, finance, incentives, marketing, payroll, attendance, reports };
 }

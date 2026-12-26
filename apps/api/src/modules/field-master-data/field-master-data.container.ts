@@ -57,6 +57,7 @@ import { CloudinaryDistributorDocumentStorage } from './infrastructure/cloudinar
 import { UpdateDistributorUseCase } from './application/usecases/updateDistributor.usecase.js';
 import { UpdateDoctorUseCase } from './application/usecases/updateDoctor.usecase.js';
 import { UpdateDoctorTargetsUseCase } from './application/usecases/updateDoctorTargets.usecase.js';
+import { UpdateDoctorMrfUseCase } from './application/usecases/updateDoctorMrf.usecase.js';
 import { UpdateProductUseCase } from './application/usecases/updateProduct.usecase.js';
 import type { ApprovalsPort } from './domain/approvals.port.js';
 import type { TerritoryPort } from './domain/territory.port.js';
@@ -176,7 +177,7 @@ export function buildFieldMasterDataContainer(
   const addedDoctors = new AddedDoctors(doctors, territory, approvals, transactions, views, specialtyCatalog, users, config, photoStorage, limits);
   sync.registerHandler(makeNewDoctorSyncHandler(addedDoctors, (payload) => editAddedDoctorBodySchema.parse(payload)));
   // …and a Chemist the employee added offline (sync kind NEW_CHEMIST).
-  const addedChemists = new AddedChemists(chemists, territory, approvals, transactions, users, config, limits);
+  const addedChemists = new AddedChemists(chemists, territory, approvals, transactions, users, config, limits, chemistAssignments);
   sync.registerHandler(makeNewChemistSyncHandler(addedChemists, (payload) => editAddedChemistBodySchema.parse(payload)));
   // …and what the phone caches of this module, as one snapshot of what the caller may see.
   sync.registerSource(makeFieldMasterDataSource({ doctors, chemists, chemistAssignments, products, specialties, distributors, allocations: sampleAllocations, visibility, territory, users, approvals }));
@@ -192,6 +193,7 @@ export function buildFieldMasterDataContainer(
     update: updateDoctor,
     review: new ReviewPendingDoctorUseCase(doctors, users, updateDoctor),
     updateTargets: new UpdateDoctorTargetsUseCase(doctors, visibility, views),
+    updateMrf: new UpdateDoctorMrfUseCase(doctors, visibility),
     assigned: new ListAssignedDoctorsUseCase(doctors, visibility, users, views),
     listAssignments: new ListDoctorAssignmentsUseCase(doctors, assignments),
     assign: assignDoctor,

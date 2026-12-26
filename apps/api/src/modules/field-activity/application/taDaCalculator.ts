@@ -1,3 +1,4 @@
+import { asSeenFromHome, placeDayKind, type DayPlace, type PlaceDayKind } from '@/shared/pay/placeDay.js';
 import { multiplyPaise, type Paise } from '@/shared/money/paise.js';
 import { isFieldDay, type DayKind, type WorkingType } from '@edhas/contracts';
 
@@ -77,37 +78,7 @@ export function calculateTaDa(workingType: WorkingType, routes: Array<DayRoute |
   return out;
 }
 
-/** A place as the From → To rule reads it: whose HQ it is and its type there. */
-export interface DayPlace {
-  id: string;
-  hqId: string;
-  type: RouteType;
-}
-
-/**
- * A town in another HQ, as the employee's day reads it (2026-11-29): when the route from their HQ town to it is marked Ex-station (or HQ),
- * it is a near town — a day trip there pays like an Ex-station place of their own HQ. Marked Out-station, or no such route: away, as before.
- */
-export function asSeenFromHome(place: DayPlace, ownHqId: string, routeFromHomeTown: { routeType: RouteType; status?: string } | null): DayPlace {
-  if (place.hqId === ownHqId || !routeFromHomeTown || routeFromHomeTown.status === 'inactive' || routeFromHomeTown.routeType === 'OUT_STATION') return place;
-  return { ...place, hqId: ownHqId, type: routeFromHomeTown.routeType };
-}
-
-/** What kind of day a From → To is for the employee (decision-log 2026-11-26). */
-export type PlaceDayKind = 'DAY_TRIP' | 'AWAY' | 'STAY' | 'RETURN';
-
-/**
- * Away from home, for this employee: a place outside the HQ they are based in, or an out-station place of their own HQ. A manager working
- * in a team member's HQ is always away there.
- */
-const isAway = (place: DayPlace, ownHqId: string) => place.hqId !== ownHqId || place.type === 'OUT_STATION';
-
-export function placeDayKind(from: DayPlace, to: DayPlace, ownHqId: string): PlaceDayKind {
-  const fromAway = isAway(from, ownHqId);
-  const toAway = isAway(to, ownHqId);
-  if (toAway) return from.id === to.id ? 'STAY' : 'AWAY';
-  return fromAway ? 'RETURN' : 'DAY_TRIP';
-}
+export { asSeenFromHome, placeDayKind, type DayPlace, type PlaceDayKind };
 
 /**
  * The day's TA and DA for a day planned From → To (decision-log 2026-11-26), measured against the HQ the employee is based in:
@@ -121,6 +92,7 @@ export function placeDayKind(from: DayPlace, to: DayPlace, ownHqId: string): Pla
  *
  * - km: min(km, `maxKm`) first, then × 2 on a day trip. Rate: the route's own rate per km, else the grade's. Half a paisa rounds up, once.
  * - A route with a fixed TA pays that amount as typed: never doubled or capped.
+ * - `onwardSideTrip` (2026-12-08): an Ex-station side trip from an out-station town (there and back) — km × 2 like a day trip; DA unchanged.
  * - `route` is the route between From and To (null when From = To). A day trip at one place (From = To, not away) is paid on `homeRoute`,
  *   the route between their HQ town and the place, there and back.
  * - A route with no km yet is a zero row flagged `distanceFlag`, never a made-up figure.
@@ -136,10 +108,14 @@ export function calculatePlaceTaDa(input: {
   homeRoute?: (DayRoute & { taFixedPaise?: number | null | undefined }) | null | undefined;
   rates: PayRates;
   maxKm: number;
+  /** The day's "Return day" switch (2026-12-07); null or absent: From and To decide, as before. */
+  returnDay?: boolean | null | undefined;
+  onwardSideTrip?: boolean | undefined;
 }): AutoExpense[] {
   const { workingType, from, to, ownHqId, rates, maxKm } = input;
   if (workingType === 'STRIKE') return [];
-  const kind = placeDayKind(from, to, ownHqId);
+  const derived = placeDayKind(from, to, ownHqId);
+  const kind: PlaceDayKind = input.returnDay === true ? 'RETURN' : input.returnDay === false && derived === 'RETURN' ? 'AWAY' : derived;
   const out: AutoExpense[] = [];
 
   const paysTa = workingType === 'FIELD_WORK' && kind !== 'STAY' && !(kind === 'DAY_TRIP' && to.type === 'HQ');
@@ -151,7 +127,7 @@ export function calculatePlaceTaDa(input: {
       out.push({ type: 'TA', routeId: route.id, amountPaise: 0, distanceFlag: true });
     } else {
       const capped = Math.min(Math.round(Number(route.distanceKm) * 100), Math.round(maxKm * 100));
-      const paid = kind === 'DAY_TRIP' ? capped * 2 : capped;
+      const paid = kind === 'DAY_TRIP' || (kind === 'AWAY' && input.onwardSideTrip) ? capped * 2 : capped;
       const amountPaise = multiplyPaise(route.taPerKmRateOverridePaise ?? rates.taPerKmRatePaise, (paid / 100).toFixed(2));
       if (amountPaise > 0) out.push({ type: 'TA', routeId: route.id, amountPaise, distanceFlag: false });
     }

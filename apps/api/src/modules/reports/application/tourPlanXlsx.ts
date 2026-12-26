@@ -16,6 +16,8 @@ const COLUMNS: Array<{ header: string; width: number }> = [
   { header: 'From', width: 24 },
   { header: 'To', width: 24 },
   { header: 'Route type', width: 14 },
+  { header: 'Working at', width: 24 },
+  { header: 'Return day', width: 12 },
   { header: 'Work with', width: 28 },
   { header: 'Remarks', width: 30 },
 ];
@@ -41,13 +43,19 @@ export async function buildTourPlanWorkbook(m: TourPlanModel): Promise<Buffer> {
   });
   m.rows.forEach((r, i) => {
     const row = ws.getRow(5 + i);
-    row.values = [new Date(`${r.date}T00:00:00Z`), r.weekday, m.employee.managerName, r.workType, r.trip, r.from, r.to, r.routeType, r.workWith, r.remarks];
+    row.values = [new Date(`${r.date}T00:00:00Z`), r.weekday, m.employee.managerName, r.workType, r.trip, r.from, r.to, r.routeType, r.workingAt, r.returnDay, r.workWith, r.remarks];
     row.getCell(1).numFmt = 'dd mmm yyyy';
     row.getCell(1).alignment = { horizontal: 'left' };
     row.eachCell((c) => {
       c.border = THIN;
       c.alignment = { ...c.alignment, vertical: 'top', wrapText: true };
     });
+    // The end worked at is bold, and a return day stands out (2026-12-07).
+    if (r.workedEnd) row.getCell(r.workedEnd === 'FROM' ? 6 : 7).font = { bold: true };
+    if (r.returnDay === 'Yes') {
+      row.getCell(10).font = { bold: true };
+      row.getCell(10).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFE699' } };
+    }
     // A day with no entry (weekly off, holiday, not planned) is greyed.
     if (r.routes === '' && r.trip === '' && /^(Weekly off|Holiday|Not planned)/.test(r.workType)) row.eachCell((c) => { c.fill = GREY; });
   });

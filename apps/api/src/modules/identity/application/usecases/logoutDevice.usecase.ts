@@ -1,3 +1,4 @@
+import { revokeDeviceAccess } from '@/shared/http/accessRevocations.js';
 import type { UserDeviceRepositoryPort } from '../../domain/userDevice.repository.port.js';
 import type { UserSessionRepositoryPort } from '../../domain/userSession.repository.port.js';
 import { loadOwnedDevice } from './ownedDevice.js';
@@ -12,5 +13,6 @@ export class LogoutDeviceUseCase {
   async execute(userId: string, deviceRowId: string): Promise<void> {
     const device = await loadOwnedDevice(this.userDeviceRepository, userId, deviceRowId, 'REGISTERED');
     await this.userSessionRepository.revokeActiveForDevice(userId, device.deviceId, 'ADMIN');
+    revokeDeviceAccess(userId, device.deviceId);
   }
 }

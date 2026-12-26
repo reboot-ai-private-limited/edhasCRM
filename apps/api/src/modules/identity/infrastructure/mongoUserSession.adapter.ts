@@ -66,6 +66,11 @@ export class MongoUserSessionAdapter implements UserSessionRepositoryPort {
     );
   }
 
+  async listForcedOutSince(since: Date): Promise<Array<{ userId: string; deviceId: string; revokedAt: Date }>> {
+    const rows = await UserSessionModel.find({ revokedAt: { $gte: since }, revokedReason: { $in: ['ADMIN', 'PASSWORD_RESET', 'THEFT'] } }, { userId: 1, deviceId: 1, revokedAt: 1 }).lean();
+    return rows.map((r) => ({ userId: String(r.userId), deviceId: r.deviceId, revokedAt: r.revokedAt! }));
+  }
+
   async revokeAllForUser(userId: string, reason: RevokedReason): Promise<void> {
     await UserSessionModel.updateMany(
       { userId: new Types.ObjectId(userId), revokedAt: null },

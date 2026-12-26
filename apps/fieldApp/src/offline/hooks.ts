@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
+import { apiGet } from '@/lib/api';
 import { useSessionUser } from '@/lib/session';
 
 import type { ConfigSnapshot, PlanningSnapshot } from '@/types/sync';
@@ -73,7 +74,10 @@ export function useAutoSync() {
 
     const offReconnect = onReconnect(() => void runSync({ pullIfOlderThan: 0, force: true }));
     const appState = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void runSync({ pullIfOlderThan: PULL_EVERY_MS });
+      if (state !== 'active') return;
+      // Admin may have signed this phone out while it was away: any request finds out, and the refusal goes to Login (2026-12-08).
+      void apiGet('/identity/auth/me', { auth: true }).catch(() => undefined);
+      void runSync({ pullIfOlderThan: PULL_EVERY_MS });
     });
     // While the app is in front: a pull every 15 minutes (runSync skips it if one happened since).
     const every = setInterval(() => {

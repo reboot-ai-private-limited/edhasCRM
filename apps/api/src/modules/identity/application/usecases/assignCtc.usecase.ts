@@ -1,4 +1,6 @@
 import { AppError } from '@/shared/errors/AppError.js';
+import { assertMayChangePay } from '@/shared/auth/payRights.js';
+import type { EmployeeProfileRepositoryPort } from '../../domain/employeeProfile.repository.port.js';
 import {
   computeStructuredBreakdown,
   EMPTY_STRUCTURE,
@@ -27,7 +29,7 @@ export interface AssignCtcInput {
 const FAR_FUTURE = '9999-12';
 
 /**
- * Saves a new CTC revision for a FIELD employee. The CTC is the employee's own: it does not depend on, or have to fit, their
+ * Saves a new CTC revision for a field employee, or an office account that is on payroll. The CTC is the employee's own: it does not depend on, or have to fit, their
  * pay grade (decision-log 2026-10-06). A rise of more than `CTC_JUMP_WARN_PERCENT` over the previous revision saves but comes
  * back with a warning. Never edits an earlier revision: a later one (or one saved later for the same month) simply takes over
  * from `effectiveFrom`, and past payroll keeps pointing at what was in force then.
@@ -40,13 +42,18 @@ export class AssignCtcUseCase {
     private readonly assignments: CtcAssignmentRepositoryPort,
     private readonly config: ConfigProviderPort,
     private readonly context: CtcContextPort,
+    private readonly profiles: Pick<EmployeeProfileRepositoryPort, 'findByUserId'>,
   ) {}
 
-  async execute(userId: string, input: AssignCtcInput, createdBy: string): Promise<{ assignment: CtcAssignment; warning: string | null }> {
+  async execute(userId: string, input: AssignCtcInput, actor: { id: string; role: string }): Promise<{ assignment: CtcAssignment; warning: string | null }> {
     const user = await this.users.findById(userId);
     if (!user) throw AppError.notFound();
     const role = await this.roles.findById(user.roleId);
-    if (role?.name !== 'FIELD') throw AppError.badRequest('Only field employees have a CTC.');
+    if (!role) throw AppError.notFound();
+    assertMayChangePay(actor.role, role.name);
+    if (role.name !== 'FIELD' && !(await this.profiles.findByUserId(userId))?.onPayroll) {
+      throw AppError.badRequest('Turn on "On payroll" for this account before setting a CTC.');
+    }
 
     const overrides = input.overrides ?? {};
     const formula = await this.components.list();
@@ -65,7 +72,7 @@ export class AssignCtcUseCase {
       structure,
       lines,
       reason: input.reason ?? null,
-      createdBy,
+      createdBy: actor.id,
     });
     return { assignment, warning };
   }

@@ -1,3 +1,4 @@
+import type { DayPlaces } from '@/shared/pay/placeDay.js';
 import { narrowToTeam } from '@/shared/access/teamScope.js';
 import { AppError } from '@/shared/errors/AppError.js';
 import { monthRange } from '@/shared/time/businessTime.js';
@@ -12,6 +13,8 @@ export interface TeamMemberDay {
     status: string;
     workingType: string;
     routes: TeamPlanRoute[];
+    /** The day's places (2026-12-07); null on a day planned by routes. */
+    places?: DayPlaces | null;
     workWith: NamedPerson[];
     remarks: string | null;
     changedFromMonthly: boolean;
@@ -97,7 +100,7 @@ export class TeamMemberDaysUseCase {
       const visited = planned.filter((d) => d.visited).length;
       items.push({
         date,
-        plan: p ? { status: p.status, workingType: p.workingType, routes: await routesOf(p.routeIds), workWith: await this.directory.namePeople(p.workWith), remarks: p.remarks, changedFromMonthly: p.changedFromMonthly } : null,
+        plan: p ? { status: p.status, workingType: p.workingType, routes: await routesOf(p.routeIds), places: p.places ?? null, workWith: await this.directory.namePeople(p.workWith), remarks: p.remarks, changedFromMonthly: p.changedFromMonthly } : null,
         doctors: { planned, alsoVisited },
         report: a?.reportStatus ? { id: a.dcrId ?? null, status: a.reportStatus, doctorCalls: a.doctorCalls.length, chemistCalls: a.chemistCalls.length, followups: a.followups } : null,
         summary: { planned: planned.length, visited, missed: date < today ? planned.length - visited : 0 },

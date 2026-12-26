@@ -129,7 +129,8 @@ export class DeactivateEmployeeUseCase {
 
     const at = this.now();
     await this.users.update(userId, { status: 'inactive', deactivatedAt: at });
-    if (role?.name === 'FIELD') await this.profiles.upsert(userId, { lastWorkingDay: input.lastWorkingDay, rejoinedOn: null });
+    // Office accounts on payroll are paid up to their last day too.
+    if (role?.name === 'FIELD' || profile?.onPayroll) await this.profiles.upsert(userId, { lastWorkingDay: input.lastWorkingDay, rejoinedOn: null });
     await this.sessions.revokeAllForUser(userId, 'ADMIN');
     revokeAccessTokens(userId, at);
 
@@ -152,7 +153,7 @@ export class DeactivateEmployeeUseCase {
     // The status a new account with these details would have: active if the profile is complete, else pending until it is.
     const status = computeUserStatus({ status: 'pending', name: user.name }, profile, (role?.name ?? 'FIELD') as RoleName);
     await this.users.update(userId, { status, deactivatedAt: null });
-    if (role?.name === 'FIELD') await this.profiles.upsert(userId, { rejoinedOn: input.rejoinedOn });
+    if (role?.name === 'FIELD' || profile?.onPayroll) await this.profiles.upsert(userId, { rejoinedOn: input.rejoinedOn });
     clearAccessRevocation(userId);
     return { status };
   }

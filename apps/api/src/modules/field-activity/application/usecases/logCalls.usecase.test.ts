@@ -44,6 +44,22 @@ describe('logging the day’s calls and follow-ups', () => {
       for (const row of [...kit.doctorCalls.rows, ...kit.chemistCalls.rows, ...kit.followups.rows]) expect(row).toMatchObject({ workingType: 'FIELD_WORK', routeId: 'route-1', routeType: 'EX_STATION' });
     });
 
+    it('a day at the employee’s own HQ town reads HQ, even when the doctor sits on an Ex-station route (2026-12-10)', async () => {
+      kit.territory.places.set('home', { id: 'home', hqId: 'hq1', type: 'HQ', isHqTown: true });
+      kit.territory.userHq.set('mr1', 'hq1');
+      kit.planning.days.set(`mr1:${DAY}`, { workingType: 'FIELD_WORK', routeIds: ['route-1'], fromPlaceId: 'home', toPlaceId: 'home' });
+      await log();
+      expect(kit.doctorCalls.rows[0]).toMatchObject({ routeId: 'route-1', routeType: 'HQ' });
+    });
+
+    it.each([['EX_STATION'], ['OUT_STATION']] as const)('a day at a %s place of the own HQ reads that type', async (type) => {
+      kit.territory.places.set('p', { id: 'p', hqId: 'hq1', type, isHqTown: false });
+      kit.territory.userHq.set('mr1', 'hq1');
+      kit.planning.days.set(`mr1:${DAY}`, { workingType: 'FIELD_WORK', routeIds: ['route-1'], fromPlaceId: 'p', toPlaceId: 'p' });
+      await log();
+      expect(kit.doctorCalls.rows[0]!.routeType).toBe(type);
+    });
+
     it('a doctor campaign day is stamped as such', async () => {
       plan({ workingType: 'DOCTOR_CAMPAIGN' });
       await log();

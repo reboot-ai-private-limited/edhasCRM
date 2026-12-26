@@ -3,6 +3,9 @@ import { useEffect, useState } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 
 import { Spacing } from '@/constants/theme';
+import { DoctorSalesCard } from '@/components/doctor-sales-card';
+import { DoctorSalesCorrect } from '@/components/doctor-sales-correct';
+import { getDoctorSales, getDoctorTeam } from '@/lib/doctor-sales';
 import { ApiError, NetworkError } from '@/lib/api';
 import {
   getDailyPlanRecord,
@@ -35,8 +38,10 @@ import { PlanAmendments } from './plan-amendments';
 import { PrimaryButton } from './primary-button';
 import { SkeletonLines } from './skeleton';
 import { StockCountCorrect } from './stock-count-correct';
-import { StockCountsCard } from './stock-counts-card';
+import { ProofFiles, StockCountsCard } from './stock-counts-card';
 import { TeamReportFigures } from './team-report-card';
+import { dayWhere } from '@/lib/places';
+import { PlanPlace } from './plan-place';
 import { ThemedText } from './themed-text';
 import { ThemedView } from './themed-view';
 
@@ -89,7 +94,14 @@ function dayLines(day: PlanDayView, routes?: NamedRoute[]) {
   return (
     <>
       <Line label="Working type" value={workingTypeLabel(day.workingType)} />
-      <Line label="Routes" value={routeNamesText(day.routeIds, routes)} />
+      {day.fromPlaceId && day.toPlaceId && dayWhere(day) ? (
+        <>
+          <ThemedText type="small" themeColor="textSecondary">Places</ThemedText>
+          <PlanPlace day={day} />
+        </>
+      ) : (
+        <Line label="Routes" value={routeNamesText(day.routeIds, routes)} />
+      )}
       <Line label="Works with" value={workWithText(day)} />
       {day.remarks ? <Line label="Remarks" value={day.remarks} /> : null}
     </>
@@ -314,6 +326,7 @@ function DoctorServiceSummary({ recordId }: { recordId: string }) {
       {data ? (
         <>
           <Line label="Doctor" value={data.doctorName} />
+          {data.doctorPlace ? <Line label="Area" value={data.doctorPlace} /> : null}
           {data.userName ? <Line label="Asked by" value={data.userName} /> : null}
           <Line label="Service" value={data.serviceType.replace(/_/g, ' ').toLowerCase()} />
           <Line label="Amount" value={formatRupees(data.amountPaise)} />
@@ -370,6 +383,51 @@ function TeamReportSummary({ recordId, who }: { recordId: string; who?: string }
           {data.designation?.name ? <Line label="Designation" value={data.designation.name} /> : null}
           {data.outOfDate ? <Notice tone="warning">An MR report changed after this was sent, so the figures may be out of date.</Notice> : null}
           <TeamReportFigures data={data} />
+        </>
+      ) : null}
+    </Frame>
+  );
+}
+
+/* ───────────────────────────── doctor-wise sales ───────────────────────────── */
+
+/** Record id `mrUserId:YYYY-MM`: an MR's month, which the manager may correct before deciding. `:team` after it: a manager's team report. */
+function DoctorSalesSummary({ recordId, who }: { recordId: string; who?: string }) {
+  const [userId, month, team] = recordId.split(':');
+  return team ? <DoctorTeamSummary userId={userId} month={month} who={who} /> : <DoctorMonthSummary userId={userId} month={month} who={who} />;
+}
+
+function DoctorMonthSummary({ userId, month, who }: { userId: string; month: string; who?: string }) {
+  const me = useSessionUser();
+  const [tick, setTick] = useState(0);
+  const [correcting, setCorrecting] = useState(false);
+  const { data, error } = useRecord(() => getDoctorSales(userId, month), tick);
+  return (
+    <Frame title={`Doctor-wise sales · ${prettyMonth(month)}`} error={error} loading={!data}>
+      {who ? <Line label="Employee" value={who} /> : null}
+      {data && correcting ? (
+        <DoctorSalesCorrect data={data} onDone={(changed) => { setCorrecting(false); if (changed) setTick((n) => n + 1); }} />
+      ) : data ? (
+        <>
+          <DoctorSalesCard doctors={data.doctors} totals={data.totals} />
+          <ProofFiles files={data.attachments} />
+          {me?.id !== userId && data.status === 'PENDING' ? <PrimaryButton label="Correct figures" variant="text" onPress={() => setCorrecting(true)} /> : null}
+        </>
+      ) : null}
+    </Frame>
+  );
+}
+
+function DoctorTeamSummary({ userId, month, who }: { userId: string; month: string; who?: string }) {
+  const { data, error } = useRecord(() => getDoctorTeam(userId, month), 0);
+  return (
+    <Frame title={`Team doctor-wise sales · ${prettyMonth(month)}`} error={error} loading={!data}>
+      {who ? <Line label="Manager" value={who} /> : null}
+      {data ? (
+        <>
+          <Line label="MR reports" value={`${data.approvedMrCount} of ${data.mrCount} approved`} />
+          {data.outOfDate ? <Notice tone="warning">An MR report changed after this was sent, so the figures may be out of date.</Notice> : null}
+          <DoctorSalesCard doctors={data.doctors} totals={data.totals} />
         </>
       ) : null}
     </Frame>
@@ -454,6 +512,9 @@ export function ApprovalSummary({ request, aside }: { request: ApprovalDetail; a
       break;
     case 'EXPENSE_MONTH':
       record = <ExpenseMonthSummaryCard recordId={request.recordId} />;
+      break;
+    case 'DOCTOR_SALES':
+      record = <DoctorSalesSummary recordId={request.recordId} who={request.submitter?.name} />;
       break;
     case 'SECONDARY_SALES':
       // `managerUserId:month:team` is a manager's team report (read-only for the upper manager); `mrUserId:month` is an MR's month.

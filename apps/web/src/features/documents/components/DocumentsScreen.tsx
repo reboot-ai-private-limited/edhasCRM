@@ -1,7 +1,7 @@
 'use client';
 
 import type { CompanyDocumentDto } from '@edhas/contracts';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -10,12 +10,15 @@ import { FileThumb } from '@/components/ui/FileThumb';
 import { DataState } from '@/components/ui/DataState';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { SearchableSelect } from '@/components/ui/SearchableSelect';
+import { useDesignations } from '@/features/people/hooks/useMasterData';
+import { useAllFieldEmployees } from '@/features/people/hooks/useUsers';
 import { toErrorState } from '@/lib/api/toErrorState';
 import { formatDateTime } from '@/lib/format';
 import { useIsReadOnly } from '@/lib/useFinancialYear';
 import { useDocuments, useRemoveDocument } from '../hooks/useDocuments';
 import { sizeLabel } from '@/lib/format';
-import { CATEGORY_LABEL } from '../lib/documents';
+import { CATEGORY_LABEL, filterDocuments, NO_DOCUMENT_FILTERS, type DocumentFilters } from '../lib/documents';
 import { DocumentFormDialog } from './DocumentFormDialog';
 
 const kindOf = (d: CompanyDocumentDto) => (d.fileKind === 'pdf' ? 'pdf' : 'image');
@@ -28,7 +31,14 @@ export function DocumentsScreen() {
   const [preview, setPreview] = useState<CompanyDocumentDto | null>(null);
   const [removing, setRemoving] = useState<CompanyDocumentDto | null>(null);
   const remove = useRemoveDocument(() => setRemoving(null));
-  const rows = list.data ?? [];
+  const people = useAllFieldEmployees(true);
+  const designations = useDesignations();
+  const [filters, setFilters] = useState<DocumentFilters>(NO_DOCUMENT_FILTERS);
+  const designationOfUser = useMemo(() => new Map((people.data ?? []).map((u) => [u.id, u.designationId])), [people.data]);
+  const all = list.data ?? [];
+  const rows = filterDocuments(all, filters, (id) => designationOfUser.get(id) ?? null);
+  const filtered = Object.values(filters).some((v) => v !== 'all');
+  const set = (key: keyof DocumentFilters) => (value: string) => setFilters((f) => ({ ...f, [key]: value }));
 
   const columns: readonly Column<CompanyDocumentDto>[] = [
     {
@@ -91,11 +101,26 @@ export function DocumentsScreen() {
           </Button>
         }
       />
+      {all.length > 0 ? (
+        <div className="mb-4 flex flex-wrap items-center gap-3">
+          <div className="w-56">
+            <SearchableSelect aria-label="Person" value={filters.person} onValueChange={set('person')} searchPlaceholder="Search people" options={[{ value: 'all', label: 'All people' }, ...(people.data ?? []).map((u) => ({ value: u.id, label: `${u.name} · ${u.employeeCode}` }))]} />
+          </div>
+          <div className="w-48">
+            <SearchableSelect aria-label="Designation" value={filters.designation} onValueChange={set('designation')} searchPlaceholder="Search designations" options={[{ value: 'all', label: 'All designations' }, ...(designations.data ?? []).map((d) => ({ value: d.id, label: d.name }))]} />
+          </div>
+          <div className="w-56">
+            <SearchableSelect aria-label="Category" value={filters.category} onValueChange={set('category')} searchPlaceholder="Search categories" options={[{ value: 'all', label: 'All categories' }, ...Object.entries(CATEGORY_LABEL).map(([value, label]) => ({ value, label }))]} />
+          </div>
+          {filtered ? <Button variant="ghost" size="sm" onClick={() => setFilters(NO_DOCUMENT_FILTERS)}>Clear filters</Button> : null}
+          <span className="text-sm text-text-muted">{`${rows.length} of ${all.length}`}</span>
+        </div>
+      ) : null}
       <DataState
         isLoading={list.isLoading}
         error={list.error ? toErrorState(list.error, () => void list.refetch()) : null}
         isEmpty={rows.length === 0}
-        empty={{ title: 'No documents yet', description: 'Add one to share it with employees.' }}
+        empty={filtered ? { title: 'No documents match these filters', description: 'Clear a filter to see more.' } : { title: 'No documents yet', description: 'Add one to share it with employees.' }}
       >
         <DataTable columns={columns} rows={rows} rowKey={(d) => d.id} />
       </DataState>

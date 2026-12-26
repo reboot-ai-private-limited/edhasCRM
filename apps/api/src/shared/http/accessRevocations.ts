@@ -31,3 +31,15 @@ export function isAccessRevoked(userId: string, issuedAt: number, now: Date = ne
   }
   return issuedAt <= at;
 }
+
+/** One phone Admin signed out or removed (2026-12-08): the user's other devices keep working. */
+const keyOfDevice = (userId: string, deviceId: string) => `${userId}\n${deviceId}`;
+
+export function revokeDeviceAccess(userId: string, deviceId: string, at: Date = new Date()): void {
+  revokedAt.set(keyOfDevice(userId, deviceId), Math.floor(at.getTime() / 1000));
+}
+
+/** Whether this token's account, or the device it was issued to, has been signed out since it was issued. */
+export function isTokenRevoked(token: { sub: string; iat: number; did?: string | undefined }): boolean {
+  return isAccessRevoked(token.sub, token.iat) || (token.did !== undefined && isAccessRevoked(keyOfDevice(token.sub, token.did), token.iat));
+}

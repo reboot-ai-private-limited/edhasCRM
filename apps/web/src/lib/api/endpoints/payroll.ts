@@ -1,4 +1,4 @@
-import type { AdjustPayrollAmountDto, GenerateOutcomeDto, GeneratePayrollDto, OverridePayrollDayDto, PaidMonthTotalDto, PayPayrollDto, PayrollRunDto, PayrollStatus, PayrollWarningsDto } from '@edhas/contracts';
+import type { AdjustPayrollAmountDto, GenerateOutcomeDto, GeneratePayrollDto, OverridePayrollDayDto, PaidMonthTotalDto, PayPayrollDto, PayrollRunDto, PayrollStatus, PayrollWarningsDto, MyPayslipDto } from '@edhas/contracts';
 import { request } from '../client';
 
 export interface ListPayrollQuery {
@@ -11,6 +11,8 @@ export interface ListPayrollQuery {
 }
 
 export const payrollApi = {
+  /** The signed-in person's own finalized payslips, for the year in view. */
+  mine: (token: string, signal?: AbortSignal) => request<MyPayslipDto[]>('/payroll/me', { token, signal }),
   /** A bare array, capped at 1000, each row with the employee's name and code. */
   list: (token: string, query: ListPayrollQuery, signal?: AbortSignal) =>
     request<PayrollRunDto[]>('/payroll', { token, query: { ...query }, signal }),

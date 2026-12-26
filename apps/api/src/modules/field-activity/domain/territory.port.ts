@@ -13,7 +13,7 @@ export interface TerritoryPort {
     taFixedPaise?: number | null;
   } | null>;
   /** Places and the employee's own HQ (2026-11-26): what the From → To TA/DA is measured against. */
-  getPlace(placeId: string): Promise<{ id: string; hqId: string; type: 'HQ' | 'EX_STATION' | 'OUT_STATION'; isHqTown: boolean } | null>;
+  getPlace(placeId: string): Promise<{ id: string; name?: string; hqId: string; type: 'HQ' | 'EX_STATION' | 'OUT_STATION'; isHqTown: boolean } | null>;
   getUserHq(userId: string): Promise<{ hqId: string; zoneId: string } | null>;
   findRouteBetween(placeA: string, placeB: string): Promise<{
     id: string;

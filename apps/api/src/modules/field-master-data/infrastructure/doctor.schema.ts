@@ -18,6 +18,7 @@ export interface DoctorDoc {
   dateOfBirth: string | null;
   anniversary: string | null;
   visitFrequency: number | null;
+  mrfLakhs?: number | null;
   latitude: number | null;
   longitude: number | null;
   capturedLatitude: number | null;
@@ -43,6 +44,7 @@ const doctorSchema = new Schema<DoctorDoc>({
   dateOfBirth: { type: String, default: null },
   anniversary: { type: String, default: null },
   visitFrequency: { type: Number, default: null },
+  mrfLakhs: { type: Number, default: null },
   latitude: { type: Number, default: null },
   longitude: { type: Number, default: null },
   capturedLatitude: { type: Number, default: null },

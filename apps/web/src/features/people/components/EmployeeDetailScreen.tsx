@@ -22,6 +22,7 @@ import { ROLE_LABEL, STATUS_LABEL, STATUS_TONE } from '../lib/user';
 import { AddressSection } from './AddressSection';
 import { BankSection } from './BankSection';
 import { DocumentsSection } from './DocumentsSection';
+import { OfficeProfile } from './OfficeProfile';
 import { EmailSection } from './EmailSection';
 import { BasicSection } from './BasicSection';
 import { AssignedSection } from './AssignedSection';
@@ -149,23 +150,27 @@ export function EmployeeDetailScreen({ id }: { id: string }) {
                 ) : null}
               </Tabs>
             ) : (
-              <Card
-                title="Account"
-                description="Designation, pay grade, bank details and devices apply to the field force only."
-              >
-                <div className="p-5">
-                  <FieldList>
-                    <Field label="Phone">{user.phone}</Field>
-                    <Field label="Last sign-in">
-                      {user.lastLoginAt ? formatDate(user.lastLoginAt) : null}
-                    </Field>
-                  </FieldList>
-                </div>
-              </Card>
+              <>
+                <Card title="Account">
+                  <div className="p-5">
+                    <FieldList>
+                      <Field label="Phone">{user.phone}</Field>
+                      <Field label="Last sign-in">
+                        {user.lastLoginAt ? formatDate(user.lastLoginAt) : null}
+                      </Field>
+                    </FieldList>
+                  </div>
+                </Card>
+                {canView ? (
+                  <div className="mt-6">
+                    <OfficeProfile user={user} actorRole={session?.role} readOnly={readOnly} />
+                  </div>
+                ) : null}
+              </>
             )}
             {user.role !== 'FIELD' ? (
               <div className="mt-6">
-                <EmailSection user={user} readOnly={readOnly} />
+                <EmailSection user={user} readOnly={readOnly || !isAdmin} />
               </div>
             ) : null}
             {user.role !== 'FIELD' && canView ? (

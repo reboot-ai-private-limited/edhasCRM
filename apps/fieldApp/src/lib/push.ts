@@ -192,12 +192,14 @@ const ROUTES: Record<string, Href> = {
   '/leave': '/leave',
   '/dcr': '/summary',
   '/secondary': '/secondary-sales',
+  '/doctor-sales': '/doctor-sales',
   '/sample-requests': '/sample-requests',
   '/doctors': '/my-requests',
   '/chemists': '/my-requests',
   '/services': '/services',
   '/team/approvals': '/(tabs)/team',
   '/inbox': '/inbox',
+  '/incentives': '/incentives',
 };
 export const screenFor = (route: unknown): Href => (typeof route === 'string' ? (ROUTES[route] ?? '/inbox') : '/inbox');
 

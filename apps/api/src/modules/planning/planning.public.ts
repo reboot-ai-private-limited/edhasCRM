@@ -1,5 +1,6 @@
+import type { DayPlaces } from '@/shared/pay/placeDay.js';
 import type { TransactionContext } from '@/shared/db/transaction.port.js';
-import type { DayKind, WorkingType } from './domain/plan.js';
+import type { DayKind, WorkAt, WorkingType } from './domain/plan.js';
 import type { PlanApprovalStatus } from './domain/approvals.port.js';
 
 export type { PlanApprovalStatus } from './domain/approvals.port.js';
@@ -43,17 +44,17 @@ export interface PlanningPublicContract {
    * What the day's Plan says — working type and routes — with its status, for TA/DA; `null` with no Plan.
    * Read at the DCR's approval, so a manager's amendment is already in it.
    */
-  getDailyPlanDay(userId: string, planDate: string): Promise<{ status: PlanApprovalStatus; workingType: WorkingType; dayKind: DayKind; routeIds: string[]; fromPlaceId: string | null; toPlaceId: string | null; workWith: string[]; doctorIds: string[]; changedFromMonthly: boolean; remarks: string | null } | null>;
+  getDailyPlanDay(userId: string, planDate: string): Promise<{ status: PlanApprovalStatus; workingType: WorkingType; dayKind: DayKind; routeIds: string[]; fromPlaceId: string | null; toPlaceId: string | null; workAt: WorkAt | null; returnDay: boolean | null; workWith: string[]; doctorIds: string[]; changedFromMonthly: boolean; remarks: string | null } | null>;
   /** The user's daily plans in a date range (both ends inclusive), oldest first, each with its status, working type and Route ids. */
   /** `listDailyPlanDays` for many people at once (2026-11-27). */
   listDailyPlanDaysForUsers(userIds: string[], from: string, to: string): Promise<Array<{ userId: string; days: Array<{ date: string; status: PlanApprovalStatus; workingType: WorkingType; routeIds: string[]; workWith: string[]; doctorIds: string[]; remarks: string | null; changedFromMonthly: boolean }> }>>;
-  listDailyPlanDays(userId: string, from: string, to: string): Promise<Array<{ date: string; status: PlanApprovalStatus; workingType: WorkingType; routeIds: string[]; workWith: string[]; doctorIds: string[]; remarks: string | null; changedFromMonthly: boolean }>>;
+  listDailyPlanDays(userId: string, from: string, to: string): Promise<Array<{ date: string; status: PlanApprovalStatus; workingType: WorkingType; routeIds: string[]; workWith: string[]; doctorIds: string[]; remarks: string | null; changedFromMonthly: boolean; places?: DayPlaces | null }>>;
   /**
    * The doctors on this user's approved daily plans in a month up to yesterday, with the days each was planned.
    */
   listPlannedDoctors(userId: string, planMonth: string): Promise<Array<{ doctorId: string; plannedDays: number }>>;
   /** The days of this user's Monthly Plan (the Tour Plan) whatever its state, oldest first; empty with no Plan: what the Tour Plan said before any day was changed. */
-  listMonthlyPlanDays(userId: string, planMonth: string): Promise<Array<{ date: string; workingType: WorkingType; dayKind: DayKind; routeIds: string[] }>>;
+  listMonthlyPlanDays(userId: string, planMonth: string): Promise<Array<{ date: string; workingType: WorkingType; dayKind: DayKind; routeIds: string[]; places?: DayPlaces | null }>>;
   /**
    * The Tour Plan for a month as an export needs it (the Tour Plan Excel): its status, every entry with work-with, remarks and return date, and the weekly offs and
    * holidays that fall in the month. `null` when the person has no Plan for that month.

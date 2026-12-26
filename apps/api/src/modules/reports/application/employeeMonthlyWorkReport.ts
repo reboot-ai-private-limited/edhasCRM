@@ -1,3 +1,4 @@
+import { placesText } from '@/shared/pay/placeDay.js';
 import { AppError } from '@/shared/errors/AppError.js';
 import { readBusinessDay, readConfig, type ConfigReader } from '@/shared/config/readConfig.js';
 import { businessDate, monthRange, parseMonthName } from '@/shared/time/businessTime.js';
@@ -107,7 +108,7 @@ export class EmployeeMonthlyWorkReport {
     const tourWords = (date: string): string | null => {
       const t = tourOf.get(date);
       if (!t) return null;
-      const words = FIELD_TYPES.includes(t.workingType) ? (t.routeIds.length > 0 ? t.routeIds.map((id) => routeName.get(id) ?? 'Route').join(', ') : 'No route') : t.workingType.replace(/_/g, ' ').toLowerCase();
+      const words = FIELD_TYPES.includes(t.workingType) ? (t.places ? placesText(t.places) : t.routeIds.length > 0 ? t.routeIds.map((id) => routeName.get(id) ?? 'Route').join(', ') : 'No route') : t.workingType.replace(/_/g, ' ').toLowerCase();
       return t.dayKind === 'STAY' ? `${words} · stay (trip)` : t.dayKind === 'TRANSIT' ? `${words} · return (trip)` : words;
     };
 
@@ -124,7 +125,7 @@ export class EmployeeMonthlyWorkReport {
         date,
         attendance: attOf.get(date) ?? null,
         tourWords: tourWords(date),
-        plan: p ? { status: p.status, workingType: p.workingType, routeNames: p.routeIds.map((id) => routeName.get(id) ?? 'Route'), workWith: p.workWith.map((id) => colleagues.get(id) ?? 'Colleague'), doctorIds: p.doctorIds, changedFromMonthly: p.changedFromMonthly, remarks: p.remarks } : null,
+        plan: p ? { status: p.status, workingType: p.workingType, routeNames: p.places ? [placesText(p.places)] : p.routeIds.map((id) => routeName.get(id) ?? 'Route'), workWith: p.workWith.map((id) => colleagues.get(id) ?? 'Colleague'), doctorIds: p.doctorIds, changedFromMonthly: p.changedFromMonthly, remarks: p.remarks } : null,
         report: a?.reportStatus ? { status: a.reportStatus } : null,
         calls: { doctorIds: (a?.doctorCalls ?? []).map((c) => c.doctorId), chemistCalls: a?.chemistCalls.length ?? 0, followups: a?.followups ?? 0, geofence: geo },
         orders: ordersOn.get(date) ?? { count: 0, paise: 0 },

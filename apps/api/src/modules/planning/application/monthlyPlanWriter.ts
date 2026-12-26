@@ -41,7 +41,7 @@ export class MonthlyPlanWriter {
     // The Tour Plan has no "Works with" (decision-log 2026-11-17): who the day is worked with is chosen on the Daily Plan. An older client may still
     // send it; it is dropped, never stored.
     const own = entries.filter((e) => e.dayKind === 'NORMAL').map((e) => ({ ...e, workWith: [] as string[] }));
-    const typed = this.places ? await this.places.normalizeAll(own, (i) => `entries.${i}.`) : own;
+    const typed = this.places ? await this.places.normalizeAll(own, userId, (i) => `entries.${i}.`) : own;
     assertMonthlyEntries(planMonth, typed, userId);
     const lastDay = lastDayOf(typed, monthRange(planMonth).to);
     const off = await this.offDays.byDate(userId, monthRange(planMonth).from, lastDay);

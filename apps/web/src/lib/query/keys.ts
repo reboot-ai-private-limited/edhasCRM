@@ -11,6 +11,24 @@ import { getFinancialYear } from '../financial-year';
 const fy = () => getFinancialYear() ?? 'current';
 
 export const keys = {
+  incentives: {
+    all: () => ['incentives', fy()] as const,
+    eligible: () => [...keys.incentives.all(), 'eligible'] as const,
+    records: () => [...keys.incentives.all(), 'records'] as const,
+    slabs: () => [...keys.incentives.all(), 'slabs'] as const,
+  },
+  purchases: {
+    all: () => ['purchases', fy()] as const,
+    list: (query: object) => [...keys.purchases.all(), 'list', query] as const,
+    detail: (id: string) => [...keys.purchases.all(), 'detail', id] as const,
+    suppliers: () => [...keys.purchases.all(), 'suppliers'] as const,
+    defaults: () => [...keys.purchases.all(), 'defaults'] as const,
+    batches: () => [...keys.purchases.all(), 'batches'] as const,
+    company: (query: object) => [...keys.purchases.all(), 'company', query] as const,
+    expenses: (query: object) => [...keys.purchases.all(), 'expenses', query] as const,
+    report: (query: object) => [...keys.purchases.all(), 'report', query] as const,
+    invoiceProfit: (orderId: string) => [...keys.purchases.all(), 'invoiceProfit', orderId] as const,
+  },
   approvals: {
     all: () => ['approvals', fy()] as const,
     inbox: (query: object) => [...keys.approvals.all(), 'inbox', query] as const,

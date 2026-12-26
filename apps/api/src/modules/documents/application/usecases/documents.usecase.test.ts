@@ -51,4 +51,13 @@ describe('company documents', () => {
     expect(t.rows).toEqual([]);
     await expect(t.remove.execute('d1')).rejects.toMatchObject({ statusCode: 404 });
   });
+
+  it('shows a letter as Other to an older phone, and as itself when the phone asks for all categories', async () => {
+    const t = build();
+    await t.upload.execute('admin', { title: 'Transfer', category: 'TRANSFER_LETTER', userIds: ['mr1'], file: PDF });
+    const mr = { id: 'mr1', role: 'FIELD' };
+    expect((await t.list.execute(mr))[0]!.category).toBe('OTHER');
+    expect((await t.list.execute(mr, true))[0]!.category).toBe('TRANSFER_LETTER');
+    expect((await t.list.execute({ id: 'admin', role: 'ADMIN' }))[0]!.category).toBe('TRANSFER_LETTER');
+  });
 });

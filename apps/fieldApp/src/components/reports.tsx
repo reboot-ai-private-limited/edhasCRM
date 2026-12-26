@@ -3,15 +3,19 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { Spacing, type Accent } from '@/constants/theme';
+import { usePlaces } from '@/hooks/use-places';
 import { useTheme } from '@/hooks/use-theme';
+import type { TerritorySnapshot } from '@/types/sync';
 import { apiGet } from '@/lib/api';
 import { STATUS_LABEL, statusLabel, type ApprovalStatus } from '@/lib/approvals';
 import { formatRupees } from '@/lib/money';
 import { getMyTaDaDays, getMyTaDaYear, type TaDaDay } from '@/lib/my-reports';
 import { getRejectionReason, workingTypeLabel, type DailyPlanDetail, type MonthlyPlanDetail } from '@/lib/planning';
+import { dayWhere } from '@/lib/places';
 import { useSessionUser } from '@/lib/session';
 import { downloadMonthlyWorkReport, downloadTourPlan } from '@/lib/work-reports';
 import { rupees } from '@/lib/xlsx';
+import { useCachedSource } from '@/offline/cache';
 import { useCachedFetch } from '@/offline/cached-fetch';
 import { datesInMonth, prettyDay, prettyMonth } from '@/offline/day';
 
@@ -147,7 +151,7 @@ export function PlansReport({ month, year }: { month: string; year: number }) {
           <ReportRow
             key={d.planDate}
             title={prettyDay(d.planDate)}
-            subtitle={`${workingTypeLabel(d.workingType)}${d.doctors?.length ? ` · ${plural(d.doctors.length, 'doctor')}` : ''}`}
+            subtitle={`${workingTypeLabel(d.workingType)}${dayWhere(d) ? ` · ${dayWhere(d)}` : ''}${d.doctors?.length ? ` · ${plural(d.doctors.length, 'doctor')}` : ''}`}
             pill={{ text: planStatusText(d.status), accent: STATUS_ACCENT[d.status] ?? 'slate' }}
             onPress={() => router.push({ pathname: '/daily-plan-detail', params: { date: d.planDate } })}
           />
@@ -156,8 +160,8 @@ export function PlansReport({ month, year }: { month: string; year: number }) {
         sheet={() => ({
           sheet: `Daily plans ${month}`,
           title: `${me?.name ?? ''} · Daily plans · ${prettyMonth(month)}`,
-          header: ['Date', 'Working type', 'Doctors', 'Status', 'Remarks'],
-          rows: days.map((d) => [d.planDate, workingTypeLabel(d.workingType), d.doctors?.length ?? 0, planStatusText(d.status), d.remarks ?? '']),
+          header: ['Date', 'Working type', 'Places', 'Doctors', 'Status', 'Remarks'],
+          rows: days.map((d) => [d.planDate, workingTypeLabel(d.workingType), dayWhere(d) ?? '', d.doctors?.length ?? 0, planStatusText(d.status), d.remarks ?? '']),
           totals: ['Days planned', days.length],
         })}
       />
@@ -178,6 +182,12 @@ export function ExpensesReport({ month, year }: { month: string; year: number })
   const yearly = useCachedFetch(`rep-tada-year:${year}`, () => getMyTaDaYear(year));
   const daysData = useCachedFetch(`rep-tada-days:${year}:${month}`, () => getMyTaDaDays(month));
   const figures = yearly.data?.months.find((m) => m.month === month) ?? null;
+  // Where each day went, from its Daily Plan: a route's name says nothing about direction.
+  const { from, to } = bounds(month);
+  const plans = useCachedFetch<DailyPlanDetail[]>(`rep-tpd:${year}:${month}`, () => apiGet<DailyPlanDetail[]>(`/planning/daily?from=${from}&to=${to}`, { auth: true, fy: true }));
+  const territory = useCachedSource<TerritorySnapshot>('territory');
+  usePlaces();
+  const travelOf = new Map((plans.data ?? []).map((p) => [p.planDate, dayWhere(p, territory.data)]));
   const [open, setOpen] = useState<string | null>(null);
 
   const byDate = new Map<string, ExpenseDay>();
@@ -188,7 +198,7 @@ export function ExpensesReport({ month, year }: { month: string; year: number })
     else if (OTHER_TYPES.has(l.type)) d.other += l.amountPaise;
     d.total += l.amountPaise;
     d.paid &&= l.status === 'PAID';
-    d.route ??= l.route?.name ?? null;
+    d.route ??= travelOf.get(l.date) ?? l.route?.name ?? null;
     d.lines.push(l);
     byDate.set(l.date, d);
   }
@@ -242,7 +252,7 @@ export function ExpensesReport({ month, year }: { month: string; year: number })
       sheet={() => ({
         sheet: `Expenses ${month}`,
         title: `${me?.name ?? ''} · Expenses · ${prettyMonth(month)}`,
-        header: ['Date', 'Route', 'TA (₹)', 'DA (₹)', 'Other (₹)', 'Total (₹)', 'Payment'],
+        header: ['Date', 'Travel', 'TA (₹)', 'DA (₹)', 'Other (₹)', 'Total (₹)', 'Payment'],
         rows: days.map((d) => [d.date, d.route ?? '', rupees(d.ta), rupees(d.da), rupees(d.other), rupees(d.total), d.paid ? 'Paid' : 'Not paid']),
         totals: ['Total', '', rupees(sum('ta')), rupees(sum('da')), rupees(sum('other')), rupees(sum('total')), ''],
       })}

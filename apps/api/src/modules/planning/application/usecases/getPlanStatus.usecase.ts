@@ -9,6 +9,13 @@ import { planStatus } from '../planViews.js';
  * past the manager's stage (sign-off B4). `APPROVED` counts too: a top-of-chain submitter, an
  * Admin override and a manager-only workflow all end there without `MANAGER_APPROVED`.
  */
+const placeFields = (p: { fromPlaceId?: string | null | undefined; toPlaceId?: string | null | undefined; workAt?: 'FROM' | 'TO' | null | undefined; returnDay?: boolean | null | undefined }) => ({
+  fromPlaceId: p.fromPlaceId ?? null,
+  toPlaceId: p.toPlaceId ?? null,
+  workAt: p.workAt ?? null,
+  returnDay: p.returnDay ?? null,
+});
+
 export class GetPlanStatusUseCase {
   constructor(
     private readonly dailyPlans: DailyPlanRepositoryPort,
@@ -24,7 +31,7 @@ export class GetPlanStatusUseCase {
   async day(userId: string, planDate: string) {
     const plan = await this.dailyPlans.findByUserAndDate(userId, planDate);
     if (!plan) return null;
-    return { status: planStatus(await this.approvals.getForRecord('DAILY_PLAN', plan.id)), workingType: plan.workingType, dayKind: plan.dayKind, routeIds: [...plan.routeIds], fromPlaceId: plan.fromPlaceId ?? null, toPlaceId: plan.toPlaceId ?? null, workWith: [...plan.workWith], doctorIds: plan.doctors.map((d) => d.doctorId), changedFromMonthly: plan.plannedFrom !== null, remarks: plan.remarks };
+    return { status: planStatus(await this.approvals.getForRecord('DAILY_PLAN', plan.id)), workingType: plan.workingType, dayKind: plan.dayKind, routeIds: [...plan.routeIds], fromPlaceId: plan.fromPlaceId ?? null, toPlaceId: plan.toPlaceId ?? null, workAt: plan.workAt ?? null, returnDay: plan.returnDay ?? null, workWith: [...plan.workWith], doctorIds: plan.doctors.map((d) => d.doctorId), changedFromMonthly: plan.plannedFrom !== null, remarks: plan.remarks };
   }
 
   /** `days` for many people at once (2026-11-27): their plans in one query and the approvals in one more. */
@@ -44,6 +51,7 @@ export class GetPlanStatusUseCase {
           doctorIds: p.doctors.map((d) => d.doctorId),
           remarks: p.remarks,
           changedFromMonthly: p.plannedFrom !== null,
+          ...placeFields(p),
         })),
     }));
   }
@@ -53,7 +61,7 @@ export class GetPlanStatusUseCase {
     userId: string,
     from: string,
     to: string,
-  ): Promise<Array<{ date: string; status: PlanApprovalStatus; workingType: WorkingType; routeIds: string[]; workWith: string[]; doctorIds: string[]; remarks: string | null; changedFromMonthly: boolean }>> {
+  ): Promise<Array<{ date: string; status: PlanApprovalStatus; workingType: WorkingType; routeIds: string[]; workWith: string[]; doctorIds: string[]; remarks: string | null; changedFromMonthly: boolean } & ReturnType<typeof placeFields>>> {
     const plans = await this.dailyPlans.listForUser(userId, from, to);
     // Every plan's approval in one query (2026-11-27), not one each.
     const requests = new Map((plans.length > 0 ? await this.approvals.listForRecords('DAILY_PLAN', plans.map((p) => p.id)) : []).map((r) => [r.recordId, r]));
@@ -67,6 +75,7 @@ export class GetPlanStatusUseCase {
         doctorIds: p.doctors.map((d) => d.doctorId),
         remarks: p.remarks,
         changedFromMonthly: p.plannedFrom !== null,
+        ...placeFields(p),
       })),
     );
   }

@@ -76,4 +76,12 @@ describe('From → To TA/DA, measured against the HQ the employee is based in (2
     expect(calc(J, dhupguri, 'J', route('r', '45'), { workingType: 'DOCTOR_CAMPAIGN' })).toEqual(['DA:50000']);
     expect(calc(J, dhupguri, 'J', route('r', '45'), { workingType: 'STRIKE' })).toEqual([]);
   });
+
+  it('an onward side trip from an out-station town pays there and back, with out-station DA (2026-12-08)', () => {
+    const z = place('ukhra', 'S', 'EX_STATION');
+    expect(calc(S, z, 'J', route('r', '30'), { onwardSideTrip: true })).toEqual(['TA:18000', 'DA:50000']);
+    expect(calc(S, z, 'J', route('r', '30'))).toEqual(['TA:9000', 'DA:50000']);
+    expect(calc(S, z, 'J', route('r', '130'), { onwardSideTrip: true })).toEqual(['TA:60000', 'DA:50000']);
+    expect(calc(S, z, 'J', route('r', '30', { taFixedPaise: 7000 }), { onwardSideTrip: true })).toEqual(['TA:7000', 'DA:50000']);
+  });
 });

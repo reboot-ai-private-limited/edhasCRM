@@ -77,6 +77,27 @@ describe('Doctor Services', () => {
   });
 });
 
+describe('Doctor Service paged list', () => {
+  it('filters by month and employee, pages the result, and leaves the bare list alone', async () => {
+    const kit = faKit();
+    await kit.submitService.execute(REC, svc, new Tx());
+    const base = kit.services.rows[0]!;
+    kit.services.rows.push(
+      { ...base, id: 's2', userId: 'mr2', createdAt: new Date('2026-11-10T04:00:00Z') },
+      { ...base, id: 's3', userId: 'mr1', createdAt: new Date('2026-11-12T04:00:00Z') },
+    );
+    const list = new ListDoctorServicesUseCase(kit.services, kit.approvals, kit.fmd, undefined, undefined, async () => (d: Date) => d.toISOString().slice(0, 10));
+    const admin = { id: 'admin', role: 'ADMIN' as const };
+    const nov = await list.page(admin, { from: '2026-11-01', to: '2026-11-30' }, { page: 1, pageSize: 10 });
+    expect(nov.items.map((s) => s.id).sort()).toEqual(['s2', 's3']);
+    expect(nov.total).toBe(2);
+    expect((await list.page(admin, { userId: 'mr1' }, { page: 1, pageSize: 10 })).total).toBe(2);
+    const p2 = await list.page(admin, {}, { page: 2, pageSize: 2 });
+    expect([p2.items.length, p2.total, p2.totalPages]).toEqual([1, 3, 2]);
+    expect((await list.execute(admin, {})).length).toBe(3);
+  });
+});
+
 describe('Doctor Service made-by', () => {
   it('names who made each service, the MR or the Admin, with their code', async () => {
     const kit = faKit();

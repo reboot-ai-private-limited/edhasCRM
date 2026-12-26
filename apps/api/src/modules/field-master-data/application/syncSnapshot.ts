@@ -91,6 +91,7 @@ export function makeFieldMasterDataSource(deps: {
           dateOfBirth: d.dateOfBirth,
           anniversary: d.anniversary,
           visitFrequency: d.visitFrequency,
+          mrfLakhs: d.mrfLakhs ?? null,
           location: d.location,
         })),
         pendingDoctors: await Promise.all(
@@ -120,7 +121,7 @@ export function makeFieldMasterDataSource(deps: {
           location: d.location,
         })),
         specialties: specialties.map((s) => s.name),
-        products: byId(products).map((p) => ({ id: p.id, name: p.name, sku: p.sku, category: p.category, composition: p.composition, type: p.type, packSize: p.packSize, ptsPaise: p.ptsPaise, ptrPaise: p.ptrPaise, mrpPaise: p.mrpPaise, gstPercent: p.gstPercent, division: p.division })),
+        products: byId(products).map((p) => ({ id: p.id, name: p.name, sku: p.sku, category: p.category, composition: p.composition, type: p.type, packSize: p.packSize, shortName: p.shortName ?? null, ptsPaise: p.ptsPaise, ptrPaise: p.ptrPaise, mrpPaise: p.mrpPaise, gstPercent: p.gstPercent, division: p.division })),
         // Samples are the employee's own credit now (2026-11): no per-doctor allocation goes to the phone. The key stays (empty) so an older build still parses the snapshot.
         sampleAllocations: [],
       };

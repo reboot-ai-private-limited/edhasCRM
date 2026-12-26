@@ -2,6 +2,7 @@ import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { useState } from 'react';
 
 import { FyBanner } from '@/components/fy-banner';
+import { DoctorSalesReportView } from '@/components/doctor-sales-report';
 import { MonthStepper } from '@/components/month-stepper';
 import { Notice } from '@/components/notice';
 import { ReportList, ReportRow } from '@/components/report-kit';
@@ -33,7 +34,7 @@ import type { FieldMasterDataSnapshot } from '@/types/sync';
  * the rows shown. The month and the financial year follow the Reports tab and can be changed here.
  */
 
-type Kind = 'orders' | 'leave' | 'gifts' | 'services' | 'samples' | 'visits' | 'targets' | 'secondary';
+type Kind = 'orders' | 'leave' | 'gifts' | 'services' | 'samples' | 'visits' | 'targets' | 'secondary' | 'doctor-sales';
 const TITLES: Record<Kind, { title: string; subtitle: string }> = {
   orders: { title: 'Orders', subtitle: 'Your orders this month' },
   leave: { title: 'Leave', subtitle: 'Your leave touching this month' },
@@ -43,6 +44,7 @@ const TITLES: Record<Kind, { title: string; subtitle: string }> = {
   visits: { title: 'Doctor visits', subtitle: 'Visits made against each doctor’s target' },
   targets: { title: 'Targets', subtitle: 'Your sales target and achievement' },
   secondary: { title: 'Secondary sales', subtitle: 'Units and value by distributor' },
+  'doctor-sales': { title: 'Doctor-wise sales', subtitle: 'Sales and money spent by doctor' },
 };
 
 const inMonth = (iso: string | null | undefined, month: string) => !!iso && iso.slice(0, 7) === month;
@@ -290,7 +292,13 @@ function SecondaryReport({ month, year }: Props) {
   );
 }
 
+function DoctorSales({ month }: Props) {
+  const me = useSessionUser();
+  return <DoctorSalesReportView userId={me?.id ?? ''} month={month} personName={me?.name ?? 'Me'} />;
+}
+
 const REPORTS: Record<Kind, (p: Props) => React.JSX.Element> = {
+  'doctor-sales': DoctorSales,
   orders: OrdersReport,
   leave: LeaveReport,
   gifts: GiftsReport,

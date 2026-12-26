@@ -1,3 +1,5 @@
+import type { DoctorSalesMonthDto } from '@edhas/contracts';
+import type { DoctorCostPort, DoctorSaleLine } from './domain/doctorSales.js';
 import type { Order, OrderStatus } from './domain/order.entity.js';
 import type { MonthlyStock, Outlet } from './domain/monthlyStock.entity.js';
 import type { DistributorOrderSum, UserOrderSum } from './domain/order.repository.port.js';
@@ -16,6 +18,19 @@ export type { UserOrderSum } from './domain/order.repository.port.js';
 export type { DistributorHistory } from './domain/distributorHistory.port.js';
 export type { StockStatement } from './domain/stockStatement.entity.js';
 export type { MissingStockRow } from './application/usecases/readMonthlyStock.usecase.js';
+
+export interface DeliveredLine {
+  orderId: string;
+  invoiceNumber: string | null;
+  date: string;
+  distributorId: string;
+  userId: string;
+  productId: string;
+  batchNo: string | null;
+  expiry: string | null;
+  units: number;
+  salesPaise: number;
+}
 
 /** The only thing another module may import from `sales/`. Months are `YYYY-MM`. Grows on demand (Orders, reports). */
 export interface SalesPublicContract {
@@ -41,6 +56,11 @@ export interface SalesPublicContract {
   listStockRange(filter: { fromMonth: string; toMonth: string; outletType: Outlet['type']; outletId?: string; productId?: string; limit?: number }): Promise<MonthlyStock[]>;
   /** MRs' **approved** secondary stock rows (opening / primary / issued, in units) over a range of months, at most `limit` (default 50000); a draft, sent or rejected row never appears. */
   listSecondaryLines(filter: { fromMonth: string; toMonth: string; userIds?: string[]; distributorId?: string; productId?: string; limit?: number }): Promise<SecondaryStockLine[]>;
+  /** One MR's month of doctor-wise sales as the office reads it (2026-12-08). */
+  readDoctorMonth(userId: string, month: string): Promise<DoctorSalesMonthDto>;
+  /** Doctor-wise sale lines over a range of months; approved only unless `statuses` says otherwise. */
+  listDoctorSales(filter: { fromMonth: string; toMonth: string; userIds?: string[]; doctorId?: string; statuses?: Array<'PENDING' | 'APPROVED'> }): Promise<DoctorSaleLine[]>;
+  listDoctorCosts(doctorIds: string[]): ReturnType<DoctorCostPort['list']>;
   /** Managers' **approved** month snapshots (team secondary sales) over a range of months, at most `limit` (default 50000); `statuses` lists others too, for a status chip. */
   listSecondaryRollups(filter: { fromMonth: string; toMonth: string; userIds?: string[]; statuses?: Array<'DRAFT' | 'PENDING' | 'APPROVED' | 'REJECTED'>; limit?: number }): Promise<SecondaryRollup[]>;
   /** Employees' Done orders **to distributors** by month, employee and product — an employee's primary. `from`–`to` are dates, both inclusive. */
@@ -49,6 +69,8 @@ export interface SalesPublicContract {
   listEmployeeSales(filter: { fromMonth: string; toMonth: string; userIds?: string[]; productId?: string; limit?: number }): Promise<EmployeeSale[]>;
   /** One order by id, anyone's; `null` when there is none. */
   getOrder(orderId: string): Promise<Order | null>;
+  /** Every delivered line of every Done distributor order, dated as its invoice is: what profit is worked out on. */
+  listDeliveredLines(): Promise<DeliveredLine[]>;
   /** Outlets with no stock count for the month, by MR — for everyone (Admin's view), or only the active field employees among `userIds`. */
   listMissingStock(month: string, userIds?: string[]): Promise<MissingStockRow[]>;
   /** Where each of these employees' secondary for the month stands (`NOT_ENTERED` when they entered none); every id asked for is answered, in the order given. */

@@ -85,8 +85,17 @@ export const monthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Use a mo
 export const listExpensePayoutsQuerySchema = z.object({ month: monthSchema });
 export const payExpensesBodySchema = z.object({ month: monthSchema, userIds: z.array(objectIdSchema).min(1).max(1000).optional() });
 
-export const listServicesQuerySchema = z.object({ userId: objectIdSchema.optional(), doctorId: objectIdSchema.optional(), scope: z.enum(['mine', 'team']).optional() });
 const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Must be a date like 2026-11-19.');
+/** Without `page` the reply is the bare array (the phone's contract); with it, a page of the filtered list (2026-12-10). */
+export const listServicesQuerySchema = z.object({
+  userId: objectIdSchema.optional(),
+  doctorId: objectIdSchema.optional(),
+  scope: z.enum(['mine', 'team']).optional(),
+  from: isoDay.optional(),
+  to: isoDay.optional(),
+  page: z.coerce.number().int().positive().optional(),
+  pageSize: z.coerce.number().int().positive().max(100).default(20),
+});
 /** The totals and the Excel download share one filter: who (scope), which doctor, and the business dates the requests were made between. */
 export const serviceSummaryQuerySchema = z.object({ userId: objectIdSchema.optional(), doctorId: objectIdSchema.optional(), scope: z.enum(['mine', 'team']).optional(), from: isoDay.optional(), to: isoDay.optional() });
 // ---- Sample and LBL requests (2026-11) -----------------------------------------------------------

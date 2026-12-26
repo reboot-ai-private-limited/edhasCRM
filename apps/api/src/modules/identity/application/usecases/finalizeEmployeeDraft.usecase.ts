@@ -79,6 +79,9 @@ export class FinalizeEmployeeDraftUseCase {
     const { data } = draft;
 
     const designations = await this.designations.list();
+    const office = data.office;
+    // Refused before anything is made, so an HR cannot leave a half-created office login behind.
+    if (office && actor.role !== 'ADMIN') throw AppError.forbidden('Only an Admin can add office staff.');
     const top = isTopDesignation(data.work?.designationId ?? null, designations);
     const designation = designations.find((d) => d.id === data.work?.designationId)?.name;
     // Every designation is based in exactly one HQ (decision-log 2026-11-26): the first one named. Routes come from that HQ, so none are
@@ -121,32 +124,38 @@ export class FinalizeEmployeeDraftUseCase {
           endDate: date(row.endDate),
         })),
       },
-      bankDetails: {
-        bankName: data.bank?.bankName as string,
-        ifsc: data.bank?.ifsc as string,
-        accountNumber: data.bank?.accountNumber as string,
-        accountHolderName: data.bank?.accountHolderName as string,
-        branchName: data.bank?.branchName ?? null,
-      },
-      designationId: data.work?.designationId as string,
-      payBandId: data.compensation?.payBandId as string,
-      ...(!top && data.work?.managerId ? { managerId: data.work.managerId } : {}),
-    });
+      ...(data.bank?.accountNumber && {
+        bankDetails: {
+          bankName: data.bank.bankName as string,
+          ifsc: data.bank.ifsc as string,
+          accountNumber: data.bank.accountNumber,
+          accountHolderName: data.bank.accountHolderName as string,
+          branchName: data.bank.branchName ?? null,
+        },
+      }),
+      ...(office
+        ? { onPayroll: office.onPayroll ?? false, jobTitle: office.jobTitle ?? null }
+        : {
+            designationId: data.work?.designationId as string,
+            payBandId: data.compensation?.payBandId as string,
+            ...(!top && data.work?.managerId ? { managerId: data.work.managerId } : {}),
+          }),
+    }, actor);
 
     // The photo file stays where it is; only the reference moves to the new employee.
     if (data.photo) await this.profiles.upsert(userId, { photo: data.photo });
 
-    if (hqId) {
+    if (hqId && !office) {
       await this.assignHq()(userId, hqId, actor.id);
       await this.assignCoverage()(userId, { hqIds: [hqId], zoneIds: [] }, actor.id);
     }
 
-    const ctc = data.compensation?.ctcAnnualPaise;
+    const ctc = office && !office.onPayroll ? undefined : data.compensation?.ctcAnnualPaise;
     if (ctc && !(await this.ctcAssignments.findEffective(userId, FAR_FUTURE))) {
       const effectiveFrom =
         data.compensation?.effectiveFrom ?? data.personal?.dateOfJoining?.slice(0, 7) ?? (await this.currentMonth());
       const structure = data.compensation?.structure;
-      await this.assignCtc.execute(userId, { ctcAnnualPaise: ctc, effectiveFrom, reason: 'Onboarding', ...(structure && { structure }) }, actor.id);
+      await this.assignCtc.execute(userId, { ctcAnnualPaise: ctc, effectiveFrom, reason: 'Onboarding', ...(structure && { structure }) }, actor);
     }
 
     await this.drafts.delete(draftId);
@@ -167,10 +176,13 @@ export class FinalizeEmployeeDraftUseCase {
       }
     }
 
-    const employeeCode = await this.codes.next();
+    const office = draft.data.office;
+    const role = office?.role ?? 'FIELD';
+    const employeeCode = await this.codes.next(role);
     const created = await this.createUser.execute(actor.role, {
-      role: 'FIELD',
+      role,
       employeeCode,
+      ...(office?.email && { email: office.email }),
       name: draft.data.personal?.name as string,
       password,
       phone: draft.data.personal?.mobileNumber as string,

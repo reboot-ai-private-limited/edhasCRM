@@ -21,6 +21,8 @@ export interface AccessTokenPayload {
   sub: string;
   role: RoleName;
   employeeCode: string;
+  /** The device this sign-in is on (2026-12-08), so one phone can be refused at once. Absent on older tokens. */
+  did?: string;
   iat: number;
   exp: number;
 }

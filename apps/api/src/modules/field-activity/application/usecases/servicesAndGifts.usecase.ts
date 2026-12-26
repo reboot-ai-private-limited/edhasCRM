@@ -1,4 +1,5 @@
 import { AppError } from '@/shared/errors/AppError.js';
+import { buildPaginatedResult, toSkipLimit, type PaginatedResult } from '@/shared/http/pagination.js';
 import { appEvents } from '@/shared/events/appEvents.js';
 import type { TransactionContext } from '@/shared/db/transaction.port.js';
 import type { Paise } from '@/shared/money/paise.js';
@@ -70,6 +71,8 @@ export class CreateAdminDoctorServiceUseCase {
 
 export interface DoctorServiceView extends DoctorService {
   doctorName: string;
+  /** The doctor's place by name (2026-12-08); empty with no place. */
+  doctorPlace?: string;
   /** Who the service is tied to (the requester), named — for a manager reading the team's list. */
   userName?: string;
   /** Who made it (the MR who asked, or the Admin who recorded it): name, employee code and designation id. */
@@ -81,12 +84,17 @@ export interface DoctorServiceView extends DoctorService {
   awaitingDone: boolean;
 }
 
-async function toServiceView(approvals: ApprovalsPort, master: FieldMasterDataPort, s: DoctorService): Promise<DoctorServiceView> {
+/** The name of a doctor's area (their place), given the place's id. */
+export type AreaOf = (placeId: string | null | undefined) => Promise<string>;
+
+async function toServiceView(approvals: ApprovalsPort, master: FieldMasterDataPort, s: DoctorService, areaOf?: AreaOf): Promise<DoctorServiceView> {
+  const doctor = await master.getDoctor(s.doctorId);
   const request = s.origin === 'ADMIN' ? null : await approvals.getForRecord(DOCTOR_SERVICE_KIND, s.id);
   const status = s.origin === 'ADMIN' ? 'APPROVED' : (request?.status ?? 'DRAFT');
   return {
     ...s,
-    doctorName: (await master.getDoctor(s.doctorId))?.name ?? '',
+    doctorName: doctor?.name ?? '',
+    ...(areaOf && { doctorPlace: await areaOf(doctor?.placeId) }),
     status,
     approval: request && { requestId: request.id, cycle: request.cycle },
     awaitingDone: status === 'APPROVED' && !s.doneAt,
@@ -113,9 +121,11 @@ export class ListDoctorServicesUseCase {
     private readonly approvals: ApprovalsPort,
     private readonly master: FieldMasterDataPort,
     private readonly users?: UserDirectoryPort,
+    private readonly areaOf?: AreaOf,
+    private readonly dateConverter?: () => Promise<(instant: Date) => string>,
   ) {}
 
-  async execute(actor: Actor, filter: { userId?: string | undefined; doctorId?: string | undefined; scope?: 'mine' | 'team' | undefined }, limit = 200): Promise<DoctorServiceView[]> {
+  private async scopeOf(actor: Actor, filter: { userId?: string | undefined; doctorId?: string | undefined; scope?: 'mine' | 'team' | undefined }) {
     const admin = actor.role === 'ADMIN' || actor.role === 'ACCOUNTANT';
     const doctor = filter.doctorId ? { doctorId: filter.doctorId } : {};
     let team: string[] | null = null;
@@ -123,12 +133,41 @@ export class ListDoctorServicesUseCase {
       const below = await this.users.getDownline(actor.id);
       if (below.length > 0) team = [actor.id, ...below.map((u) => u.id)];
     }
-    const scope = admin ? { ...(filter.userId && { userId: filter.userId }), ...doctor } : team ? { userIds: team, ...doctor } : { userId: actor.id, ...doctor };
-    const rows = await this.services.list(scope, limit);
-    const views = await withMadeBy(await Promise.all(rows.map((s) => toServiceView(this.approvals, this.master, s))), this.users);
+    // `userId` narrows a manager's team view to one person of it (never beyond the team).
+    const narrowed = team && filter.userId && team.includes(filter.userId) ? [filter.userId] : team;
+    const scope = admin ? { ...(filter.userId && { userId: filter.userId }), ...doctor } : narrowed ? { userIds: narrowed, ...doctor } : { userId: actor.id, ...doctor };
+    return { scope, team: narrowed };
+  }
+
+  private async present(rows: DoctorService[], team: string[] | null): Promise<DoctorServiceView[]> {
+    const views = await withMadeBy(await Promise.all(rows.map((s) => toServiceView(this.approvals, this.master, s, this.areaOf))), this.users);
     if (!team || !this.users) return views;
     const names = new Map((await this.users.getUserSummaries([...new Set(rows.map((r) => r.userId))])).map((u) => [u.id, u.name]));
     return views.map((v) => ({ ...v, userName: names.get(v.userId) ?? '' }));
+  }
+
+  async execute(actor: Actor, filter: { userId?: string | undefined; doctorId?: string | undefined; scope?: 'mine' | 'team' | undefined }, limit = 200): Promise<DoctorServiceView[]> {
+    const { scope, team } = await this.scopeOf(actor, filter);
+    return this.present(await this.services.list(scope, limit), team);
+  }
+
+  /** The same list, narrowed to requests made from/to a business date, one page at a time (newest first). Only the page's rows are built into views. */
+  async page(
+    actor: Actor,
+    filter: { userId?: string | undefined; doctorId?: string | undefined; scope?: 'mine' | 'team' | undefined; from?: string | undefined; to?: string | undefined },
+    paging: { page: number; pageSize: number },
+  ): Promise<PaginatedResult<DoctorServiceView>> {
+    const { scope, team } = await this.scopeOf(actor, filter);
+    let rows = await this.services.list(scope, 5000);
+    if ((filter.from || filter.to) && this.dateConverter) {
+      const dateOf = await this.dateConverter();
+      rows = rows.filter((s) => {
+        const day = dateOf(s.createdAt);
+        return (!filter.from || day >= filter.from) && (!filter.to || day <= filter.to);
+      });
+    }
+    const { skip, limit } = toSkipLimit(paging);
+    return buildPaginatedResult(await this.present(rows.slice(skip, skip + limit), team), rows.length, paging);
   }
 }
 
@@ -171,6 +210,7 @@ export class GetDoctorServiceUseCase {
     private readonly approvals: ApprovalsPort,
     private readonly master: FieldMasterDataPort,
     private readonly users?: UserDirectoryPort,
+    private readonly areaOf?: AreaOf,
   ) {}
 
   async execute(actor: Actor, id: string): Promise<DoctorServiceView> {
@@ -179,7 +219,7 @@ export class GetDoctorServiceUseCase {
     // A manager above the MR the service is tied to reads it too (it is in their Approvals, and on their Services page).
     const above = !privileged && !!service && service.userId !== actor.id && !!this.users && (await this.users.getManagerChain(service.userId)).some((m) => m.id === actor.id);
     if (!service || (!privileged && service.userId !== actor.id && !above)) throw AppError.notFound('No such doctor service.');
-    const [view] = await withMadeBy([await toServiceView(this.approvals, this.master, service)], this.users) as [DoctorServiceView];
+    const [view] = await withMadeBy([await toServiceView(this.approvals, this.master, service, this.areaOf)], this.users) as [DoctorServiceView];
     if (!this.users || service.userId === actor.id) return view;
     return { ...view, userName: (await this.users.findUserSummary(service.userId))?.name ?? '' };
   }
@@ -195,16 +235,17 @@ export class MarkDoctorServiceDoneUseCase {
     private readonly approvals: ApprovalsPort,
     private readonly master: FieldMasterDataPort,
     private readonly now: () => Date = () => new Date(),
+    private readonly areaOf?: AreaOf,
   ) {}
 
   async execute(actorId: string, id: string): Promise<DoctorServiceView> {
     const service = await this.services.findById(id);
     if (!service) throw AppError.notFound('No such doctor service.');
-    const view = await toServiceView(this.approvals, this.master, service);
+    const view = await toServiceView(this.approvals, this.master, service, this.areaOf);
     if (view.status !== 'APPROVED') throw AppError.conflict('This service is not approved yet, so it cannot be marked done.');
     if (service.doneAt) throw AppError.conflict('This service is already marked done.');
     if (!(await this.services.markDone(id, actorId, this.now()))) throw AppError.conflict('This service is already marked done.');
-    return toServiceView(this.approvals, this.master, (await this.services.findById(id)) ?? service);
+    return toServiceView(this.approvals, this.master, (await this.services.findById(id)) ?? service, this.areaOf);
   }
 }
 
@@ -312,13 +353,14 @@ export class ListGiftsUseCase {
     private readonly gifts: DoctorGiftRepositoryPort,
     private readonly master: FieldMasterDataPort,
     private readonly users?: UserDirectoryPort,
+    private readonly areaOf?: AreaOf,
   ) {}
 
   async execute(
     actor: Actor,
     filter: { status?: DoctorGift['status'] | undefined; scope?: 'mine' | 'team' | undefined; notGiven?: boolean | undefined; userId?: string | undefined },
     limit = 200,
-  ): Promise<Array<DoctorGift & { doctorName: string; userId?: string; userName?: string; requestedByName?: string; madeBy?: { name: string; employeeCode: string; designationId: string | null } }>> {
+  ): Promise<Array<DoctorGift & { doctorName: string; doctorPlace?: string; userId?: string; userName?: string; requestedByName?: string; madeBy?: { name: string; employeeCode: string; designationId: string | null } }>> {
     // "Not given yet" = asked for and waiting for an answer, plus accepted and still to hand over.
     const status = filter.notGiven ? { statuses: ['REQUESTED', 'PENDING'] as DoctorGift['status'][] } : filter.status ? { status: filter.status } : {};
     if (actor.role === 'ADMIN' || actor.role === 'ACCOUNTANT') return this.named(await this.gifts.list(status, limit));
@@ -345,9 +387,11 @@ export class ListGiftsUseCase {
       rows.map(async (g) => {
         const m = people.get(maker(g));
         const asker = g.requestedBy ? people.get(g.requestedBy) : undefined;
+        const doctor = await this.master.getDoctor(g.doctorId);
         return {
           ...g,
-          doctorName: (await this.master.getDoctor(g.doctorId))?.name ?? '',
+          doctorName: doctor?.name ?? '',
+          ...(this.areaOf && { doctorPlace: await this.areaOf(doctor?.placeId) }),
           ...(asker ? { requestedByName: asker.name } : {}),
           ...(m ? { madeBy: { name: m.name, employeeCode: m.employeeCode, designationId: m.designationId ?? null } } : {}),
         };
@@ -363,12 +407,13 @@ export class ListServicesForDoctorsUseCase {
     private readonly approvals: ApprovalsPort,
     private readonly master: FieldMasterDataPort,
     private readonly users: UserDirectoryPort,
+    private readonly areaOf?: AreaOf,
   ) {}
 
   async execute(doctorIds: string[], limit = 2000): Promise<DoctorServiceView[]> {
     if (doctorIds.length === 0) return [];
     const rows = await this.services.list({ doctorIds }, limit);
-    const views = await Promise.all(rows.map((s) => toServiceView(this.approvals, this.master, s)));
+    const views = await Promise.all(rows.map((s) => toServiceView(this.approvals, this.master, s, this.areaOf)));
     const names = new Map((await this.users.getUserSummaries([...new Set(rows.map((r) => r.userId))])).map((u) => [u.id, u.name]));
     return views.map((v) => ({ ...v, userName: names.get(v.userId) ?? '' }));
   }

@@ -38,6 +38,7 @@ import { AddressStep } from './onboarding/AddressStep';
 import { BankStep } from './onboarding/BankStep';
 import { CompensationStep } from './onboarding/CompensationStep';
 import { CredentialsCard } from './onboarding/CredentialsCard';
+import { OfficeWorkStep } from './onboarding/OfficeWorkStep';
 import { PersonalStep } from './onboarding/PersonalStep';
 import { PhotoPicker } from './PhotoPicker';
 import { ReviewStep } from './onboarding/ReviewStep';
@@ -60,7 +61,9 @@ export function EmployeeOnboardingScreen() {
   const loaded = useEmployeeDraft(draftParam);
   const save = useSaveEmployeeDraft();
 
-  const [form, setForm] = useState<WizardForm>(EMPTY_FORM);
+  // `?kind=office` starts an office account; a resumed draft says for itself.
+  const blank: WizardForm = { ...EMPTY_FORM, office: params.get('kind') === 'office' };
+  const [form, setForm] = useState<WizardForm>(blank);
   const [step, setStep] = useState<StepKey>('personal');
   const [draftId, setDraftId] = useState<string | null>(draftParam);
   const [tried, setTried] = useState<ReadonlySet<StepKey>>(new Set());
@@ -130,7 +133,7 @@ export function EmployeeOnboardingScreen() {
       if (!draftId) {
         filledFrom.current = saved.id;
         setDraftId(saved.id);
-        router.replace(`/employees/new?draft=${saved.id}`, { scroll: false });
+        router.replace(`/employees/new?draft=${saved.id}${form.office ? '&kind=office' : ''}`, { scroll: false });
       }
       if (pendingPhoto) {
         const file = pendingPhoto;
@@ -209,13 +212,13 @@ export function EmployeeOnboardingScreen() {
           // A clean slate: the new form, not the one just created.
           filledFrom.current = null;
           setResult(null);
-          setForm(EMPTY_FORM);
+          setForm({ ...EMPTY_FORM, office: form.office });
           setDraftId(null);
           setPhotoUrl(null);
           setPendingPhoto(null);
           setTried(new Set());
           setStep('personal');
-          router.replace('/employees/new');
+          router.replace(form.office ? '/employees/new?kind=office' : '/employees/new');
         }}
       />
     );
@@ -225,7 +228,7 @@ export function EmployeeOnboardingScreen() {
   const problems = stepsWithErrors(form, ctx);
   const items = STEPS.map((s, i) => ({
     key: s.key,
-    label: s.label,
+    label: form.office && s.key === 'work' ? 'Role' : s.label,
     optional: !s.required,
     // A step ahead counts as done only if it is required and already valid (a resumed draft); optional ones once passed.
     done:
@@ -243,7 +246,7 @@ export function EmployeeOnboardingScreen() {
           ← Employees
         </Link>
       </p>
-      <h1 className="mb-6 text-2xl font-semibold tracking-tight text-text">New employee</h1>
+      <h1 className="mb-6 text-2xl font-semibold tracking-tight text-text">{form.office ? 'New office staff' : 'New employee'}</h1>
 
       <div className="mb-6">
         <Stepper steps={items} current={step} onSelect={(key) => goTo(key as StepKey)} />
@@ -283,7 +286,8 @@ export function EmployeeOnboardingScreen() {
                 <ExperienceStep form={form} update={update} errors={errors} />
               ) : null}
               {step === 'bank' ? <BankStep form={form} update={update} errors={errors} /> : null}
-              {step === 'work' ? <WorkStep form={form} update={update} errors={errors} /> : null}
+              {step === 'work' && !form.office ? <WorkStep form={form} update={update} errors={errors} /> : null}
+              {step === 'work' && form.office ? <OfficeWorkStep form={form} update={update} errors={errors} /> : null}
               {step === 'compensation' ? (
                 <CompensationStep
                   form={form}

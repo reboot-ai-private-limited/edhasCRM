@@ -34,6 +34,8 @@ export interface EmployeeDraftData {
     permanent?: DraftAddress;
     permanentSameAsPresent?: boolean;
   };
+  /** Present: this draft is for an office account, which has no designation, HQ, manager or pay grade. */
+  office?: { role?: 'ADMIN' | 'HR' | 'ACCOUNTANT'; jobTitle?: string; email?: string; onPayroll?: boolean };
   qualifications?: Array<{ degree?: string; institute?: string; yearOfPassing?: number }>;
   experience?: Array<{ companyName?: string; joiningDate?: string; endDate?: string }>;
   bank?: {
@@ -98,21 +100,29 @@ export function draftGaps(data: EmployeeDraftData): DraftGap[] {
   need('personal', 'name', data.personal?.name);
   need('personal', 'mobileNumber', data.personal?.mobileNumber);
   need('personal', 'guardianName', data.personal?.guardianName);
+  const office = data.office;
   need('personal', 'dateOfBirth', data.personal?.dateOfBirth);
 
   gaps.push(...addressGaps(data.address?.present, 'present'));
   if (!data.address?.permanentSameAsPresent) gaps.push(...addressGaps(data.address?.permanent, 'permanent'));
 
-  need('bank', 'bankName', data.bank?.bankName);
-  need('bank', 'accountNumber', data.bank?.accountNumber);
-  need('bank', 'accountHolderName', data.bank?.accountHolderName);
-  need('bank', 'ifsc', data.bank?.ifsc);
-  need('bank', 'branchName', data.bank?.branchName);
+  // An office account that is not on payroll needs no bank details, but half of them mean nothing.
+  const bankStarted = Object.values(data.bank ?? {}).some((value) => !blank(value));
+  if (!office || office.onPayroll || bankStarted) {
+    need('bank', 'bankName', data.bank?.bankName);
+    need('bank', 'accountNumber', data.bank?.accountNumber);
+    need('bank', 'accountHolderName', data.bank?.accountHolderName);
+    need('bank', 'ifsc', data.bank?.ifsc);
+    need('bank', 'branchName', data.bank?.branchName);
+  }
 
-  need('work', 'designationId', data.work?.designationId);
-  // Which of Zone, HQ and routes are required depends on the designation, so that is checked when the draft is finalised.
-
-  need('compensation', 'payBandId', data.compensation?.payBandId);
+  if (office) {
+    need('work', 'role', office.role);
+  } else {
+    need('work', 'designationId', data.work?.designationId);
+    // Which of Zone, HQ and routes are required depends on the designation, so that is checked when the draft is finalised.
+    need('compensation', 'payBandId', data.compensation?.payBandId);
+  }
 
   // A started row must be whole: half a qualification or a job with no start date means nothing.
   data.qualifications?.forEach((row, index) => {

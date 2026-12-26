@@ -87,10 +87,10 @@ export async function buildDoctorServicesWorkbook(m: DoctorServicesReportModel):
   rq.getCell('A1').font = { bold: true, size: 16, color: { argb: BLUE } };
   rq.getCell('A2').value = m.label;
   rq.getCell('A2').font = { bold: true };
-  head(rq, 4, ['#', 'Date', 'Doctor', 'MR', 'Service', 'Amount (₹)', 'Status', 'Carried out', 'Remarks']);
+  head(rq, 4, ['#', 'Date', 'Doctor', 'MR', 'Service', 'Amount (₹)', 'Status', 'Carried out', 'Remarks', 'Area']);
   m.requests.forEach((s, i) => {
     const r = 5 + i;
-    [i + 1, dayText(s.createdAt), s.doctorName, s.userName ?? '', serviceTypeTitle(s.serviceType), rupees(s.amountPaise), STATUS_TEXT[s.status] ?? s.status, s.doneAt ? dayText(s.doneAt) : '', s.remarks ?? ''].forEach((v, c) => {
+    [i + 1, dayText(s.createdAt), s.doctorName, s.userName ?? '', serviceTypeTitle(s.serviceType), rupees(s.amountPaise), STATUS_TEXT[s.status] ?? s.status, s.doneAt ? dayText(s.doneAt) : '', s.remarks ?? '', s.doctorPlace ?? ''].forEach((v, c) => {
       const cell = rq.getCell(r, c + 1);
       cell.value = v;
       cell.border = THIN;
@@ -111,7 +111,7 @@ export async function buildDoctorServicesWorkbook(m: DoctorServicesReportModel):
     cell.border = THIN;
     if (c === 6) cell.numFmt = MONEY;
   });
-  rq.columns.forEach((c, i) => (c.width = i === 2 || i === 3 ? 26 : i === 8 ? 40 : 15));
+  rq.columns.forEach((c, i) => (c.width = i === 2 || i === 3 || i === 9 ? 26 : i === 8 ? 40 : 15));
   rq.views = [{ state: 'frozen', ySplit: 4 }];
 
   return Buffer.from(await wb.xlsx.writeBuffer());

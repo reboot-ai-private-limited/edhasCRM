@@ -50,6 +50,8 @@ export interface ApprovalKindDefinition {
    * edits and sends again. Other kinds stay with Admin and the roles in `overrideRoles`.
    */
   managerReopen?: boolean;
+  /** `false`: once sent, the submitter cannot pull it back (doctor-wise sales, 2026-12-08). Default: they may until someone acts. */
+  submitterMayWithdraw?: boolean;
   /** What each record is about, for the rows of a list (one batched call per page); a record left out shows by its kind alone. */
   describeRecords?: (recordIds: string[]) => Promise<Map<string, ApprovalSubject>>;
   /**

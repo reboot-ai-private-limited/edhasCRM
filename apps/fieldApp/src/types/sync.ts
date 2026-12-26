@@ -59,6 +59,9 @@ export type PlanningSnapshot = {
     /** Where the day starts and ends (2026-11-26); absent on older days. */
     fromPlaceId?: string | null;
     toPlaceId?: string | null;
+    /** Which end the person works at (2026-12-04); null or absent: the To place. */
+    workAt?: 'FROM' | 'TO' | null;
+    returnDay?: boolean | null;
     /** The doctors to call: the MR's picks. Absent from older servers. */
     doctors?: { doctorId: string }[];
     /** A trip day the server wrote from the Tour Plan's `returnDate`. Absent from older servers. */
@@ -85,6 +88,8 @@ export type PlanningSnapshot = {
       /** Where the day starts and ends (2026-11-26); absent on older days. */
       fromPlaceId?: string | null;
       toPlaceId?: string | null;
+      workAt?: 'FROM' | 'TO' | null;
+      returnDay?: boolean | null;
       remarks: string | null;
       /** On a trip's first day: the day the employee comes back. Absent from older servers. */
       returnDate?: string | null;
@@ -166,6 +171,8 @@ export type FieldMasterDataSnapshot = {
     anniversary?: string | null;
     /** How many visits a month the MR should make (1–4); `null` = no target. */
     visitFrequency?: number | null;
+    /** MRF in lakhs, for information. Absent from older servers. */
+    mrfLakhs?: number | null;
     /** The doctor's photo, or `null` (show initials). Absent from older servers. */
     photoUrl?: string | null;
   }[];
@@ -194,6 +201,7 @@ export type FieldMasterDataSnapshot = {
     name: string;
     sku: string;
     packSize: string | null;
+    shortName?: string | null;
     ptsPaise?: number | null;
     ptrPaise?: number | null;
     mrpPaise?: number | null;

@@ -60,14 +60,13 @@ const placeOrderObject = z.object({
 type OrderLines = Array<{ productId: string; unitPricePaise: number; discount?: unknown }>;
 /** An employee's order (and a synced one) has one line per product. */
 const oneLinePerProduct = (b: { lines: OrderLines }) => new Set(b.lines.map((l) => l.productId)).size === b.lines.length;
-/** The office may split a product across lines, each at its own price or discount; two identical lines are still a mistake. */
-const distinctPricedLines = (b: { lines: OrderLines }) => new Set(b.lines.map((l) => JSON.stringify([l.productId, l.unitPricePaise, l.discount ?? null]))).size === b.lines.length;
+// The office may put a product on several lines, even at the same price and discount (2026-12-10); only an employee's order is one line per product.
 
 /** Body of `POST /sales/orders` and payload of an `ORDER` sync record. */
 export const placeOrderBodySchema = placeOrderObject.refine(oneLinePerProduct, { message: 'A product appears twice.', path: ['lines'] });
 
 /** Body of `POST /sales/orders/on-behalf`: Admin or the Accountant adds an order for a field employee. */
-export const placeOrderForBodySchema = placeOrderObject.extend({ userId: objectIdSchema }).refine(distinctPricedLines, { message: 'A product appears twice at the same price and discount.', path: ['lines'] });
+export const placeOrderForBodySchema = placeOrderObject.extend({ userId: objectIdSchema });
 
 /** Body of `PATCH /sales/orders/:id`: the new lines (replacing the old) and remarks. */
 export const editOrderBodySchema = z
@@ -76,12 +75,26 @@ export const editOrderBodySchema = z
     lines: z.array(orderLineSchema).min(1).max(200),
     /** Discount on the whole order (the office's). */
     discount: discountSchema.nullish(),
-  })
-  .refine(distinctPricedLines, { message: 'A product appears twice at the same price and discount.', path: ['lines'] });
+  });
 
 const invoiceNumberSchema = z.string().trim().min(1, 'Enter the invoice number.').max(30);
 
 /** Body of `PATCH /sales/orders/:id/invoice-number` (Admin or the Accountant): the number for a Done order from before invoices. */
+export const correctBatchesBodySchema = z.object({
+  lines: z
+    .array(
+      z.object({
+        itemIndex: z.number().int().min(0),
+        batches: z
+          .array(z.object({ batchNo: z.string().trim().min(1, 'Enter the batch number.').max(30), expiry: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Expiry must be YYYY-MM.'), quantity: z.number().int().min(1) }))
+          .min(1)
+          .max(20),
+      }),
+    )
+    .min(1)
+    .max(200),
+});
+
 export const setInvoiceNumberBodySchema = z.object({ invoiceNumber: invoiceNumberSchema });
 
 /** Body of `POST /sales/orders/:id/complete` (Admin or the Accountant): the invoice number, and optionally what was supplied and given free, per line. A product left out is supplied in full. */
@@ -181,4 +194,13 @@ export const submitStockCountsBodySchema = z.object({ month: monthSchema });
 /** Whose month of distributor counts, and which month (the caller's own when `userId` is left out is not allowed: say whose). */
 export const stockCountsQuerySchema = z.object({ userId: objectIdSchema, month: monthSchema });
 /** The text fields sent beside the file (multipart): the month, and whose it is (the caller's own when left out). */
-export const secondaryAttachmentBodySchema = z.object({ month: monthSchema, userId: objectIdSchema.optional() });
+export const secondaryAttachmentBodySchema = z.object({ month: monthSchema, userId: objectIdSchema.optional(), scope: z.enum(['DOCTOR']).optional() });
+
+/** Doctor-wise sales: units per doctor and product. */
+const doctorSaleLines = z
+  .array(z.object({ doctorId: objectIdSchema, productId: objectIdSchema, qty: qtySchemaWhole }))
+  .max(5000)
+  .refine((ls) => new Set(ls.map((l) => `${l.doctorId}|${l.productId}`)).size === ls.length, { message: 'A doctor and product appear twice.' });
+export const saveDoctorSalesBodySchema = z.object({ month: monthSchema, lines: doctorSaleLines });
+/** A manager gives a reason of at least 3 characters (checked in the use case); Admin may leave it out. */
+export const editDoctorSalesBodySchema = z.object({ userId: objectIdSchema, month: monthSchema, reason: z.string().trim().max(300).default(''), lines: doctorSaleLines });

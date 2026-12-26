@@ -1,5 +1,6 @@
 import type { InboxRecipientDto } from '@edhas/contracts';
 import type {
+  InboxItemDto,
   InboxSource,
   PaginatedDto,
   SentInboxMessageDto,
@@ -13,6 +14,9 @@ export interface ListSentQuery {
 }
 
 export const inboxApi = {
+  /** The signed-in person's own inbox, newest first. */
+  mine: (token: string, signal?: AbortSignal) => request<PaginatedDto<InboxItemDto>>('/inbox', { token, query: { pageSize: 100 }, signal }),
+  markRead: (token: string, id: string) => request<null>(`/inbox/${id}/read`, { method: 'POST', token, body: {} }),
   /** Admin: what was sent, newest first. */
   sent: (token: string, query: ListSentQuery, signal?: AbortSignal) =>
     request<PaginatedDto<SentInboxMessageDto>>('/inbox/messages', {

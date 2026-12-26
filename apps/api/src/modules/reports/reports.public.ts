@@ -10,4 +10,6 @@ import type { TeamOverviewDto, TeamOverviewInput } from './application/teamOverv
 export interface ReportsPublicContract {
   /** A manager's month at a glance (or Admin's), one row per person in scope — what `GET /reports/team/overview` returns. */
   readTeamOverview(input: TeamOverviewInput): Promise<TeamOverviewDto>;
+  /** An employee's target and achievement over months, as their Targets screen has them, and the months with no approved sales report. */
+  readAchievement(userId: string, fromMonth: string, toMonth: string): Promise<{ targetPaise: number; achievedPaise: number; waitingMonths: string[] }>;
 }

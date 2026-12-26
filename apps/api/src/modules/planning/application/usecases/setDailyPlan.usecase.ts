@@ -3,7 +3,7 @@ import { AppError } from '@/shared/errors/AppError.js';
 import type { ApprovalsPort } from '../../domain/approvals.port.js';
 import type { DailyPlan } from '../../domain/dailyPlan.entity.js';
 import type { DailyPlanRepositoryPort } from '../../domain/dailyPlan.repository.port.js';
-import { isFieldDay, sameDay, type PlanDay, type PlanSource, type WorkingType } from '../../domain/plan.js';
+import { isFieldDay, sameDay, workPlaceOf, type PlanDay, type PlanSource, type WorkingType } from '../../domain/plan.js';
 import type { UserDirectoryPort } from '../../domain/userDirectory.port.js';
 import { leaveDayError } from '../../domain/offDays.js';
 import { assertEditable } from '../assertEditable.js';
@@ -21,7 +21,7 @@ export interface DayInput {
   routeIds?: string[] | undefined;
 }
 
-const bodyOf = (p: PlanDay): PlanDay => ({ workingType: p.workingType, dayKind: p.dayKind, workWith: p.workWith, routeIds: p.routeIds, fromPlaceId: p.fromPlaceId, toPlaceId: p.toPlaceId, remarks: p.remarks });
+const bodyOf = (p: PlanDay): PlanDay => ({ workingType: p.workingType, dayKind: p.dayKind, workWith: p.workWith, routeIds: p.routeIds, fromPlaceId: p.fromPlaceId, toPlaceId: p.toPlaceId, workAt: p.workAt ?? null, returnDay: p.returnDay ?? null, remarks: p.remarks });
 
 /**
  * The owner changes their own Daily Plan for a day — working type, work with and doctors (decision-log 2026-10-14). Any field
@@ -69,9 +69,9 @@ export class SetDailyPlanUseCase {
     // The Monthly Plan's version of the day: kept from the first change, or read off the day while it is still the Monthly Plan's.
     const original = plan.plannedFrom ?? (plan.source === 'MONTHLY' ? bodyOf(plan) : null);
     const routeIds = await this.routesFor(plan, input, field, original);
-    const toPlaceId = field ? ((plan.dayKind !== 'NORMAL' ? plan : (original ?? plan)).toPlaceId ?? null) : null;
-    // A manager works with the people below them whose plan for this day is approved at the same To place (2026-11-27).
-    if (manager && field) await this.assertWorkWithAtPlace(userId, planDate, toPlaceId, input.workWith);
+    const workPlaceId = field ? workPlaceOf(plan.dayKind !== 'NORMAL' ? plan : (original ?? plan)) : null;
+    // A manager works with the people below them whose plan for this day is approved at the same place (2026-11-27; the working place, 2026-12-04).
+    if (manager && field) await this.assertWorkWithAtPlace(userId, planDate, workPlaceId, input.workWith);
 
     // The places are the Tour Plan's too (2026-11-26); a meeting, conference or strike has none.
     const source = plan.dayKind !== 'NORMAL' ? plan : (original ?? plan);
@@ -82,6 +82,8 @@ export class SetDailyPlanUseCase {
       routeIds,
       fromPlaceId: field ? (source.fromPlaceId ?? null) : null,
       toPlaceId: field ? (source.toPlaceId ?? null) : null,
+      workAt: field ? (source.workAt ?? null) : null,
+      returnDay: field ? (source.returnDay ?? null) : null,
       remarks: plan.remarks,
     };
     await this.submitter.validateDays(userId, [{ day, field: '' }]);
@@ -89,8 +91,8 @@ export class SetDailyPlanUseCase {
     const doctors = !field
       ? []
       : manager
-        ? await this.scope.teamDoctors(userId, planDate, day.toPlaceId ?? null, input.workWith)
-        : await this.policy.validate({ userId, planDate, routeIds, toPlaceId: day.toPlaceId }, input.doctorIds, await this.scope.doctorScope(userId, input.workWith));
+        ? await this.scope.teamDoctors(userId, planDate, workPlaceOf(day), input.workWith)
+        : await this.policy.validate({ userId, planDate, routeIds, toPlaceId: day.toPlaceId, fromPlaceId: day.fromPlaceId, workAt: day.workAt }, input.doctorIds, await this.scope.doctorScope(userId, input.workWith));
 
     const origin: { source: PlanSource; plannedFrom: PlanDay | null } =
       // "Works with" is chosen on the day itself (the Tour Plan has none), so it never makes the day "changed from monthly".
@@ -102,9 +104,9 @@ export class SetDailyPlanUseCase {
   }
 
   /** A manager's "Works with" for a day: only people below them whose plan for that day is approved at the same To place. */
-  private async assertWorkWithAtPlace(ownerId: string, planDate: string, toPlaceId: string | null, workWith: string[]): Promise<void> {
+  private async assertWorkWithAtPlace(ownerId: string, planDate: string, workPlaceId: string | null, workWith: string[]): Promise<void> {
     if (workWith.length === 0) return;
-    const allowed = new Set((await this.scope.teamAtPlace(ownerId, planDate, toPlaceId)).map((p) => p.userId));
+    const allowed = new Set((await this.scope.teamAtPlace(ownerId, planDate, workPlaceId)).map((p) => p.userId));
     const unknown = workWith.filter((id) => !allowed.has(id));
     if (unknown.length > 0) {
       throw AppError.badRequest('Pick people whose plan for this day is approved and goes to the same place.', { field: 'workWith', userIds: unknown });

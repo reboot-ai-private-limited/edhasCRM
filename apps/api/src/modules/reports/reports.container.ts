@@ -19,6 +19,7 @@ import { TaDaReport } from './application/taDaReport.js';
 import { MrStockFigures } from './application/mrStockFigures.js';
 import type { WorkingCalendarPort, CallFiguresPort, PlaceNamesPort, LeaveDaysPort, DailyWorkActivityPort, DailyWorkPlanningPort, DoctorNamesPort, ExpenseStatementPort, SecondaryLinesPort, SecondaryRollupsPort, AttendancePort, DesignationLevelsPort, EmployeeSalesPort, StatementsPort, DoctorCallsPort, FieldActivityPort, FieldDaysPort, FieldRosterPort, IdentityPort, ManagerNamePort, MarketingPort, MasterPort, PayrollPort, PlanningPort, PlannedDoctorsPort, TourPlanExportPort, SalesPort, TerritoryPort, ZoneNamePort } from './domain/ports.js';
 import type { ReportsPublicContract } from './reports.public.js';
+import { DoctorSalesReport, type DoctorSalesReportDeps } from './application/doctorSalesReport.js';
 import { makeReportsControllers } from './interface/reports.controller.js';
 import { buildReportsRouter } from './interface/reports.route.js';
 
@@ -33,11 +34,11 @@ export interface ReportsContainer {
  * passed in by the composition root.
  */
 export function buildReportsContainer(
-  identity: IdentityPort & FieldRosterPort & DesignationLevelsPort & ManagerNamePort & { getEmploymentDetails(userId: string): Promise<{ dateOfJoining: Date | null } | null> },
-  master: MasterPort & DoctorNamesPort,
-  sales: SalesPort & StatementsPort & EmployeeSalesPort & SecondaryLinesPort & SecondaryRollupsPort,
+  identity: DoctorSalesReportDeps['identity'] & IdentityPort & FieldRosterPort & DesignationLevelsPort & ManagerNamePort & { getEmploymentDetails(userId: string): Promise<{ dateOfJoining: Date | null } | null> },
+  master: DoctorSalesReportDeps['master'] & MasterPort & DoctorNamesPort,
+  sales: DoctorSalesReportDeps['sales'] & SalesPort & StatementsPort & EmployeeSalesPort & SecondaryLinesPort & SecondaryRollupsPort,
   fieldActivity: FieldActivityPort & FieldDaysPort & DoctorCallsPort & DailyWorkActivityPort & ExpenseStatementPort & CallFiguresPort,
-  territory: TerritoryPort & ZoneNamePort & PlaceNamesPort,
+  territory: DoctorSalesReportDeps['territory'] & TerritoryPort & ZoneNamePort & PlaceNamesPort,
   payroll: PayrollPort,
   planning: PlanningPort & PlannedDoctorsPort & DailyWorkPlanningPort & TourPlanExportPort,
   attendance: AttendancePort,
@@ -61,7 +62,7 @@ export function buildReportsContainer(
     },
   };
   const achievement = new MrStockFigures(sales);
-  const orders = new OrdersReport(sales, master, identity);
+  const orders = new OrdersReport(sales, master, identity, () => readBusinessDay(config));
   const salesReport = new SalesReport(sales, master, config);
   const stockReport = new StockReport(sales, master);
   const taDaReport = new TaDaReport(fieldActivity, territory, identity, config);
@@ -76,8 +77,27 @@ export function buildReportsContainer(
   const salesBreakdown = new SalesBreakdownReport(salesDashboard, marketing, master, achievement, identity, config);
   const doctorVisits = new DoctorVisitsReport(identity, master, fieldActivity, planning);
   const teamOverview = new TeamOverviewReport(salesDashboard, fieldActivity, attendance);
+  const doctorSales = new DoctorSalesReport({ sales, identity, territory, master, config });
   return {
-    contract: { readTeamOverview: (input) => teamOverview.read(input) },
-    buildRouter: () => buildReportsRouter(makeReportsControllers(orders, salesReport, stockReport, taDaReport, dcrReport, salaryReport, salesDashboard, employeeSales, doctorVisits, teamOverview, salesBreakdown, secondarySheet, monthlyWork, tourPlan, callPerformance)),
+    contract: {
+      readTeamOverview: (input) => teamOverview.read(input),
+      readAchievement: async (userId, fromMonth, toMonth) => {
+        const report = await employeeSales.read({ actor: { id: userId, role: 'ADMIN' }, userId, from: fromMonth, to: toMonth });
+        const isManager = report.team !== null && report.team !== undefined;
+        const waitingMonths: string[] = [];
+        const lines = isManager ? [] : await achievement.lines([userId], fromMonth, toMonth);
+        for (let month = fromMonth; month <= toMonth; month = nextMonth(month)) {
+          const approved = isManager ? (await achievement.rollupStatuses([userId], month)).get(userId) === 'APPROVED' : lines.some((l) => l.month === month);
+          if (!approved) waitingMonths.push(month);
+        }
+        return { targetPaise: report.totals.targetPaise, achievedPaise: report.totals.secondaryPaise, waitingMonths };
+      },
+    },
+    buildRouter: () => buildReportsRouter(makeReportsControllers(orders, salesReport, stockReport, taDaReport, dcrReport, salaryReport, salesDashboard, employeeSales, doctorVisits, teamOverview, salesBreakdown, secondarySheet, monthlyWork, tourPlan, callPerformance, doctorSales)),
   };
 }
+
+const nextMonth = (month: string): string => {
+  const [y, m] = month.split('-').map(Number) as [number, number];
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
+};

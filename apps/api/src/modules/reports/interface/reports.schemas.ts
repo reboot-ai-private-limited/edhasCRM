@@ -63,6 +63,7 @@ export const salesByDistributorQuerySchema = z.object({ ...salesWindowShape, pro
 export const salesByEmployeeQuerySchema = z.object({ ...salesWindowShape, search: z.string().trim().min(1).optional() });
 
 /** One employee's Secondary Sales sheet: the year a financial year starts in (the current one when left out). */
+export const doctorSalesReportQuerySchema = z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/), userId: objectId.optional() });
 export const secondarySheetQuerySchema = z.object({ userId: objectId, year: z.coerce.number().int().min(2000).max(2100).optional() });
 
 /** One employee's month: the Daily Work report and the Expense report (the month that holds today when left out). */

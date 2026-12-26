@@ -3,6 +3,7 @@ import { Schema, model, type Types } from 'mongoose';
 export interface SecondaryAttachmentDoc {
   userId: Types.ObjectId;
   month: string;
+  scope?: 'DOCTOR' | undefined;
   url: string;
   publicId: string;
   fileName: string;
@@ -15,6 +16,7 @@ export interface SecondaryAttachmentDoc {
 const secondaryAttachmentSchema = new Schema<SecondaryAttachmentDoc>({
   userId: { type: Schema.Types.ObjectId, required: true, ref: 'User' },
   month: { type: String, required: true, match: /^\d{4}-(0[1-9]|1[0-2])$/ },
+  scope: { type: String, enum: ['DOCTOR'] },
   url: { type: String, required: true },
   publicId: { type: String, required: true },
   fileName: { type: String, required: true },

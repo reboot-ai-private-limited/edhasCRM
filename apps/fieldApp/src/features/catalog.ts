@@ -16,8 +16,8 @@ import type { Accent } from '@/constants/theme';
 export type FeatureKey =
   | 'daily-plan' | 'monthly-plan' | 'dr-call' | 'dr-followup' | 'chemist-call' | 'chemist-followup'
   | 'doctors' | 'chemists' | 'missed-calls' | 'expenses' | 'leave' | 'summary'
-  | 'orders' | 'visuals' | 'targets' | 'secondary-sales' | 'gifts' | 'sample-requests' | 'services' | 'products' | 'distributors'
-  | 'inbox' | 'my-requests' | 'holidays' | 'financial-year';
+  | 'orders' | 'visuals' | 'targets' | 'secondary-sales' | 'doctor-sales' | 'gifts' | 'sample-requests' | 'services' | 'products' | 'distributors'
+  | 'inbox' | 'my-requests' | 'holidays' | 'financial-year' | 'incentives';
 
 export type Gate = 'plan' | 'unblocked' | 'none';
 /** Home's categories. PRD §6.2 also lists Resources (the document library); that is the Docs tab, so Home has no tab for it. */
@@ -70,12 +70,14 @@ export const FEATURES: Feature[] = [
   { key: 'orders', title: 'Orders', subtitle: 'Chemist and distributor orders', accent: 'orange', section: 'Marketing', gate: 'none', stage: 6, route: '/orders', icon: icon('cart', 'shopping_cart'), about: 'Take chemist and distributor orders by product.' },
   { key: 'targets', title: 'Targets', subtitle: 'Your monthly targets', accent: 'red', section: 'Marketing', gate: 'none', stage: 6, route: '/targets', icon: icon('target', 'track_changes'), about: 'Your monthly targets, and your team’s if you manage one.' },
   { key: 'secondary-sales', title: 'Secondary Sales', subtitle: 'Units by distributor & product', accent: 'green', section: 'Marketing', gate: 'none', stage: 6, route: '/secondary-sales', icon: icon('chart.line.uptrend.xyaxis', 'trending_up'), about: 'Enter opening, primary and secondary units for each distributor and product, attach a proof file and submit the month to your manager. Managers see their team’s approved figures.' },
+  { key: 'doctor-sales', title: 'Doctor Sales', subtitle: 'Units by doctor & product', accent: 'teal', section: 'Marketing', gate: 'none', stage: 6, route: '/doctor-sales', icon: icon('stethoscope', 'medical_services'), about: 'Add each doctor with the units sold per product, attach a proof file and submit the month to your manager. Managers submit their team’s approved total.' },
   { key: 'gifts', title: 'Gifts', subtitle: 'Gifts for your doctors', accent: 'pink', section: 'Marketing', gate: 'none', stage: 6, route: '/gifts', icon: icon('gift', 'redeem'), about: 'Gifts Admin allocated to your doctors — mark each done once given.' },
   { key: 'sample-requests', title: 'Sample & LBL', subtitle: 'Request samples and LBL', accent: 'teal', section: 'Marketing', gate: 'none', stage: 6, route: '/sample-requests', icon: icon('pills', 'medication'), about: 'Ask for samples or LBL, see what was credited and what you gave your doctors.' },
   { key: 'services', title: 'Services', subtitle: 'Request a doctor service', accent: 'indigo', section: 'Marketing', gate: 'none', stage: 6, route: '/services', icon: icon('briefcase', 'work'), about: 'Request a service for a doctor; it goes through approval.' },
   { key: 'distributors', title: 'Distributors', subtitle: 'Your distributors', accent: 'lime', section: 'Marketing', gate: 'none', stage: 6, route: '/distributors', icon: icon('shippingbox', 'local_shipping'), about: 'The distributors handed to you, with contact, GST and the routes they serve. Search by name, place or contact. Managers also open their team’s distributors from here.' },
   { key: 'products', title: 'Products', subtitle: 'MRP, PTR and PTS prices', accent: 'teal', section: 'Marketing', gate: 'none', stage: 6, route: '/products', icon: icon('pills', 'medication'), about: 'The product list with each product’s MRP, PTR and PTS.' },
 
+  { key: 'incentives', title: 'Incentives', subtitle: 'Your sales incentives', accent: 'green', section: 'Utility', gate: 'none', stage: 7, route: '/incentives', icon: icon('rosette', 'workspace_premium'), about: 'The incentives approved for you and when each was paid.' },
   { key: 'inbox', title: 'Inbox', subtitle: 'Messages for you', accent: 'blue', section: 'Utility', gate: 'none', stage: 7, route: '/inbox', icon: icon('tray', 'inbox'), about: 'Messages your company sent you.' },
   { key: 'my-requests', title: 'My Requests', subtitle: 'Sent for approval', accent: 'teal', section: 'Utility', gate: 'none', stage: 7, route: '/my-requests', icon: icon('checklist', 'assignment_turned_in'), about: 'Everything you sent for approval, where it stands and why it was rejected.' },
   { key: 'holidays', title: 'Holiday List', subtitle: 'National, zone and HQ', accent: 'sky', section: 'Utility', gate: 'none', stage: 7, route: '/holidays', icon: icon('calendar.circle', 'event'), about: 'National, zone and HQ holidays.' },

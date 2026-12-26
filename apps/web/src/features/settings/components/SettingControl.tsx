@@ -97,6 +97,8 @@ export function SettingControl({
       return <SlabListEditor label={setting.label} draft={draft} onChange={onChange} disabled={disabled} invalid={invalid} describedBy={describedBy} />;
     case 'WEEKLY_OFF_SCHEDULE':
       return <WeeklyOffEditor label={setting.label} draft={draft} onChange={onChange} disabled={disabled} invalid={invalid} describedBy={describedBy} />;
+    case 'TEXT':
+      return <Input {...aria} value={draft} disabled={disabled} onChange={(e) => onChange(e.target.value)} className="w-96 max-w-full" />;
     case 'KIND_LIST':
       return (
         <MultiSelect

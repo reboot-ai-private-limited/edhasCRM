@@ -28,6 +28,7 @@ const KIND_ACCENT: Record<string, Accent> = {
   DOCTOR_SERVICE: 'orange',
   EXPENSE_MONTH: 'amber',
   SECONDARY_SALES: 'green',
+  DOCTOR_SALES: 'teal',
 };
 
 const STATUS_ACCENT: Record<ApprovalStatus, Accent> = {

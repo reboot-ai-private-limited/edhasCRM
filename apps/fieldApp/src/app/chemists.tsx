@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 
+import { PlaceFilter } from '@/components/place-filter';
+import { usePlaces } from '@/hooks/use-places';
 import { outletPlaceId, placeName } from '@/lib/places';
 import { FormField } from '@/components/form-field';
 import { NumberedRow } from '@/components/numbered-row';
@@ -52,6 +54,8 @@ const APPROVAL_TEXT: Record<string, string> = {
   REOPENED: 'Reopened by Admin — change it and send it again',
 };
 
+const NOT_GIVEN = 'Approved, but not yet given to you. Ask Admin.';
+
 const FIELD_ORDER = ['place', 'address', 'name', 'phone', 'location'];
 const PHONE = /^\+?\d{10,15}$/;
 const PHONE_ERROR = 'Enter a phone number of 10 to 15 digits.';
@@ -82,6 +86,8 @@ function MyChemistsScreen() {
   const { records } = useRecords(['NEW_CHEMIST']);
   const canAdd = mayAddChemist(false, usePublicFlags());
   const [search, setSearch] = useState('');
+  const [atPlace, setAtPlace] = useState('');
+  const { places: knownPlaces, placeIdOf } = usePlaces();
   const term = useDebounced(search.trim().toLowerCase(), 300);
   const [shown, setShown] = useState({ term: '', count: PAGE });
   const count = shown.term === term ? shown.count : PAGE; // a new search starts from the first 20 again
@@ -330,7 +336,11 @@ function MyChemistsScreen() {
             <Pill text={state === 'APPROVED' ? 'Approved' : waiting || state === 'MANAGER_APPROVED' ? 'Pending' : 'Not approved'} accent={state === 'APPROVED' ? 'green' : 'red'} />
           </View>
           {c.phone ? <PrimaryButton label={c.phone} variant="text" onPress={() => void Linking.openURL(`tel:${c.phone}`)} style={styles.phone} /> : null}
-          <ThemedText type="small" themeColor={waiting || state === 'APPROVED' ? 'textSecondary' : 'danger'}>{APPROVAL_TEXT[state] ?? state}</ThemedText>
+          <ThemedText type="small" themeColor={waiting || state === 'APPROVED' ? 'textSecondary' : 'danger'}>{state !== 'APPROVED'
+              ? (APPROVAL_TEXT[state] ?? state)
+              : c.assignedToMe === false
+                ? NOT_GIVEN
+                : `${APPROVAL_TEXT.APPROVED}. Chemist Call shows it when your day works at ${whereOf(c)}; other days use Chemist Follow-up.`}</ThemedText>
           {reasons[c.id] ? <ThemedText type="small" themeColor="danger">{`“${reasons[c.id]}”`}</ThemedText> : null}
           {editable || waiting ? (
             <View style={styles.actions}>
@@ -345,6 +355,7 @@ function MyChemistsScreen() {
     });
   }
   for (const c of master.data?.chemists ?? []) {
+    if (atPlace && placeIdOf(c) !== atPlace) continue;
     if (!matches(term, c.name, c.address, c.phone)) continue;
     rows.push({
       key: c.id,
@@ -473,6 +484,7 @@ function MyChemistsScreen() {
         {canAdd ? <PrimaryButton label="+ Add chemist" style={styles.newButton} onPress={() => start('new')} /> : null}
       </View>
 
+      <PlaceFilter places={knownPlaces.filter((p) => (master.data?.chemists ?? []).some((x) => placeIdOf(x) === p.id))} value={atPlace} onChange={setAtPlace} />
       <TextField label="Search by name, address or phone" value={search} onChangeText={setSearch} autoCapitalize="none" autoCorrect={false} />
       {loadError ? <Notice tone="danger">{loadError}</Notice> : null}
       {!master.loaded ? <Skeleton cards={3} lines={2} /> : null}

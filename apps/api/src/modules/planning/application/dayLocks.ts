@@ -5,10 +5,17 @@ import type { DailyPlan } from '../domain/dailyPlan.entity.js';
 import type { DailyPlanRepositoryPort } from '../domain/dailyPlan.repository.port.js';
 import type { MonthlyPlan, MonthlyPlanEntry } from '../domain/monthlyPlan.entity.js';
 import { dayLabel } from '../domain/offDays.js';
+import { sameDay } from '../domain/plan.js';
 import { changedDays } from './approvedMonthEdit.js';
 
 /** Why a day can no longer change: it is over, or its Daily Plan has already gone to approval. */
 export type LockReason = 'PAST' | 'SENT';
+
+/** Whether `sent` asks for the stored day: only what a person chooses counts. A day with From and To is those places, not the route found for them. */
+function sameChoice(stored: MonthlyPlanEntry, sent: MonthlyPlanEntry): boolean {
+  const routeIds = stored.fromPlaceId && stored.toPlaceId ? stored.routeIds : sent.routeIds;
+  return stored.dayKind === 'NORMAL' && (stored.returnDate ?? null) === (sent.returnDate ?? null) && sameDay(stored, { ...sent, routeIds, workWith: stored.workWith });
+}
 
 /**
  * Which days of a Tour Plan are locked (decision-log 2026-11-18). A day is locked once the month has been approved before AND the day is
@@ -46,6 +53,23 @@ export class PlanDayLocks {
       if (date < today && !locked.has(date)) locked.set(date, 'PAST');
     }
     return { locked, dailies };
+  }
+
+  /**
+   * `prepared` with each locked day put back exactly as stored, when what was `sent` for it says the same as the stored day. A save sends
+   * the whole month and the server works some of it out again (the route between From and To, an old day's places, "Works with"), which
+   * must not read as the person changing a day they can't touch. A real change or removal is left for `assertUnchanged` to refuse.
+   */
+  async keepLocked(plan: MonthlyPlan | null, sent: MonthlyPlanEntry[], prepared: MonthlyPlanEntry[]): Promise<MonthlyPlanEntry[]> {
+    if (!plan) return prepared;
+    const { locked } = await this.lockedDays(plan);
+    const was = new Map(plan.entries.map((e) => [e.planDate, e]));
+    const typed = new Map(sent.filter((e) => e.dayKind === 'NORMAL').map((e) => [e.planDate, e]));
+    return prepared.map((e) => {
+      const stored = was.get(e.planDate);
+      const mine = typed.get(e.planDate);
+      return locked.has(e.planDate) && stored && mine && sameChoice(stored, mine) ? stored : e;
+    });
   }
 
   /** Throws a 409 naming the first locked day that `after` would change. Does nothing for a plan that doesn't exist yet. */

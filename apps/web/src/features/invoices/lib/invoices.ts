@@ -77,7 +77,7 @@ export function invoiceLinesTable(inv: InvoiceDetailDto, asNumber: boolean): { h
     at + 1,
     l.productName,
     l.hsn,
-    l.batchNo,
+    l.batches.length > 1 ? l.batches.map((b) => `${b.batchNo} × ${b.quantity}`).join(', ') : l.batchNo,
     l.expiry === null ? null : expiryLabel(l.expiry),
     l.mrpPaise === null ? null : money(l.mrpPaise),
     l.suppliedQty,

@@ -12,7 +12,7 @@ import { FormField } from './form-field';
 import { Notice } from './notice';
 import { PrimaryButton } from './primary-button';
 import { RangeCalendar } from './range-calendar';
-import { SelectField } from './select-field';
+import { OutletPicker } from './outlet-picker';
 import { TextField } from './text-field';
 import { ThemedText } from './themed-text';
 
@@ -81,12 +81,13 @@ export function LeaveDayForm({ date, min, max, taken, isOff, onSent, onPickWorki
   };
 
   return (
-    // No wrapper of its own: the sheet spaces the fields, and the dropdown (which stretches) isn't squeezed under the next one.
+    // No wrapper of its own: the sheet spaces the fields, as in the working-day form.
     <>
-      <SelectField
+      <OutletPicker
         label="Working type"
-        options={onPickWorkingType ? [...WORKING_TYPES, LEAVE_OPTION] : [LEAVE_OPTION]}
+        options={(onPickWorkingType ? [...WORKING_TYPES, LEAVE_OPTION] : [LEAVE_OPTION]).map((t) => ({ id: t.value, name: t.label }))}
         value={LEAVE_OPTION.value}
+        emptyText=""
         onChange={(t) => t !== LEAVE_OPTION.value && onPickWorkingType?.(t as WorkingType)}
         disabled={busy}
       />

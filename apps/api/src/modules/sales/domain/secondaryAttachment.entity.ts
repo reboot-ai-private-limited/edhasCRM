@@ -7,6 +7,8 @@ export interface SecondaryAttachment {
   id: string;
   userId: string;
   month: string;
+  /** `DOCTOR`: proof of doctor-wise sales (2026-12-08); absent: of the monthly secondary sales. */
+  scope?: 'DOCTOR' | undefined;
   url: string;
   /** The storage id; what removing the file needs. */
   publicId: string;

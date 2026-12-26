@@ -138,8 +138,14 @@ export function buildFieldActivityContainer(
     },
   });
 
+  const areaOf = async (placeId: string | null | undefined) => (placeId ? ((await territory.getPlace(placeId))?.name ?? '') : '');
   // A Service an MR asks for is approved once, by the manager or Admin; nothing else happens on approval — the status is its request's.
-  approvals.registerKind({ kind: DOCTOR_SERVICE_KIND, finalApproverRoles: ['HR', 'ADMIN'], overrideRoles: ['HR', 'ADMIN'], managerOnly: true, routableAs: approvalRoutableAs(DOCTOR_SERVICE_KIND), describeRecords: describeEach((id) => services.findById(id), (service) => ({ title: serviceTypeTitle(service.serviceType), subtitle: null })) });
+  approvals.registerKind({ kind: DOCTOR_SERVICE_KIND, finalApproverRoles: ['HR', 'ADMIN'], overrideRoles: ['HR', 'ADMIN'], managerOnly: true, routableAs: approvalRoutableAs(DOCTOR_SERVICE_KIND), describeRecords: describeEach(async (id) => {
+    const service = await services.findById(id);
+    if (!service) return null;
+    const doctor = await master.getDoctor(service.doctorId);
+    return { service, who: [doctor?.name, await areaOf(doctor?.placeId)].filter(Boolean).join(' · ') };
+  }, ({ service, who }) => ({ title: serviceTypeTitle(service.serviceType), subtitle: who || null })) });
 
   // 2. Use cases
   const clock = new DcrClock(config);
@@ -198,8 +204,8 @@ export function buildFieldActivityContainer(
       clock,
       users,
       summary: dcrSummary,
-      services: new ListDoctorServicesUseCase(services, approvals, master),
-      gifts: new ListGiftsUseCase(gifts, master),
+      services: new ListDoctorServicesUseCase(services, approvals, master, undefined, areaOf),
+      gifts: new ListGiftsUseCase(gifts, master, undefined, areaOf),
     }),
   );
   const dcrDetail = new GetDcrDetailUseCase(new GetDcrUseCase(dcrs, users, views), doctorCalls, chemistCalls, followups, expenses, master, { services, gifts, sampleRequests, approvals, clock });
@@ -229,6 +235,28 @@ export function buildFieldActivityContainer(
       listReportedDatesForUsers: (userIds, from, to) => listReportedDates.many(userIds, from, to),
       getPaidTaDaTotal: (userId, month) => paidTaDa.execute(userId, month),
       summarizeExpenses: (range) => expenses.summarizeByMonth(range),
+      listCompanySpend: async () => {
+        const [day, allGifts, allServices, samples, calls] = await Promise.all([
+          clock.dateConverter(),
+          gifts.list({ statuses: ['PENDING', 'DONE'] }, 100_000),
+          services.list({}, 100_000),
+          sampleRequests.list({ status: 'DONE', kind: 'SAMPLE' }, 100_000),
+          DoctorCallModel.find({ 'samples.0': { $exists: true } }, { doctorId: 1, reportDate: 1, samples: 1 }).lean(),
+        ]);
+        // An MR's own service counts toward "committed" only once approved; Admin's are approved as made.
+        let committedPaise = allGifts.filter((g) => g.status === 'PENDING').reduce((n, g) => n + g.amountPaise, 0);
+        for (const s of allServices.filter((x) => !x.doneAt)) {
+          const status = s.origin === 'ADMIN' ? 'APPROVED' : (await approvals.getForRecord(DOCTOR_SERVICE_KIND, s.id))?.status;
+          if (status === 'APPROVED') committedPaise += s.amountPaise;
+        }
+        return {
+          gifts: allGifts.flatMap((g) => (g.status === 'DONE' && g.completedAt ? [{ date: day(g.completedAt), userId: g.requestedBy, doctorId: g.doctorId, what: g.productName, amountPaise: g.amountPaise }] : [])),
+          services: allServices.flatMap((s) => (s.doneAt ? [{ date: day(s.doneAt), userId: s.origin === 'ADMIN' && s.userId === s.createdBy ? null : s.userId, doctorId: s.doctorId, what: serviceTypeTitle(s.serviceType), amountPaise: s.amountPaise }] : [])),
+          samples: samples.flatMap((r) => (r.doneAt ? r.lines.map((l) => ({ date: day(r.doneAt!), userId: r.userId, productId: l.productId, quantity: l.creditedQuantity ?? l.quantity })) : [])),
+          given: calls.flatMap((c) => c.samples.map((l) => ({ date: c.reportDate, doctorId: String(c.doctorId), productId: String(l.productId), quantity: l.quantity }))),
+          committedPaise,
+        };
+      },
       getExpenseStatement: async (userId, month) => {
         const st = await monthService.statement({ id: userId, role: 'FIELD' } as never, userId, month);
         return { status: st.status, paidPaise: st.paidPaise, totals: st.totals, days: st.days.map((d) => ({ date: d.date, taPaise: d.taPaise, daPaise: d.daPaise, otherPaise: d.otherPaise, totalPaise: d.totalPaise, others: d.others.map((o) => ({ amountPaise: o.amountPaise, remarks: o.remarks })) })) };
@@ -273,7 +301,7 @@ export function buildFieldActivityContainer(
       getDcrSummary: (userId, range) => dcrSummary.execute(userId, range),
       getDayActivity: (userIds, date) => dayActivity.execute(userIds, date),
       getActivityRange: (userId, range) => dayActivity.range(userId, range),
-      listServicesForDoctors: (doctorIds) => new ListServicesForDoctorsUseCase(services, approvals, master, users).execute(doctorIds),
+      listServicesForDoctors: (doctorIds) => new ListServicesForDoctorsUseCase(services, approvals, master, users, areaOf).execute(doctorIds),
       listGiftsForDoctors: async (doctorIds) =>
         doctorIds.length === 0
           ? []
@@ -286,12 +314,12 @@ export function buildFieldActivityContainer(
           listAll: new ListAllDcrsUseCase(dcrs, users, views),
           listTeam: new ListTeamDcrsUseCase(dcrs, users, views),
           adminService: new CreateAdminDoctorServiceUseCase(master, services),
-          listServices: new ListDoctorServicesUseCase(services, approvals, master, users),
-          summariseServices: new SummariseDoctorServicesUseCase(new ListDoctorServicesUseCase(services, approvals, master, users), users, () => clock.dateConverter()),
-          getService: new GetDoctorServiceUseCase(services, approvals, master, users),
-          markServiceDone: new MarkDoctorServiceDoneUseCase(services, approvals, master),
+          listServices: new ListDoctorServicesUseCase(services, approvals, master, users, areaOf, () => clock.dateConverter()),
+          summariseServices: new SummariseDoctorServicesUseCase(new ListDoctorServicesUseCase(services, approvals, master, users, areaOf), users, () => clock.dateConverter()),
+          getService: new GetDoctorServiceUseCase(services, approvals, master, users, areaOf),
+          markServiceDone: new MarkDoctorServiceDoneUseCase(services, approvals, master, undefined, areaOf),
           allocateGift: new AllocateGiftUseCase(master, gifts),
-          listGifts: new ListGiftsUseCase(gifts, master, users),
+          listGifts: new ListGiftsUseCase(gifts, master, users, areaOf),
           requestGift: new RequestGiftUseCase(master, gifts, () => new Date(), users),
           reviewGift: new ReviewGiftRequestUseCase(gifts),
           createSampleRequest: new CreateSampleRequestUseCase(sampleRequests, master, users),

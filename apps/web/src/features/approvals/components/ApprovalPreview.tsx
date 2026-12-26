@@ -5,6 +5,7 @@ import { ChemistPreview } from './ChemistPreview';
 import { DailyPlanPreview } from './DailyPlanPreview';
 import { DcrPreview } from './DcrPreview';
 import { DoctorPreview } from './DoctorPreview';
+import { DoctorSalesPreview } from './DoctorSalesPreview';
 import { DoctorServicePreview } from './DoctorServicePreview';
 import { ExpenseMonthPreview } from './ExpenseMonthPreview';
 import { LeavePreview } from './LeavePreview';
@@ -34,6 +35,8 @@ export function ApprovalPreview({ request }: { request: ApprovalDetailDto }) {
       return <LeavePreview recordId={request.recordId} />;
     case 'EXPENSE_MONTH':
       return <ExpenseMonthPreview recordId={request.recordId} />;
+    case 'DOCTOR_SALES':
+      return <DoctorSalesPreview recordId={request.recordId} />;
     case 'SECONDARY_SALES':
       // An MR's month is `userId:month`; a manager's team report is `userId:month:team`.
       return request.recordId.endsWith(':team') ? <SecondaryRollupPreview recordId={request.recordId} /> : <MrSecondaryPreview recordId={request.recordId} />;

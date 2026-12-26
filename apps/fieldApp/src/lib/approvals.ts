@@ -60,10 +60,11 @@ export const KIND_LABEL: Record<string, string> = {
   DOCTOR_SERVICE: 'Doctor service',
   EXPENSE_MONTH: 'Monthly expenses',
   SECONDARY_SALES: 'Secondary sales',
+  DOCTOR_SALES: 'Doctor-wise sales',
 };
 
 /** The request types a manager can filter by, in the order the chips show them. */
-export const APPROVAL_KINDS = ['DAILY_PLAN', 'MONTHLY_PLAN', 'DCR', 'LEAVE', 'EXPENSE_MONTH', 'NEW_DOCTOR', 'NEW_CHEMIST', 'DOCTOR_SERVICE', 'SECONDARY_SALES'] as const;
+export const APPROVAL_KINDS = ['DAILY_PLAN', 'MONTHLY_PLAN', 'DCR', 'LEAVE', 'EXPENSE_MONTH', 'NEW_DOCTOR', 'NEW_CHEMIST', 'DOCTOR_SERVICE', 'SECONDARY_SALES', 'DOCTOR_SALES'] as const;
 export const kindLabel = (kind: string) => KIND_LABEL[kind] ?? kind;
 
 export const STATUS_LABEL: Record<ApprovalStatus, string> = {
@@ -221,6 +222,7 @@ type CallBase = {
 export type DcrDoctorCall = CallBase & {
   doctorId: string;
   doctorName: string;
+  doctorPlace?: string;
   samples: { productName: string; quantity: number }[];
   /** LBL given in the call; absent from older servers. */
   lbl?: { productName: string }[];
@@ -270,6 +272,13 @@ export type PlanDayView = {
   /** The same people as `workWith`, named. Only on the detail reads; absent or empty elsewhere and on older servers. */
   workWithPeople?: PlanPerson[];
   routeIds: string[];
+  /** "Return day" of an Out-station day; null or absent on other days. */
+  returnDay?: boolean | null;
+  fromPlaceId?: string | null;
+  toPlaceId?: string | null;
+  fromPlaceName?: string | null;
+  toPlaceName?: string | null;
+  workAt?: 'FROM' | 'TO' | null;
   remarks: string | null;
 };
 
@@ -346,6 +355,7 @@ export const getChemistReview = (id: string) => apiGet<ChemistRecord>(`/field-ma
 export type DoctorServiceRecord = {
   id: string;
   doctorName: string;
+  doctorPlace?: string;
   serviceType: string;
   amountPaise: number;
   remarks: string | null;

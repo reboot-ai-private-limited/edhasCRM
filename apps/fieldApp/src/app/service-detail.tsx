@@ -57,7 +57,7 @@ export default function ServiceDetailScreen() {
   const stage = service ? (service.origin === 'ADMIN' && !service.doneAt ? { text: 'Set up by Admin, to do', accent: 'blue' as const } : serviceStage(service)) : null;
 
   return (
-    <ScreenShell title="Service request" subtitle={service?.doctorName}>
+    <ScreenShell title="Service request" subtitle={[service?.doctorName, service?.doctorPlace].filter(Boolean).join(' · ') || undefined}>
       {!online ? <Notice tone="info">You’re offline. Connect to see this request.</Notice> : null}
       {error ? <Notice tone="danger">{error}</Notice> : null}
       {online && !service && !error ? <Skeleton cards={2} lines={3} /> : null}
@@ -74,7 +74,7 @@ export default function ServiceDetailScreen() {
               <IconChip icon={sym('briefcase', 'work')} accent="indigo" />
               <View style={styles.grow}>
                 <ThemedText type="smallBold">{TYPE_LABEL[service.serviceType] ?? service.serviceType}</ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">{service.doctorName ?? 'Doctor'}</ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">{[service.doctorName ?? 'Doctor', service.doctorPlace].filter(Boolean).join(' · ')}</ThemedText>
               </View>
               <ThemedText type="smallBold">{formatRupees(service.amountPaise)}</ThemedText>
             </View>

@@ -1,16 +1,23 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { usePlaces } from '@/hooks/use-places';
 import { Spacing } from '@/constants/theme';
 import { useCallDoctors } from '@/hooks/use-call-doctors';
 import { useTheme } from '@/hooks/use-theme';
+import { refreshNow } from '@/offline';
 import { useCachedSource } from '@/offline/cache';
-import type { FieldMasterDataSnapshot, TerritorySnapshot } from '@/types/sync';
+import type { FieldMasterDataSnapshot } from '@/types/sync';
 
 import { DoctorAvatar } from './doctor-avatar';
 import { OutletPicker, type OutletOption } from './outlet-picker';
+import { TextField } from './text-field';
 import { ThemedText } from './themed-text';
 import { ThemedView } from './themed-view';
+import { CollapsibleSection, Pill, sym } from './ui-cards';
+
+/** The MR's tick list gets a search box from this many doctors (2026-12-08). */
+const SEARCH_FROM = 6;
 
 type Props = {
   /** The plan's routes: only the MR's doctors on these can be picked. A manager's picks are limited to them too when `limitToRoutes` is set (2026-11-17). */
@@ -45,13 +52,17 @@ type Props = {
 export function PlanDoctorsPicker({ routeIds, toPlaceId, limitToRoutes, onlyIds, picked, onChange, disabled, readOnly, tooSoon, calledIds }: Props) {
   const theme = useTheme();
   const master = useCachedSource<FieldMasterDataSnapshot>('fieldMasterData');
-  const territory = useCachedSource<TerritorySnapshot>('territory');
   const { isManager, doctors: callDoctors, byId: callDoctorById } = useCallDoctors();
+  const { whereOf } = usePlaces();
+  const [search, setSearch] = useState('');
+  // A doctor or chemist approved a moment ago must be pickable now, not at the next 15-minute pull. Offline keeps the saved list.
+  useEffect(() => {
+    void refreshNow();
+  }, []);
 
   const { pickRows, options } = useMemo(() => {
-    // Where the day goes decides its doctors: its To place, or for an older day its routes.
+    // Where the day works decides its doctors: its working place (To, or From on a day that ends back home), or for an older day its routes.
     const onDay = (d: { routeId: string; placeId?: string | undefined }) => (toPlaceId ? d.placeId === toPlaceId : routeIds.includes(d.routeId));
-    const routeName = new Map((territory.data?.routes ?? []).map((r) => [r.id, r.name]));
     const doctors = master.data?.doctors ?? [];
     const row = (id: string) => {
       const d = callDoctorById.get(id);
@@ -60,7 +71,7 @@ export function PlanDoctorsPicker({ routeIds, toPlaceId, limitToRoutes, onlyIds,
         // The team list may not have reached the phone yet, so for a manager a missing doctor isn't "no longer yours".
         name: d?.name ?? (isManager ? 'Team member’s doctor' : 'Doctor (no longer yours)'),
         photoUrl: d?.photoUrl ?? null,
-        sub: d ? [d.mrLabel, d.specialty, routeName.get(d.routeId)].filter(Boolean).join(' · ') : '',
+        sub: d ? [d.mrLabel, d.specialty, whereOf(d)].filter(Boolean).join(' · ') : '',
       };
     };
     const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
@@ -81,6 +92,8 @@ export function PlanDoctorsPicker({ routeIds, toPlaceId, limitToRoutes, onlyIds,
         });
       return { options, pickRows: picked.map(row).sort(byName) };
     }
+    // A locked plan lists the doctors on it, whoever and wherever they are: the filter below is for choosing, not for showing.
+    if (readOnly) return { options: [], pickRows: picked.map(row).sort(byName) };
     const onRoutes = doctors
       .filter((d) => onDay(d))
       .map((d) => row(d.id))
@@ -89,18 +102,48 @@ export function PlanDoctorsPicker({ routeIds, toPlaceId, limitToRoutes, onlyIds,
     const others = picked
       .filter((id) => !known.has(id))
       .map((id) => ({ id, name: 'Team member’s doctor', photoUrl: null, sub: 'From the people you work with' }));
-    const mine = readOnly ? onRoutes.filter((r) => picked.includes(r.id)) : onRoutes;
-    return { options: [], pickRows: [...mine, ...others] };
-  }, [master.data, territory.data, routeIds, toPlaceId, limitToRoutes, onlyIds, picked, readOnly, isManager, callDoctors, callDoctorById, tooSoon]);
+    return { options: [], pickRows: [...onRoutes, ...others] };
+  }, [master.data, routeIds, toPlaceId, limitToRoutes, onlyIds, picked, readOnly, isManager, callDoctors, callDoctorById, tooSoon, whereOf]);
 
   if (readOnly && pickRows.length === 0) return null;
 
   // Called already: off the list. The ticked ones are named below, so they don't seem lost.
   const called = (id: string) => calledIds?.has(id) ?? false;
-  const shownPicks = pickRows.filter((r) => !called(r.id));
-  const calledNames = pickRows.filter((r) => picked.includes(r.id)).filter((r) => called(r.id)).map((r) => r.name);
+  const uncalled = pickRows.filter((r) => !called(r.id));
+  // Searching only hides rows: what is ticked stays ticked. A manager searches inside "Add doctors" instead.
+  const searchable = !isManager && !readOnly && uncalled.length >= SEARCH_FROM;
+  const needle = searchable ? search.trim().toLowerCase() : '';
+  const shownPicks = needle ? uncalled.filter((r) => `${r.name} ${r.sub}`.toLowerCase().includes(needle)) : uncalled;
+  const calledRows = pickRows.filter((r) => picked.includes(r.id)).filter((r) => called(r.id));
 
   const toggle = (id: string) => onChange(picked.includes(id) ? picked.filter((p) => p !== id) : [...picked, id]);
+
+  // A day that is sent or approved: what is still to call, and what is already called today (from this phone's own call records), each folding away.
+  if (readOnly) {
+    const plainRow = (r: { id: string; name: string; photoUrl: string | null; sub: string }, done?: boolean) => (
+      <ThemedView key={r.id} type="backgroundElement" style={styles.row}>
+        <DoctorAvatar name={r.name} photoUrl={r.photoUrl} size={36} />
+        <ThemedView type="backgroundElement" style={styles.text}>
+          <ThemedText type="smallBold">{r.name}</ThemedText>
+          {r.sub ? <ThemedText type="small" themeColor="textSecondary">{r.sub}</ThemedText> : null}
+        </ThemedView>
+        {done ? <Pill text="Called" accent="green" /> : null}
+      </ThemedView>
+    );
+    return (
+      <View style={styles.list}>
+        <CollapsibleSection icon={sym('stethoscope', 'medical_services')} accent="blue" title="To call" count={uncalled.length} defaultOpen>
+          {uncalled.map((r) => plainRow(r))}
+          {uncalled.length === 0 ? <ThemedText type="small" themeColor="textSecondary">{calledRows.length > 0 ? 'Every doctor on the plan is called.' : 'No doctor is on the plan.'}</ThemedText> : null}
+        </CollapsibleSection>
+        {calledRows.length > 0 ? (
+          <CollapsibleSection icon={sym('checkmark.circle', 'check_circle')} accent="green" title="Called today" count={calledRows.length} summary={calledRows.map((r) => r.name).join(', ')}>
+            {calledRows.map((r) => plainRow(r, true))}
+          </CollapsibleSection>
+        ) : null}
+      </View>
+    );
+  }
 
   // Its own column with a gap: inside a wrapper (such as a form field) the rows would otherwise sit flush against each other.
   return (
@@ -127,8 +170,17 @@ export function PlanDoctorsPicker({ routeIds, toPlaceId, limitToRoutes, onlyIds,
       ) : null}
       {!isManager && (routeIds.length > 0 || toPlaceId) && pickRows.length === 0 && !readOnly ? (
         <ThemedText type="small" themeColor="textSecondary">
-          {master.loaded ? (toPlaceId ? 'No doctors are assigned to you at this place.' : 'No doctors are assigned to you on these routes.') : 'Loading your doctors…'}
+          {master.loaded ? (toPlaceId ? 'No doctors are assigned to you at the place this day works at.' : 'No doctors are assigned to you on these routes.') : 'Loading your doctors…'}
         </ThemedText>
+      ) : null}
+
+      {searchable ? (
+        <>
+          <TextField label="Search a doctor" value={search} onChangeText={setSearch} placeholder="Name, specialty or area" autoCapitalize="none" autoCorrect={false} />
+          <ThemedText type="small" themeColor="textSecondary">
+            {`${uncalled.filter((r) => picked.includes(r.id)).length} picked${needle && shownPicks.length === 0 ? ' · No doctor matches' : ''}`}
+          </ThemedText>
+        </>
       ) : null}
 
       {shownPicks.map((r) => {
@@ -170,10 +222,19 @@ export function PlanDoctorsPicker({ routeIds, toPlaceId, limitToRoutes, onlyIds,
           </Pressable>
         );
       })}
-      {calledNames.length > 0 ? (
-        <ThemedText type="small" themeColor="textSecondary">
-          {`Already called: ${calledNames.length}`}
-        </ThemedText>
+      {calledRows.length > 0 ? (
+        <CollapsibleSection icon={sym('checkmark.circle', 'check_circle')} accent="green" title="Called today" count={calledRows.length} summary={calledRows.map((r) => r.name).join(', ')}>
+          {calledRows.map((r) => (
+            <ThemedView key={r.id} type="backgroundElement" style={styles.row}>
+              <DoctorAvatar name={r.name} photoUrl={r.photoUrl} size={36} />
+              <ThemedView type="backgroundElement" style={styles.text}>
+                <ThemedText type="smallBold">{r.name}</ThemedText>
+                {r.sub ? <ThemedText type="small" themeColor="textSecondary">{r.sub}</ThemedText> : null}
+              </ThemedView>
+              <Pill text="Called" accent="green" />
+            </ThemedView>
+          ))}
+        </CollapsibleSection>
       ) : null}
     </View>
   );

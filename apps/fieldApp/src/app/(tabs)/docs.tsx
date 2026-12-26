@@ -1,6 +1,6 @@
 import * as WebBrowser from 'expo-web-browser';
-import { useState } from 'react';
-import { Linking, Platform, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { BackHandler, Linking, Platform, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ChoiceChips } from '@/components/choice-chips';
@@ -31,7 +31,7 @@ const SECTIONS: { value: Section; label: string }[] = [
   { value: 'DOCUMENTS', label: 'Documents' },
 ];
 
-const CATEGORY_ACCENT: Record<DocumentCategory, Accent> = { POLICY: 'purple', CIRCULAR: 'blue', FORM: 'teal', OTHER: 'slate' };
+const CATEGORY_ACCENT: Record<DocumentCategory, Accent> = { POLICY: 'purple', CIRCULAR: 'blue', FORM: 'teal', CONFIRMATION_LETTER: 'green', OFFER_LETTER: 'amber', APPOINTMENT_LETTER: 'blue', TRANSFER_LETTER: 'purple', OTHER: 'slate' };
 const KIND_LABEL = { pdf: 'PDF', jpeg: 'JPG', png: 'PNG' } as const;
 
 type Filter = 'ALL' | DocumentCategory;
@@ -79,7 +79,7 @@ function SlipView({ slip, onBack }: { slip: MyPayslip; onBack: () => void }) {
     setMsg(null);
     setBusy(true);
     try {
-      const fileName = payslipFileName(me, slip.month);
+      const fileName = payslipFileName(me.name, slip.month);
       const done = await deliverPdf(fileName, payslipHtml(slip, me, await logoDataUri()), PAYSLIP_PAGE, `Payslip · ${prettyMonth(slip.month)}`);
       if (done) setMsg({ tone: 'success', text: done });
     } catch (err) {
@@ -140,6 +140,17 @@ function Payslips({ year }: { year: number }) {
   const slips = list.data ?? [];
   const slip = slips.find((s) => s.id === open) ?? null;
   const fy = useFinancialYear();
+  const isOpen = slip !== null;
+
+  // An open payslip is this screen's own state, not a route: the phone's Back closes it and shows the list, instead of leaving Docs.
+  useEffect(() => {
+    if (!isOpen) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setOpen(null);
+      return true;
+    });
+    return () => sub.remove();
+  }, [isOpen]);
 
   if (slip) return <SlipView slip={slip} onBack={() => setOpen(null)} />;
 

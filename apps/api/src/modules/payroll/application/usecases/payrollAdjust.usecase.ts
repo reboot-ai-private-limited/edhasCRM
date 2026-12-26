@@ -1,5 +1,7 @@
+import { appEvents } from '@/shared/events/appEvents.js';
 import { randomUUID } from 'node:crypto';
 import { AppError } from '@/shared/errors/AppError.js';
+import { assertMayChangePay } from '@/shared/auth/payRights.js';
 import type { PayrollRunRepositoryPort } from '../../domain/payroll.repository.port.js';
 import { PAYROLL_CODES, PayrollRefusal } from '../../domain/payrollRefusal.js';
 import { OUTCOME_CHARGE, type DayOutcome, type PayrollAdjustment, type PayrollRun } from '../../domain/payrollRun.entity.js';
@@ -21,6 +23,7 @@ export class AdjustPayrollUseCase {
   constructor(
     private readonly runs: PayrollRunRepositoryPort,
     private readonly clock: PayrollClock,
+    private readonly identity: Pick<IdentityPort, 'findUserSummary'>,
     private readonly newId: () => string = randomUUID,
   ) {}
 
@@ -55,6 +58,7 @@ export class AdjustPayrollUseCase {
     if (actor.role !== 'ADMIN' && actor.role !== 'HR') throw AppError.forbidden();
     const run = await this.runs.findById(runId);
     if (!run) throw new PayrollRefusal(PAYROLL_CODES.runNotFound, 'No such payroll run.');
+    assertMayChangePay(actor.role, (await this.identity.findUserSummary(run.userId))?.role ?? 'FIELD');
     await this.clock.assertMonthOpen(run.month);
     if (run.status !== 'DRAFT') throw new PayrollRefusal(PAYROLL_CODES.notDraft, 'This payroll run is finalized, so it can no longer be changed.');
     return run;
@@ -86,6 +90,7 @@ export class PayPayrollUseCase {
     await this.clock.assertMonthOpen(run.month);
     if (run.status !== 'FINALIZED') throw new PayrollRefusal(PAYROLL_CODES.notFinalized, 'Only a finalized payroll run can be marked paid.');
     if (!(await this.runs.markPaid(runId, actor.id, this.clock.now(), input.reference?.trim() || null))) throw new PayrollRefusal(PAYROLL_CODES.alreadyPaid, 'This payroll run is already marked paid.');
+    appEvents.emit('payroll.paid', { userId: run.userId, month: run.month });
     return (await this.runs.findById(runId)) ?? run;
   }
 }
@@ -120,7 +125,7 @@ export interface PayrollOverview {
 
 export const payrollStageOf = (run: Pick<PayrollRun, 'status' | 'paidAt'> | null): PayrollStage => (!run ? 'NOT_GENERATED' : run.paidAt ? 'PAID' : run.status === 'FINALIZED' ? 'FINALIZED' : 'DRAFT');
 
-/** The month table: every active field employee with where their salary stands, whether or not a run exists yet. */
+/** The month table: every active field employee and office account on payroll, with where their salary stands, whether or not a run exists yet. */
 export class PayrollOverviewUseCase {
   constructor(
     private readonly runs: PayrollRunRepositoryPort,
@@ -132,7 +137,7 @@ export class PayrollOverviewUseCase {
     if (actor.role !== 'ADMIN' && actor.role !== 'HR' && actor.role !== 'ACCOUNTANT') throw AppError.forbidden();
     const runs = await this.runs.list({ month }, 5000);
     const runOf = new Map(runs.map((r) => [r.userId, r]));
-    const userIds = [...new Set([...(await this.identity.listActiveFieldUserIds()), ...runs.map((r) => r.userId)])];
+    const userIds = [...new Set([...(await this.identity.listActiveFieldUserIds()), ...(await this.identity.listOfficePayrollUserIds(month)), ...runs.map((r) => r.userId)])];
     const people = new Map((await this.identity.getUserSummaries(userIds)).map((u) => [u.id, u]));
     const rows = userIds
       .map((userId): PayrollOverviewRow => {

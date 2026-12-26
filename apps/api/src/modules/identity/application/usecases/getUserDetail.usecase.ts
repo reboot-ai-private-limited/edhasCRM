@@ -47,6 +47,8 @@ export interface UserDetail {
     previousEmployment: PreviousEmployment[];
     bankDetails: BankDetails | null;
     documents: UserDocument[];
+    onPayroll: boolean;
+    jobTitle: string | null;
     /** The photo's address; its storage id is never sent. */
     photoUrl: string | null;
   } | null;
@@ -114,6 +116,8 @@ export class GetUserDetailUseCase {
             previousEmployment: profile.previousEmployment,
             bankDetails: profile.bankDetails,
             documents: profile.documents,
+            onPayroll: profile.onPayroll ?? false,
+            jobTitle: profile.jobTitle ?? null,
             photoUrl: profile.photo?.url ?? null,
           }
         : null,

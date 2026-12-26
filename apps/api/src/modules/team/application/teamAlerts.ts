@@ -29,6 +29,7 @@ const LABEL: Record<string, string> = {
   MONTHLY_PLAN: 'a monthly plan',
   DCR: 'a daily report',
   SECONDARY_SALES: 'monthly secondary sales',
+  DOCTOR_SALES: 'monthly doctor-wise sales',
   DOCTOR_SERVICE: 'a doctor service',
 };
 const label = (kind: string): string => LABEL[kind] ?? 'a request';

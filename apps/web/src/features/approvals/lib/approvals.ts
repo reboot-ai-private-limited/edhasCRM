@@ -25,6 +25,7 @@ export const KIND_LABEL: Record<string, string> = {
   MONTHLY_PLAN: 'Monthly plan',
   EXPENSE_MONTH: 'Monthly expenses',
   SECONDARY_SALES: 'Secondary sales',
+  DOCTOR_SALES: 'Doctor-wise sales',
 };
 
 export function kindLabel(kind: string): string {
@@ -35,7 +36,7 @@ export function kindLabel(kind: string): string {
 }
 
 /** Kinds whose subject is a day or month rather than a thing with a name: their row leads with who it is from, "Asha - Nov 2026". */
-const PERIOD_KINDS = new Set(['DAILY_PLAN', 'DCR', 'MONTHLY_PLAN', 'EXPENSE_MONTH', 'SECONDARY_SALES']);
+const PERIOD_KINDS = new Set(['DAILY_PLAN', 'DCR', 'MONTHLY_PLAN', 'EXPENSE_MONTH', 'SECONDARY_SALES', 'DOCTOR_SALES']);
 const leadsWithEmployee = (item: Pick<ApprovalInboxItemDto, 'kind' | 'subject' | 'submitter'>) => PERIOD_KINDS.has(item.kind) && !!item.subject && !!item.submitter;
 
 /** What a row is called: the record's own name when its kind gives one (a doctor), "Employee - Nov 2026" for a plan, report or month, else the kind ("Leave"). */

@@ -34,6 +34,7 @@ export function ReportsPanel() {
     { title: 'Daily reports', about: 'Reports and plans sent, per person', href: { pathname: '/team-report/[kind]', params: { kind: 'dcr', month } } as unknown as Href, icon: sym('doc.text', 'description'), accent: 'blue' },
     { title: 'Visit targets', about: 'Each doctor’s visits against target, by person', href: '/missed-calls', icon: sym('phone.arrow.up.right', 'call_made'), accent: 'indigo' },
     { title: 'Secondary sales', about: 'Who has sent their month, approved units', href: { pathname: '/team-report/[kind]', params: { kind: 'secondary', month } } as unknown as Href, icon: sym('shippingbox', 'inventory_2'), accent: 'lime' },
+    { title: 'Doctor-wise sales', about: 'Sales and money spent, by person', href: { pathname: '/team-report/[kind]', params: { kind: 'doctor-sales', month } } as unknown as Href, icon: sym('stethoscope', 'medical_services'), accent: 'teal' },
     { title: 'Expenses', about: 'Each person’s month total and where it stands', href: { pathname: '/team-report/[kind]', params: { kind: 'expenses', month } } as unknown as Href, icon: sym('indianrupeesign.circle', 'payments'), accent: 'amber' },
     { title: 'Leave', about: 'Your team’s leave touching the month', href: { pathname: '/team-report/[kind]', params: { kind: 'leave', month } } as unknown as Href, icon: sym('calendar.badge.clock', 'event_busy'), accent: 'pink' },
   ];

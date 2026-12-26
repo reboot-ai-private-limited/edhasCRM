@@ -11,6 +11,7 @@ export interface ProductDoc {
   composition?: string | null;
   type?: ProductType | null;
   packSize?: string | null;
+  shortName?: string | null;
   ptsPaise?: number | null;
   ptrPaise?: number | null;
   mrpPaise?: number | null;
@@ -29,6 +30,7 @@ const productSchema = new Schema<ProductDoc>({
   composition: { type: String, default: null },
   type: { type: String, enum: [...PRODUCT_TYPES, null], default: null },
   packSize: { type: String, default: null },
+  shortName: { type: String, default: null },
   ptsPaise: { type: Number, min: 0, default: null },
   ptrPaise: { type: Number, min: 0, default: null },
   mrpPaise: { type: Number, min: 0, default: null },

@@ -28,7 +28,7 @@ export function approvalKindChoices(routing: ApprovalRouting): Array<{ value: st
   });
 }
 
-export const CONFIG_TYPES = ['BOOLEAN', 'INTEGER', 'TIME', 'MONTH', 'WEEKDAY', 'TIMEZONE', 'KIND_LIST', 'YEAR_LIST', 'SLAB_LIST', 'WEEKLY_OFF_SCHEDULE'] as const;
+export const CONFIG_TYPES = ['BOOLEAN', 'INTEGER', 'TIME', 'MONTH', 'WEEKDAY', 'TIMEZONE', 'KIND_LIST', 'YEAR_LIST', 'SLAB_LIST', 'WEEKLY_OFF_SCHEDULE', 'TEXT'] as const;
 export type ConfigType = (typeof CONFIG_TYPES)[number];
 
 export const CONFIG_IMPACTS = ['NORMAL', 'HIGH'] as const;
@@ -92,7 +92,8 @@ export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
   integer('DAILY_PLAN_RESUBMIT_GRACE_MINUTES', 'PLANNING', 'Daily plan resubmit window', 'After a rejection, minutes a Daily Plan may still be resubmitted past its deadline.', 30, 1, 1440, 'minutes'),
   { key: 'DAILY_PLAN_RESUBMIT_LATEST_TIME', module: 'PLANNING', label: 'Latest daily plan resubmit time', description: 'Time of day on the plan date after which a rejected Daily Plan can no longer be resubmitted.', type: 'TIME', default: '11:30', impact: 'NORMAL' },
   integer('MONTHLY_PLAN_RESUBMIT_GRACE_HOURS', 'PLANNING', 'Monthly plan resubmit window', 'After a rejection, hours a Monthly Plan may still be resubmitted past its deadline (never after the month starts).', 24, 1, 744, 'hours'),
-  integer('MANAGER_PLAN_DOCTORS_MAX', 'PLANNING', 'Most doctors on a manager’s day', 'Most doctors a manager’s Daily Plan may list. A manager’s list is built from the team members they work with, so it can be longer than an MR’s 50.', 100, 50, 500),
+  integer('MANAGER_PLAN_DOCTORS_MAX', 'PLANNING', 'Most doctors on a manager’s day', 'Most doctors a manager’s Daily Plan may list. A manager’s list is built from the team members they work with, so it can be longer than an MR’s. 0: no limit.', 100, 0, 500),
+  integer('MR_PLAN_DOCTORS_MAX', 'PLANNING', 'Most doctors on an MR’s day', 'Most doctors an MR’s Daily Plan may list. 0: no limit.', 0, 0, 500),
   integer('PLAN_RESUBMIT_GRACE_MAX', 'PLANNING', 'Most resubmits per plan', 'Most resubmits per Plan allowed through the after-rejection window. 0 switches the window off.', 2, 0, 99),
 
   // ── HR ──
@@ -136,6 +137,11 @@ export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
   integer('LATE_DCR_GRANT_MAX_HOURS', 'FIELD_ACTIVITY', 'Longest late daily-report exception', 'The furthest ahead (in hours from now) Admin can set the end of a late daily-report exception.', 336, 1, 8760, 'hours'),
 
 
+  {
+    ...toggle('RETURN_DAY_CAN_BE_CHANGED', 'FIELD_ACTIVITY', 'Return day can be changed', 'Whether the “Return day” of an Out-station Tour Plan day can be switched by hand. Off: it is worked out from From and To (from away back home = Yes).', false),
+    impact: 'HIGH',
+    impactNote: 'On: a return day can be switched off, which pays Out-station DA instead of Ex-station DA. Saved days keep their value until saved again.',
+  },
   integer('TA_MAX_KM', 'FIELD_ACTIVITY', 'Most km paid as TA in a day', 'The km paid as TA across all of a day’s Routes together never exceeds this. Km beyond it are not paid.', 99, 1, 5000, 'km'),
 
   // ── Salary and payouts ──
@@ -168,6 +174,8 @@ export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
   // ── Sales ──
   integer('MONTHLY_STOCK_DEADLINE_DAY', 'SALES', 'Monthly stock deadline day', 'Day of the next month by which a month’s opening and closing stock counts must be entered (5 = the 5th of the following month).', 5, 1, 28),
 
+  integer('DOCTOR_SALES_DEADLINE_DAY', 'SALES', 'Doctor-wise sales deadline day', 'Day of the next month by which a month’s doctor-wise sales must be sent (7 = the 7th of the following month).', 7, 1, 28),
+  toggle('DOCTOR_SALES_PROOF_REQUIRED', 'SALES', 'Doctor-wise sales need a proof file', 'Whether an MR must attach at least one photo or PDF before sending doctor-wise sales. Off: files can still be attached.', true),
   toggle('LATE_STOCK_GRANT_BY_MANAGER', 'SALES', 'Managers can allow late stock and secondary', 'Whether a manager (not just Admin) may let someone in their team enter a month’s stock counts or secondary sales (and their files) after the deadline.', false),
   integer('LATE_STOCK_GRANT_VALID_HOURS', 'SALES', 'Late stock/secondary exception lasts', 'Hours a late stock or secondary exception stays usable after it is granted.', 72, 1, 744, 'hours'),
   integer('LATE_STOCK_GRANT_MAX_HOURS', 'SALES', 'Longest late stock/secondary exception', 'The furthest ahead (in hours from now) an Admin or manager can set the end of a late stock or secondary exception.', 336, 1, 8760, 'hours'),
@@ -229,6 +237,13 @@ export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
   integer('REMINDER_MONTHLY_SECOND_DAYS', 'NOTIFICATIONS', 'Monthly plan, expenses, stock: second reminder', 'Days before the Monthly Plan, expense or stock deadline of the second reminder. Keep it smaller than the first.', 1, 1, 14, 'days'),
   { key: 'REMINDER_DIGEST_MORNING_TIME', module: 'NOTIFICATIONS', label: 'Manager approvals digest: morning', description: 'Time of day a manager is told how many requests are waiting for them (only when something is).', type: 'TIME', default: '10:30', impact: 'NORMAL' },
   { key: 'REMINDER_DIGEST_EVENING_TIME', module: 'NOTIFICATIONS', label: 'Manager approvals digest: evening', description: 'Time of day of the second approvals digest.', type: 'TIME', default: '17:00', impact: 'NORMAL' },
+
+  // ── Purchases (2026-12-08) ──
+  integer('PURCHASE_DEFAULT_GST_PERCENT', 'PURCHASES', 'GST on a new purchase line', 'The GST rate a new line of a purchase invoice starts with; it can be changed on the line.', 5, 0, 28, 'percent'),
+  { key: 'PURCHASE_BUYER_NAME', module: 'PURCHASES', label: 'Buyer name on purchases', description: 'Our name in the "Buyer (Bill to)" block of a purchase invoice; it can be changed on each invoice.', type: 'TEXT', default: 'EDHAS PHARMA', impact: 'NORMAL' },
+  { key: 'PURCHASE_BUYER_ADDRESS', module: 'PURCHASES', label: 'Buyer address on purchases', description: 'Our billing address on a purchase invoice.', type: 'TEXT', default: 'SILIGURI, WEST BENGAL 734001', impact: 'NORMAL' },
+  { key: 'PURCHASE_BUYER_GSTIN', module: 'PURCHASES', label: 'Buyer GSTIN on purchases', description: 'Our GSTIN. Its first two digits decide IGST (another state) or CGST + SGST (the same state).', type: 'TEXT', default: '19AAHCE5668A1ZK', impact: 'NORMAL' },
+  { key: 'PURCHASE_BUYER_STATE', module: 'PURCHASES', label: 'Buyer state on purchases', description: 'Our state, also the place of supply on a new purchase invoice.', type: 'TEXT', default: 'West Bengal', impact: 'NORMAL' },
 
   // ── System ──
   {
@@ -292,6 +307,7 @@ export const CONFIG_MODULE_LABEL: Record<string, string> = {
   FIELD_ACTIVITY: 'Field activity and compliance',
   PAYROLL: 'Salary and payouts',
   SALES: 'Sales',
+  PURCHASES: 'Purchases',
   SYNC: 'Phone sync',
   APPROVAL: 'Approvals',
   NOTIFICATIONS: 'Notifications',
@@ -367,6 +383,8 @@ export function validateConfigValue(def: ConfigDefinition, raw: string): ConfigV
       const parsed = parseSlabs(value);
       return parsed.ok ? { ok: true, value: serialiseSlabs(parsed.slabs) } : fail(parsed.error);
     }
+    case 'TEXT':
+      return value.length === 0 || value.length > 300 ? fail('Enter 1 to 300 characters.') : { ok: true, value };
     case 'KIND_LIST': {
       if (value.toUpperCase() === 'NONE') return { ok: true, value: 'NONE' };
       const kinds = value.split(',').map((k) => k.trim().toUpperCase()).filter((k) => k !== '');

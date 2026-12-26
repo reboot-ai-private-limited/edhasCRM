@@ -2,7 +2,7 @@
 
 import type { AcceptGiftDto, AllocateGiftDto, CreateAdminServiceDto, GiftStatus, RejectGiftDto } from '@edhas/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { fieldActivityApi } from '@/lib/api/endpoints/fieldActivity';
+import { fieldActivityApi, type DoctorServicesFilter } from '@/lib/api/endpoints/fieldActivity';
 import { authedQueryOptions } from '@/lib/query/factory';
 import { keys, staleTime } from '@/lib/query/keys';
 import { useApiMutation } from '@/lib/query/mutation';
@@ -13,6 +13,29 @@ export function useDoctorServices(query: { doctorId?: string | undefined }) {
     authedQueryOptions({
       queryKey: keys.doctorServices.list(query),
       fetch: (token, signal) => fieldActivityApi.doctorServices(token, query, signal),
+      staleTime: staleTime.live,
+    }),
+  );
+}
+
+/** One page of the services for a month and/or an employee; the previous page stays on screen while the next loads. */
+export function useDoctorServicesPage(query: DoctorServicesFilter & { page: number; pageSize: number }) {
+  return useQuery({
+    ...authedQueryOptions({
+      queryKey: keys.doctorServices.list({ paged: true, ...query }),
+      fetch: (token, signal) => fieldActivityApi.doctorServicesPage(token, query, signal),
+      staleTime: staleTime.live,
+    }),
+    placeholderData: (prev) => prev,
+  });
+}
+
+/** The cards and By-doctor totals for the same filter, across every page. */
+export function useDoctorServicesSummary(query: DoctorServicesFilter) {
+  return useQuery(
+    authedQueryOptions({
+      queryKey: keys.doctorServices.list({ summary: true, ...query }),
+      fetch: (token, signal) => fieldActivityApi.doctorServicesSummary(token, query, signal),
       staleTime: staleTime.live,
     }),
   );

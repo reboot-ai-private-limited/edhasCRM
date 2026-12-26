@@ -14,6 +14,10 @@ export interface RouteDirectoryPort {
   findRouteBetween(placeA: string, placeB: string): Promise<(PlanRoute & { status: 'active' | 'inactive' }) | null>;
   /** The active places of the HQs these employees are based in: where a plan (theirs, or a manager's with them as the team) may go. */
   listPlacesForUsers(userIds: string[]): Promise<PlanPlace[]>;
+  /** What "Return day" is worked out from (2026-12-07); optional: a fake without them leaves it unset. */
+  getPlace?(placeId: string): Promise<{ id: string; hqId: string; type: 'HQ' | 'EX_STATION' | 'OUT_STATION' } | null>;
+  getUserHq?(userId: string): Promise<{ hqId: string } | null>;
+  getHqTown?(hqId: string): Promise<{ id: string } | null>;
   /** Several places by id, for their names (an unknown id is left out). Optional: a fake without it names no places. */
   getPlaces?(placeIds: string[]): Promise<Array<{ id: string; name: string }>>;
   /** The route a place is reached by (to its HQ town), or `null`: who "holds" a day spent at one place is who holds this. */

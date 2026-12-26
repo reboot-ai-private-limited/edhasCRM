@@ -1,5 +1,6 @@
 import { logger } from '@/shared/logging/logger.js';
 import { AppError } from '@/shared/errors/AppError.js';
+import { assertMayChangePay } from '@/shared/auth/payRights.js';
 import { computeUserStatus } from '../../domain/onboarding.js';
 import type { Address, BankDetails, EmployeeProfile, PreviousEmployment, Qualification } from '../../domain/employeeProfile.entity.js';
 import type { EmployeeProfileRepositoryPort } from '../../domain/employeeProfile.repository.port.js';
@@ -51,6 +52,9 @@ export interface UpdateUserInput {
   designationId?: string;
   payBandId?: string;
   managerId?: string;
+  /** Office accounts only. */
+  onPayroll?: boolean;
+  jobTitle?: string | null;
 }
 
 /** An incoming value wins, even `null` (a clear); only a missing key keeps what is stored. */
@@ -74,12 +78,23 @@ export class UpdateUserUseCase {
     this.managerRules = new ManagerRules(employeeProfileRepository, designationRepository);
   }
 
-  async execute(targetUserId: string, input: UpdateUserInput): Promise<UserSummary> {
+  async execute(targetUserId: string, input: UpdateUserInput, actor?: { role: string }): Promise<UserSummary> {
     const existing = await this.userRepository.findById(targetUserId);
     if (!existing) throw AppError.notFound();
 
     const role = await this.roleRepository.findById(existing.roleId);
     if (!role) throw AppError.internal('INTERNAL', { reason: 'ROLE_NOT_FOUND', roleId: existing.roleId });
+
+    const office = role.name !== 'FIELD';
+    const officeFields = input.onPayroll !== undefined || input.jobTitle !== undefined;
+    if (!office && officeFields) throw AppError.badRequest('"On payroll" and job title are for office accounts.');
+    // An office account's pay settings are guarded; a field employee's stay as they were (the route already limits them to Admin and HR).
+    if (office && (input.onPayroll !== undefined || input.bankDetails !== undefined)) assertMayChangePay(actor?.role ?? '', role.name);
+
+    // Password reset codes go to the email, so whoever can change it can take the account over: office accounts' emails are Admin's alone.
+    if (office && input.email !== undefined && (input.email?.trim().toLowerCase() ?? null) !== (existing.email ?? null) && actor?.role !== 'ADMIN') {
+      throw AppError.forbidden('Only an Admin can change the email of an office account.');
+    }
 
     if (input.designationId !== undefined) {
       if (role.name !== 'FIELD') throw AppError.badRequest('Designation only applies to FIELD role.');
@@ -126,6 +141,7 @@ export class UpdateUserUseCase {
       previousEmployment: input.basicDetails?.previousEmployment ?? existingProfile?.previousEmployment ?? [],
       bankDetails: input.bankDetails ?? existingProfile?.bankDetails ?? null,
       documents: existingProfile?.documents ?? [],
+      ...(office && { onPayroll: input.onPayroll ?? existingProfile?.onPayroll ?? false, jobTitle: pick(input.jobTitle, existingProfile?.jobTitle) }),
     };
 
     const mergedName = input.basicDetails?.name ?? existing.name;
@@ -140,7 +156,8 @@ export class UpdateUserUseCase {
       input.bankDetails !== undefined ||
       input.designationId !== undefined ||
       input.payBandId !== undefined ||
-      input.managerId !== undefined;
+      input.managerId !== undefined ||
+      officeFields;
 
     if (touchesProfile) {
       await this.employeeProfileRepository.upsert(targetUserId, mergedProfile);

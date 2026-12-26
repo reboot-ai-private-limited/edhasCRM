@@ -1,4 +1,5 @@
 import type {
+  PaginatedDto,
   AcceptGiftDto,
   GiftStatus,
   RejectGiftDto,
@@ -70,9 +71,15 @@ export const fieldActivityApi = {
   /** Admin: every Doctor Service, newest first, optionally for one Doctor. */
   doctorServices: (token: string, query: { doctorId?: string | undefined }, signal?: AbortSignal) =>
     request<DoctorServiceDto[]>('/field-activity/doctor-services', { token, query: { ...query }, signal }),
+  /** One page of the Doctor Services for a month (`from`/`to`) and/or one employee (2026-12-10). */
+  doctorServicesPage: (token: string, query: DoctorServicesFilter & { page: number; pageSize: number }, signal?: AbortSignal) =>
+    request<PaginatedDto<DoctorServiceDto>>('/field-activity/doctor-services', { token, query: { ...query }, signal }),
+  /** The totals (and one row per doctor) of the same filter, across every page. */
+  doctorServicesSummary: (token: string, query: DoctorServicesFilter, signal?: AbortSignal) =>
+    request<DoctorServicesSummaryDto>('/field-activity/doctor-services/summary', { token, query: { ...query }, signal }),
   /** Admin: creates a Service for a Doctor — effective at once, tied to the Doctor's assigned MR. A Doctor with no MR is refused. */
   /** Everyone's doctor services as an Excel workbook: By doctor (with totals) and Requests. Admin and Accounts. */
-  doctorServicesReport: (token: string, query: { from?: string | undefined; to?: string | undefined }, signal?: AbortSignal) => requestFile('/field-activity/doctor-services/report', { token, query: { ...query }, signal }),
+  doctorServicesReport: (token: string, query: DoctorServicesFilter, signal?: AbortSignal) => requestFile('/field-activity/doctor-services/report', { token, query: { ...query }, signal }),
   createDoctorService: (token: string, body: CreateAdminServiceDto) =>
     request<DoctorServiceDto>('/field-activity/admin/doctor-services', { method: 'POST', token, body }),
   /** Admin: every gift, newest first, optionally only pending or done. */
@@ -111,3 +118,20 @@ export const fieldActivityApi = {
   doctorService: (token: string, id: string, signal?: AbortSignal) =>
     request<DoctorServiceDto>(`/field-activity/doctor-services/${id}`, { token, signal }),
 };
+
+/** What narrows the Doctor Services: the month as dates, and one employee. */
+export interface DoctorServicesFilter {
+  from?: string | undefined;
+  to?: string | undefined;
+  userId?: string | undefined;
+}
+interface ServiceTotalsDto {
+  requests: number;
+  approvedPaise: number;
+  waitingPaise: number;
+  donePaise: number;
+}
+export interface DoctorServicesSummaryDto {
+  doctors: (ServiceTotalsDto & { doctorId: string; doctorName: string })[];
+  totals: ServiceTotalsDto;
+}

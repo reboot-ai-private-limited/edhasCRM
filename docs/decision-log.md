@@ -3309,3 +3309,141 @@ Someone already over the limit keeps everyone; they only can't take more. The em
 - Leave can't be asked over a day with a sent Daily Plan or a daily report.
 
 **Phone:** needs an update to show leave and to offer it on a day. An older app gets the server's refusal if it plans a leave day.
+
+## 2026-12-04: Working at, for return days
+
+**Decision.**
+- A field day on the Tour Plan now says **where the person works**, then how they travel to or from it. On a day that ends back home (Gangtok → Siliguri), the person works at Gangtok, so the day offers Gangtok doctors, chemists and colleagues, not the home HQ's.
+- The screen asks **Working at** (one place) and **Travel** (No travel, Came from Y, Going to Y, among the places a typed route reaches). It is saved as From, To and a new `workAt` (`FROM` / `TO`); there is no "return" switch.
+- Only the Tour Plan sets it. The Daily Plan shows it and says to change the day in the Tour Plan.
+- TA/DA is unchanged. A return is still worked out from From, To and the person's HQ (From away, To not: one-way TA, Ex-station DA), so the choice can never raise anyone's DA.
+- A manager picks no doctors; the people they work with are those whose working place is the same.
+
+**Data.** `pnpm --filter @edhas/api migrate:work-at` gives every existing day between two places a `workAt` (`FROM` on a return, else `TO`). It dry-runs by default, writes a backup file before `--apply`, only adds the field, skips days that already have one, and `--restore <file>` removes exactly what it added. Take a `mongodump` first and try it on a copy.
+
+**Phone:** needs an update for the two fields. An older app keeps working at To.
+
+
+## 2026-12-07: Route with direction, and a "Return day" switch
+
+**Decision.** A Tour Plan day asks **Working at**, then **Route** (both directions, e.g. `P1 → SILIGURI` and `SILIGURI → P1`). On a route typed Out-station it also asks **Return day**, on by default when the route runs from away to home. The switch is stored as `returnDay` and decides pay: on = one-way TA + Ex-station DA; off = a return by its places becomes a going day (Out-station DA). `null` (other routes, old phones, old days) is read from From and To as before.
+
+**Why.** "Came from / Going to" was confusing, and people need to see and correct whether a day is a return. Reviewers see "Return day: Yes/No".
+
+**Update (same day).** Whether "Return day" can be switched is the System setting `RETURN_DAY_CAN_BE_CHANGED`, **off** by default: off, the server works it out from From and To. Every Out-station day stores Yes or No. The Route list became two fields, **From** and **To**, one of which is always the place worked at.
+
+## 2026-12-08: no fixed doctor limit on an MR's day; fresh lists on the call screens
+
+- The fixed 50 is now the setting `MR_PLAN_DOCTORS_MAX` (default 0 = no limit). Re-run the config seed so it shows in System settings.
+- Dr/Chemist Call, follow-ups and the Daily Plan doctor picker pull the lists when opened, so a just-approved chemist or doctor is there.
+- Follow-up rows show the same location badge as calls (the location rule itself is unchanged).
+
+## 2026-12-08: signed-out phones are refused at once; refused records all show in Summary
+
+- Access tokens carry the device id (`did`). Logging out or removing a device, ending all sessions, a password reset or account deletion refuses the old token on its next request (kept in memory, re-filled on restart). The phone also checks when it returns to the front.
+- Summary lists every refused record (any day or kind) under "Not accepted", matching Home's count.
+- Home's visuals banner has square corners and light motion; motion is off with "Reduce motion".
+
+## 2026-12-08: the doctor's area on services and gifts; salary slip file name
+
+- Doctor services and gifts return `doctorPlace` and show it on the phone, web admin, approval rows and the Excel (last column "Area").
+- A salary slip saves as `salary-slip-<name>-<month>-<year>.pdf` on phone and web (the web through the page title).
+
+## 2026-12-08: doctor-wise sales
+
+- An MR records, per month, units per product sold through each of their doctors; value is units × PTS, frozen when sent. Proof file required.
+- Approved by the MR's manager; a manager sends a team report (the sum of approved MR reports) to their own manager. `DOCTOR_SALES_APPROVAL_REQUIRED` off approves at once.
+- Due by `DOCTOR_SALES_DEADLINE_DAY` (default 7) of the next month; a secondary-sales late permission opens it too.
+- Cost beside sales: approved doctor services (month asked) + accepted gifts (month allotted).
+- Does not count toward targets or achievement.
+- 2026-12-08: `DOCTOR_SALES_PROOF_REQUIRED` (default on) says whether a proof file is needed to send doctor-wise sales.
+
+## 2026-12-08: onward routes from an out-station town
+
+- A person with an Out-station route ticked into another HQ's town (X → Y) can also be ticked for routes that start at Y (Y → Z). One hop only; nothing changes until Admin ticks one. Without the X → Y tick, Y → Z stops counting.
+- TA/DA of Y ↔ Z on an Ex-station onward route: km one way (capped by `TA_MAX_KM`) × 2, Out-station DA. An Out-station onward route pays as before; a fixed TA is paid as typed.
+- A manager on a team member's route they are not ticked for is paid as before.
+- Route ticks reads add optional `onwardFrom` and `needsRouteIds` on onward routes.
+- No migration, no phone update.
+
+## 2026-12-08: purchase invoices and suppliers
+
+- Admin and the Accountant record suppliers' invoices (`/api/finance/purchases`, Purchases page) with batch, mfg month, expiry, free quantity and GST per line; one attached PDF/JPG/PNG. Amounts and totals are worked out by the server (`computePurchaseTotals`).
+- Supplier master (`/api/finance/suppliers`); a supplier's name or GSTIN can't repeat, nor an invoice number for one supplier. Deleting an invoice keeps it with who and when.
+- Settings (Purchases): default GST % (5) and the buyer block. A new `TEXT` setting type. Run `seed` after deploying so they show on System settings.
+- Settings (Purchases): default GST % (5) and the buyer block. A new `TEXT` setting type. The server adds the new settings at start.
+
+## 2026-12-08: batch picker, batch correction and product profit
+
+- Mark Done offers the batches bought of each product (expiry, units left); any other batch can still be typed. Batch stays required.
+- Admin and the Accountant can correct batch and expiry on an issued invoice (`PATCH /sales/invoices/:id/batches`); amounts never change, and who changed what is kept.
+- Finance page (Admin only): gross profit = sales without GST after discounts − (supplied + free units) × the batch's unit cost (purchase amount + freight share, over bought + free units; a batch bought twice is averaged). Batches match ignoring case, spaces and marks.
+- A line with no batch, or a batch in no purchase invoice, is "cost pending": shown, never estimated. Profit is worked out when read, never stored.
+- Assumes GST on purchases is claimed as input credit (to confirm with the accountant). Not counted: salaries, expenses, samples, gifts, services, expiry/damage, returns.
+
+## 2026-12-08: several batches on one invoice line
+
+- "Add or correct batches" on an issued invoice can split a line over several batches; their units (free included) must add up to what was supplied. Amounts and GST never change. Profit is costed per batch, the line's value shared by units. Mark Done still takes one batch per line.
+
+## 2026-12-08: company profit and loss, other expenses
+
+- Net profit = profit on product sales (batch-matched only) − expenses. Salary: finalized runs, net + deductions + employer share, less any TA/DA paid inside the run (higher than the Salary report's cost to company, which leaves the deductions out). TA/DA: accepted, by day. Gifts and services: when given or done. Samples: units credited × the product's average buy price; never bought = unknown. LBL is not costed.
+- Drafts and approved-but-not-given amounts are shown, not counted.
+- New **Other expenses** (Admin, Accountant) for rent, courier and the like. The report is Admin only.
+- Not covered: tax, depreciation, loans, supplier payments, returns, expired or damaged stock.
+
+## 2026-12-08: Finance is one page
+
+- One profit-and-loss page by month range: statement, graphs, then People, Distributors, Doctors, Months, Products, Invoices, Suppliers, Cost pending; one Excel with all of it. The Company / Product sales tabs are gone.
+- Each person has only their own figures (no team roll-up).
+- Doctors: gifts, services and samples against approved doctor-wise sales at PTS. The same goods as distributor sales, so never in the profit.
+- Samples are valued at what was paid, averaged over purchases up to the day given (else the first later one). PTS, PTR and MRP never count.
+- Unchanged: no estimated costs; unmatched sales stay out of the profit.
+
+## 2026-12-08: Finance period and statement, purchase totals, form errors
+
+- Finance takes the financial year from the top bar; a Period box narrows it (a month or a month range). Statement in four columns with zero lines hidden (Excel keeps all).
+- Purchased totals on Finance and Purchases; stock bought is not taken off the profit.
+- "Other expenses" is now "Company’s other costs", to keep it apart from employees' expenses.
+- Supplier, purchase and company-cost forms mark required and optional fields and show errors on the field.
+
+## 2026-12-08: Sales incentive
+
+- Slabs per pay grade, with per-employee slabs or "none". The highest slab reached pays its rate on all achieved sales (approved secondary at PTS) for a target period.
+- Admin, HR or Accountant approve or reject; figures are frozen then. A month is never in two incentives.
+- Paid with a salary month (lines on the run) or separately. TDS, PF, other cut and employer PF are typed by hand, default 0.
+- Finance cost "Incentives": full amount plus employer PF, in the period's last month; taken out of Salary.
+- The employee is notified; `GET /incentives/mine` returns only their own. The field app screen is not built yet.
+- The employee is notified; `GET /incentives/mine` returns only their own. The field app shows them on its Incentives screen.
+
+## 2026-12-08: Doctor Sales has no manager team report
+
+- Approving an MR's month is the only step; every manager above sees it in the live team total.
+- Team submit is refused and `canSubmit` is false, so older apps hide the button. Secondary Sales team reports are unchanged.
+
+## 2026-12-08: Office staff have profiles, a CTC and payroll
+
+- Office accounts (Admin, HR, Accountant) have an "On payroll" switch, off for every existing account. They are added through the same steps as field staff, without HQ, manager or pay grade (Admin only).
+- Payroll pays them the full month: they file no daily reports, so nothing is deducted by rule. HR takes unpaid days off the draft by hand.
+- Pay rights: Admin changes anyone's. HR changes field staff and the Accountant, never their own, another HR's or an Admin's (CTC, On payroll, bank, draft adjustments).
+- Only an Admin changes an office account's email (reset codes go there). Field staff emails stay editable by HR.
+- `GET /payroll/me` is open to every role; the web has "My payslips" and "My messages". The field app is unchanged.
+
+## 2026-12-08: doctor-wise sales as a sheet, MRF, locked once sent
+
+- The MR's phone shows every assigned doctor against every product; the doctor column is fixed and only products scroll sideways.
+- Each doctor has an MRF in lakhs, editable by the MR at any time. It is information only.
+- Products have an optional short name for column headings.
+- A sent month is locked: no Withdraw. The manager may send back a waiting one; only Admin reopens an approved one, also after the deadline.
+- The Excel follows the company's chart, with area and road in place of the clinic name.
+
+## 2026-12-10 - Doctor services: month, employee, paging
+
+The web Doctor services page filters by the month a request was made and by employee, pages the list, and downloads exactly what the filters select. The month is the request date, as `from`/`to` already were. The list endpoint stays a bare array unless `page` is sent, so the phone is unaffected.
+
+
+## 2026-12-15 - Doctor-wise sales: Admin edit and delete on the web
+
+On the web approval screen only Admin sees "Correct figures" and "Delete month" for an MR's doctor-wise month, as secondary sales does. Admin may correct an approved month too (reason required, MR's figure kept, month stays approved, financial year must be open); a manager's correction stays limited to months waiting for approval, and the phone's manager correction is unchanged. `DELETE /api/sales/doctor-sales` (Admin only) removes the MR's lines, the team snapshot, both approval requests and the `DOCTOR` proof files; secondary files and figures stay. `GET /api/sales/doctor-sales/impact` gives the counts. No phone change.
+
+Same day, later: Admin's correction grid on the web lists every doctor the MR holds against every active product (a blank is 0), read from `GET /api/sales/doctor-sales/sheet` (Admin only). Admin may add a figure the MR never entered (the line takes the month's status and the PTS it was sent at, original 0), and the reason is optional for Admin ("Corrected by Admin" is recorded); a manager on the phone still needs one and still cannot add a figure.

@@ -53,9 +53,9 @@ export function CtcScreen({ id }: { id: string }) {
         empty={{ title: 'Employee not found' }}
         skeleton={<Skeleton className="h-96 w-full" />}
       >
-        {user && user.role !== 'FIELD' ? (
+        {user && user.role !== 'FIELD' && !user.profile?.onPayroll ? (
           <p className="rounded-lg border border-border bg-surface-subtle p-6 text-sm text-text-muted">
-            Only field employees have a CTC.
+            Turn on “On payroll” on the profile before setting a CTC.
           </p>
         ) : user ? (
           <CtcForm userId={id} current={inForce(history.data ?? [], istMonth())} />

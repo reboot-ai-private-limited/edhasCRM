@@ -106,6 +106,10 @@ export interface EmployeeProfile {
   previousEmployment: PreviousEmployment[];
   bankDetails: BankDetails | null;
   documents: UserDocument[];
+  /** Office accounts (ADMIN/HR/ACCOUNTANT) only: whether the company pays them a salary through payroll. Absent: no. */
+  onPayroll?: boolean;
+  /** Office accounts only: a typed job title, printed on the salary slip. Field employees have a designation instead. */
+  jobTitle?: string | null;
   /** Optional profile picture (FIELD employees). Not needed for activation. */
   photo?: ProfilePhoto | null;
 }

@@ -100,6 +100,7 @@ export class LoginUseCase {
       sub: user.id,
       role: role.name,
       employeeCode: user.employeeCode,
+      did: input.deviceId,
     });
 
     return {

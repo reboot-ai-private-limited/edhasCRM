@@ -32,6 +32,8 @@ import {
   ClipboardList,
   MapPinned,
   ShoppingCart,
+  ShoppingBag,
+  IndianRupee,
   TrendingUp,
   type LucideIcon,
 } from 'lucide-react';
@@ -71,6 +73,9 @@ const ALL: readonly RoleName[] = ['ADMIN', 'HR', 'ACCOUNTANT'];
 export const NAV_ITEMS: readonly NavItem[] = [
   { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard, group: 'Home', roles: ALL },
   { label: 'Approvals', href: '/approvals', icon: ClipboardCheck, group: 'Home', roles: ['ADMIN', 'HR'] },
+  // Each office person's own: the phone's equivalents for field staff.
+  { label: 'My payslips', href: '/my/payslips', icon: Wallet, group: 'Home', roles: ALL },
+  { label: 'My messages', href: '/my/messages', icon: Inbox, group: 'Home', roles: ALL },
 
   { label: 'Employees', href: '/employees', icon: Users, group: 'HR', roles: ['ADMIN', 'HR'] },
   { label: 'Organisation', href: '/organisation', icon: Network, group: 'HR', roles: ['ADMIN', 'HR'] },
@@ -87,14 +92,19 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { label: 'Orders', href: '/orders', icon: ShoppingCart, group: 'Sales & Distribution', roles: ['ADMIN', 'ACCOUNTANT'] },
   { label: 'Invoices', href: '/invoices', icon: FileText, group: 'Sales & Distribution', roles: ['ADMIN', 'ACCOUNTANT'] },
   { label: 'Distributors', href: '/distributors', icon: Truck, group: 'Sales & Distribution', roles: ['ADMIN', 'ACCOUNTANT'] },
+  { label: 'Purchases', href: '/purchases', icon: ShoppingBag, group: 'Sales & Distribution', roles: ['ADMIN', 'ACCOUNTANT'] },
 
   { label: 'Expenses', href: '/expenses', alsoOpens: ['/expense-months', '/expense-payouts', '/late-expenses'], icon: Receipt, group: 'Payouts', roles: ['ADMIN', 'HR', 'ACCOUNTANT'] },
+  { label: 'Company’s other costs', href: '/company-expenses', icon: Receipt, group: 'Payouts', roles: ['ADMIN', 'ACCOUNTANT'] },
   { label: 'Payroll', href: '/payroll', icon: Banknote, group: 'Payouts', roles: ['ADMIN', 'HR'] },
+  { label: 'Incentives', href: '/incentives', icon: Award, group: 'Payouts', roles: ['ADMIN', 'HR', 'ACCOUNTANT'] },
   { label: 'Expense claims', href: '/expense-claims', icon: CalendarRange, group: 'Payouts', roles: ['ADMIN', 'ACCOUNTANT'] },
 
+  { label: 'Finance (P&L)', href: '/finance', icon: IndianRupee, group: 'Reports', roles: ['ADMIN'] },
   { label: 'Sales report', href: '/reports/sales', icon: BarChart3, group: 'Reports', roles: ['ADMIN', 'ACCOUNTANT', 'HR'] },
   { label: 'Distributor sales', href: '/reports/secondary', icon: Boxes, group: 'Reports', roles: ['ADMIN'] },
   { label: 'Secondary sales', href: '/reports/secondary-sales', icon: Boxes, group: 'Reports', roles: ['ADMIN', 'HR'] },
+  { label: 'Doctor-wise sales', href: '/reports/doctor-sales', icon: Stethoscope, group: 'Reports', roles: ['ADMIN', 'HR', 'ACCOUNTANT'] },
   { label: 'Monthly work', href: '/reports/monthly-work', icon: CalendarDays, group: 'Reports', roles: ['ADMIN', 'HR'] },
   { label: 'Stock report', href: '/reports/stock', icon: Boxes, group: 'Reports', roles: ['ADMIN'] },
   { label: 'Daily reports', href: '/reports/dcr', icon: ClipboardList, group: 'Reports', roles: ['ADMIN'] },

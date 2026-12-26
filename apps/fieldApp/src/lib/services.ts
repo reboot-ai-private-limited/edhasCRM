@@ -11,6 +11,7 @@ export type ServiceView = {
   id: string;
   doctorId: string;
   doctorName?: string;
+  doctorPlace?: string;
   serviceType: DoctorServiceType;
   amountPaise: number;
   remarks: string | null;

@@ -2,7 +2,7 @@ import { AppError } from '@/shared/errors/AppError.js';
 import type { ApprovalsPort } from '../../domain/approvals.port.js';
 import type { DailyPlanRepositoryPort } from '../../domain/dailyPlan.repository.port.js';
 import { leaveDayError } from '../../domain/offDays.js';
-import { isFieldDay, type PlannedDoctor } from '../../domain/plan.js';
+import { isFieldDay, workPlaceOf, type PlannedDoctor } from '../../domain/plan.js';
 import type { OffDays } from '../offDays.js';
 import { assertEditable } from '../assertEditable.js';
 import type { PlanDoctorPolicy } from '../planDoctorPolicy.js';
@@ -38,7 +38,7 @@ export class SetDailyPlanDoctorsUseCase {
     const doctors: PlannedDoctor[] = !isFieldDay(plan.workingType)
       ? []
       : (await this.scope.isManager(userId))
-        ? await this.scope.teamDoctors(userId, plan.planDate, plan.toPlaceId ?? null, plan.workWith)
+        ? await this.scope.teamDoctors(userId, plan.planDate, workPlaceOf(plan), plan.workWith)
         : await this.policy.validate(plan, doctorIds, await this.scope.doctorScope(userId, plan.workWith));
     const saved = await this.plans.saveDoctors(plan.id, plan.revision, doctors);
     if (!saved) throw AppError.conflict('This plan changed while you were saving it. Reload it and try again.');

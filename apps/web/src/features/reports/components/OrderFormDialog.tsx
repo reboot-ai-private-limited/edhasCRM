@@ -44,6 +44,7 @@ function DiscountInput({ label, kind, value, onChange }: { label: string; kind: 
     </div>
   );
 }
+import { BatchInput } from '@/features/purchases/components/BatchInput';
 import { useChemists } from '@/features/field-master-data/hooks/useChemists';
 import { useDistributors } from '@/features/field-master-data/hooks/useDistributors';
 import { useActiveProducts } from '@/features/field-master-data/hooks/useProducts';
@@ -444,7 +445,7 @@ export function CompleteOrderDialog({ id, onClose }: { id: string; onClose: () =
                   <span className="text-right text-sm tabular-nums">{short === null ? '—' : short}</span>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
-                  <Input aria-label={`Batch no., ${item?.productName}`} placeholder="Batch no." maxLength={BATCH_NO_MAX} value={l.batchNo} onChange={(e) => set(i, { batchNo: e.target.value })} aria-invalid={Boolean(errors[`batch${i}`])} />
+                  <BatchInput label={`Batch no., ${item?.productName}`} productId={l.productId} value={l.batchNo} maxLength={BATCH_NO_MAX} invalid={Boolean(errors[`batch${i}`])} onChange={(batchNo, expiry) => set(i, { batchNo, ...(expiry && { expiry }) })} />
                   <Input aria-label={`Expiry, ${item?.productName}`} placeholder="Expiry MM/YYYY" inputMode="numeric" value={l.expiry} onChange={(e) => set(i, { expiry: e.target.value })} aria-invalid={Boolean(errors[`expiry${i}`])} />
                 </div>
                 {[errors[`line${i}`], errors[`batch${i}`], errors[`expiry${i}`]].filter(Boolean).map((message) => (

@@ -4,7 +4,7 @@ import type { DailyPlanRepositoryPort } from '../../domain/dailyPlan.repository.
 import type { MonthlyPlanRepositoryPort } from '../../domain/monthlyPlan.repository.port.js';
 import type { ApprovalsPort } from '../../domain/approvals.port.js';
 import { leaveDayError } from '../../domain/offDays.js';
-import { isFieldDay } from '../../domain/plan.js';
+import { isFieldDay, workPlaceOf } from '../../domain/plan.js';
 import type { OffDays } from '../offDays.js';
 import { assertRoutesMatchTourPlan } from '../routeMatch.js';
 import { assertMonthlyApproved, type MonthlyApprovedCheck } from '../monthlyGate.js';
@@ -42,7 +42,7 @@ export class SubmitDailyPlanUseCase {
     if (isFieldDay(plan.workingType) && (await this.scope.isManager(plan.userId))) {
       const request = await this.approvals.getForRecord('DAILY_PLAN', plan.id);
       if (!request || isEditableBySubmitter(request.status)) {
-        const doctors = await this.scope.teamDoctors(plan.userId, plan.planDate, plan.toPlaceId ?? null, plan.workWith);
+        const doctors = await this.scope.teamDoctors(plan.userId, plan.planDate, workPlaceOf(plan), plan.workWith);
         const changed = doctors.length !== plan.doctors.length || doctors.some((d, i) => d.doctorId !== plan.doctors[i]?.doctorId);
         if (changed) {
           const saved = await this.plans.saveDoctors(plan.id, plan.revision, doctors);

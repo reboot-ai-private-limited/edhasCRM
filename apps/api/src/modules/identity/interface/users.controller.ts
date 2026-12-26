@@ -78,7 +78,8 @@ export function makeCreateUserController(useCase: CreateUserUseCase): RequestHan
 
 export function makeUpdateUserController(useCase: UpdateUserUseCase): RequestHandler {
   return asyncHandler(async (req, res) => {
-    const result = await useCase.execute(requiredParam(req.params, 'id'), req.body);
+    if (!req.user) throw AppError.unauthenticated();
+    const result = await useCase.execute(requiredParam(req.params, 'id'), req.body, { role: req.user.role });
     sendSuccess(req, res, result, 'User updated.', 200);
   });
 }

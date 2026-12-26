@@ -1,3 +1,4 @@
+import type { DoctorSalesMonthDto, DoctorSalesSheetDto, DoctorSalesTeamDto } from '@edhas/contracts';
 import type { SecondaryRollupDto, SecondaryReportDto, SecondaryStockMonthDto, StockCountsImpactDto, DistributorBalanceDto, DistributorOutstandingDto, CompleteOrderDto, EditOrderDto, PlaceOrderForDto, SecondaryAttachmentDto, DistributorPaymentDto, DistributorStatementDto, SaveDistributorStatementDto, DistributorPaymentsDto, DistributorPaymentTotalDto, MissingStockRowDto, RecordDistributorPaymentDto, InvoiceDetailDto, InvoiceRowDto, InvoiceStatus, SetInvoiceNumberDto } from '@edhas/contracts';
 import { request } from '../client';
 
@@ -6,6 +7,8 @@ export interface DistributorOrderRow {
   id: string;
   userId: string;
   orderDate: string;
+  /** The business day it was marked Done or Cancelled; `null` while Placed. */
+  completedOn?: string | null;
   status: 'PLACED' | 'DONE' | 'CANCELLED';
   totalAmountPaise: number;
   remarks: string | null;
@@ -19,6 +22,8 @@ export interface EditSecondaryStockBody {
   lines: Array<{ distributorId: string; productId: string; openingQty: number; primaryQty: number; issuedQty: number }>;
 }
 
+
+export type EditDoctorSalesBody = { userId: string; month: string; reason?: string; lines: { doctorId: string; productId: string; qty: number }[] };
 export const salesApi = {
   /** Admin or Accountant. One distributor's payments in a range (both ends inclusive), with the collected and ordered totals. */
   distributorPayments: (token: string, query: { distributorId: string; from: string; to: string }, signal?: AbortSignal) =>
@@ -33,6 +38,12 @@ export const salesApi = {
   distributorStatement: (token: string, query: { distributorId: string; month: string }, signal?: AbortSignal) =>
     request<DistributorStatementDto>('/sales/distributor-statement', { token, query: { ...query }, signal }),
   saveStatement: (token: string, body: SaveDistributorStatementDto) => request<{ added: number; changed: number }>('/sales/distributor-statement', { method: 'POST', token, body }),
+  /** Doctor-wise sales: one MR's month, a manager's team month, and a manager's correction. */
+  doctorSales: (token: string, query: { userId: string; month: string }, signal?: AbortSignal) => request<DoctorSalesMonthDto>('/sales/doctor-sales', { token, query: { ...query }, signal }),
+  /** Admin: every doctor the MR holds against every active product, 0 where nothing was sent, for the correction grid. */
+  doctorSalesSheet: (token: string, query: { userId: string; month: string }, signal?: AbortSignal) => request<DoctorSalesSheetDto>('/sales/doctor-sales/sheet', { token, query: { ...query }, signal }),
+  doctorSalesTeam: (token: string, query: { userId: string; month: string }, signal?: AbortSignal) => request<DoctorSalesTeamDto>('/sales/doctor-sales/team', { token, query: { ...query }, signal }),
+  editDoctorSales: (token: string, body: EditDoctorSalesBody) => request<{ changed: number }>('/sales/doctor-sales', { method: 'PATCH', token, body }),
   /** An MR's month of secondary stock by distributor and product (2026-11-05): opening, primary, issued, closing and value at PTS. Self, the manager above, or Admin. */
   secondaryStock: (token: string, query: { userId: string; month: string }, signal?: AbortSignal) => request<SecondaryStockMonthDto>('/sales/secondary-stock', { token, query: { ...query }, signal }),
   /** The manager above an MR (or Admin) corrects the figures the MR sent, while the month waits for approval. A reason is required. */
@@ -42,6 +53,8 @@ export const salesApi = {
   /** The approved secondary of the MRs below a manager (all MRs for Admin), summed by distributor and product. */
   secondaryReport: (token: string, query: { month: string; managerId?: string | undefined }, signal?: AbortSignal) => request<SecondaryReportDto>('/sales/secondary-report', { token, query: { ...query }, signal }),
   /** Admin: deletes the employee's month of secondary sales, its files and the approval request, so they can enter and send it again. */
+  /** Admin: deletes the employee's month of doctor-wise sales, its proof files and the approval request, so they can enter and send it again. */
+  deleteDoctorSalesMonth: (token: string, query: { userId: string; month: string }) => request<{ doctors: number; lines: number; files: number; requestRemoved: boolean }>('/sales/doctor-sales', { method: 'DELETE', token, query: { ...query } }),
   deleteSecondaryMonth: (token: string, query: { userId: string; month: string }) => request<{ distributors: number; lines: number; files: number; requestRemoved: boolean }>('/sales/stock-counts', { method: 'DELETE', token, query: { ...query } }),
   /** Admin: what deleting the month would remove, for the confirmation. */
   stockCountsImpact: (token: string, query: { userId: string; month: string }, signal?: AbortSignal) => request<StockCountsImpactDto>('/sales/stock-counts/impact', { token, query: { ...query }, signal }),

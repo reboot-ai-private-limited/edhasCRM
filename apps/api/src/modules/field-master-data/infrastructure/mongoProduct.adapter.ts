@@ -13,6 +13,7 @@ const toProduct = (doc: ProductDoc & { _id: unknown }): Product => ({
   composition: doc.composition ?? null,
   type: doc.type ?? null,
   packSize: doc.packSize ?? null,
+  shortName: doc.shortName ?? null,
   ptsPaise: doc.ptsPaise ?? null,
   ptrPaise: doc.ptrPaise ?? null,
   mrpPaise: doc.mrpPaise ?? null,

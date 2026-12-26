@@ -38,6 +38,7 @@ export function GiftDetailDialog({ gift, madeBy, onClose }: { gift: DoctorGiftDt
               {gift.doctorName || 'Open the doctor'}
             </Link>
           </Field>
+          <Field label="Area">{gift.doctorPlace}</Field>
           <Field label="Gift">{gift.productName}</Field>
           <Field label="Value">{gift.status === 'REQUESTED' ? (gift.amountPaise > 0 ? `${formatMoney(gift.amountPaise)} asked` : '') : formatMoney(gift.amountPaise)}</Field>
           <Field label="Made by">{madeBy}</Field>

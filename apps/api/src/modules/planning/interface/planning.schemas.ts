@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { DEFAULT_LATE_GRANT_DURATION, LATE_GRANT_DURATIONS } from '@/shared/time/lateGrantDuration.js';
 import { calendarDateSchema, calendarMonthSchema } from '@/shared/time/calendarSchemas.js';
-import { DAY_KINDS, PLAN_KINDS, WORKING_TYPES } from '../domain/plan.js';
+import { DAY_KINDS, PLAN_KINDS, WORKING_TYPES, WORK_AT } from '../domain/plan.js';
 
 const objectIdSchema = z.string().regex(/^[a-f\d]{24}$/i, 'Must be a valid id.');
 
@@ -21,6 +21,9 @@ export const planDaySchema = z.object({
   /** Where a field day starts and ends (2026-11-26); the server finds the typed route between them. */
   fromPlaceId: objectIdSchema.nullish().transform((v) => v ?? null),
   toPlaceId: objectIdSchema.nullish().transform((v) => v ?? null),
+  /** Which end the person works at (2026-12-04); absent or null means the To place. */
+  workAt: z.enum(WORK_AT).nullish().transform((v) => v ?? null),
+  returnDay: z.boolean().nullish().transform((v) => v ?? null),
   remarks: z.string().trim().max(1000).nullish().transform((v) => v || null),
 });
 
@@ -28,7 +31,7 @@ export const planDaySchema = z.object({
 /** The doctors to call on a day (the route stays the Monthly Plan's). */
 export const setDailyPlanDoctorsBodySchema = z.object({
   planDate: planDateSchema,
-  doctorIds: z.array(objectIdSchema).max(50),
+  doctorIds: z.array(objectIdSchema).max(500),
 });
 
 /**

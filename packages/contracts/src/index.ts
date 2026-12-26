@@ -27,3 +27,7 @@ export * from './attendance.js';
 export * from './reports.js';
 export * from './marketing.js';
 export * from './inbox.js';
+export * from './doctorSales.js';
+export * from './purchases.js';
+export * from './company.js';
+export * from './incentives.js';

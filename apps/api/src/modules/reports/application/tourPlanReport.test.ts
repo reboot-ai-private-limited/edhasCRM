@@ -55,10 +55,37 @@ describe('Tour Plan report', () => {
     const ws = wb.getWorksheet('Tour Plan')!;
     expect(ws.getCell('A1').value).toBe('Tour Plan · November 2026');
     expect(ws.getCell('A2').value).toBe('Ravi · MR1 · MR');
-    expect(ws.getRow(4).values).toEqual([undefined, 'Date', 'Day', 'Manager', 'Work type', 'Trip', 'From', 'To', 'Route type', 'Work with', 'Remarks']);
+    expect(ws.getRow(4).values).toEqual([undefined, 'Date', 'Day', 'Manager', 'Work type', 'Trip', 'From', 'To', 'Route type', 'Working at', 'Return day', 'Work with', 'Remarks']);
     expect(ws.getColumn(1).width).toBeGreaterThanOrEqual(12);
     expect(ws.getCell('A5').value).toBeInstanceOf(Date);
     expect(ws.getCell('A5').numFmt).toBe('dd mmm yyyy');
     expect(ws.rowCount).toBe(4 + 30);
+  });
+});
+
+describe('Tour Plan report: places (2026-12-07)', () => {
+  const placed = new TourPlanReport(
+    {
+      async readTourPlanForExport() {
+        return {
+          status: 'APPROVED',
+          entries: [{ date: '2026-11-03', workingType: 'FIELD_WORK', dayKind: 'NORMAL', routeIds: ['r1'], fromPlaceId: 'g', toPlaceId: 's', workAt: 'FROM' as const, returnDay: true, workWith: [], remarks: null, returnDate: null }],
+          offDays: [],
+        };
+      },
+    },
+    { ...territory, async getPlace(id: string) { return { id, name: id === 'g' ? 'Gangtok' : 'Siliguri', type: id === 'g' ? 'OUT_STATION' : 'HQ' }; } } as never,
+    identity,
+  );
+
+  it('says where the day is worked and that it is a return, with that end bold', async () => {
+    const m = await placed.read({ actor: admin, userId: 'mr1', month: '2026-11' });
+    expect(m.rows[2]).toMatchObject({ from: 'Gangtok', to: 'Siliguri', workingAt: 'Gangtok', returnDay: 'Yes' });
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load((await buildTourPlanWorkbook(m)) as never);
+    const row = wb.getWorksheet('Tour Plan')!.getRow(7);
+    expect(row.getCell(9).value).toBe('Gangtok');
+    expect(row.getCell(10).value).toBe('Yes');
+    expect(row.getCell(6).font?.bold).toBe(true);
   });
 });

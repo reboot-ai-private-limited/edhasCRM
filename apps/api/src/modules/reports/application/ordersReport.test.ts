@@ -38,6 +38,7 @@ function kit(orders: OrderRecord[]) {
       }),
     },
     { getUserSummaries: async (ids) => ids.filter((id) => id === 'u1' || id === 'admin').map((id) => ({ id, name: id === 'u1' ? 'Asha' : 'Arjit', employeeCode: id === 'u1' ? 'MR001' : 'EMP01' })) },
+    async () => ({ timeZone: 'Asia/Kolkata', dayStart: '00:00' }),
   );
   return { report, calls };
 }
@@ -54,7 +55,7 @@ describe('the Orders report', () => {
     const r = await report.month({ month: '2026-10' });
     expect(calls[0]).toMatchObject({ from: '2026-10-01', to: '2026-10-31', limit: ORDERS_LIMIT });
     expect(r.rows.map((x) => x.id).sort()).toEqual(['a', 'b', 'c']);
-    expect(r.rows.find((x) => x.id === 'a')).toMatchObject({ outlet: { name: 'Shree Distributors' }, mr: { name: 'Asha', employeeCode: 'MR001' }, itemCount: 1, completedAt: '2026-10-09T05:00:00.000Z' });
+    expect(r.rows.find((x) => x.id === 'a')).toMatchObject({ outlet: { name: 'Shree Distributors' }, mr: { name: 'Asha', employeeCode: 'MR001' }, itemCount: 1, completedAt: '2026-10-09T05:00:00.000Z', completedOn: '2026-10-09' });
     expect(r.totals).toEqual({ done: { count: 1, amountPaise: 300_000 }, placed: { count: 1, amountPaise: 100_000 }, cancelled: { count: 1, amountPaise: 50_000 } });
     expect(r.truncated).toBe(false);
   });

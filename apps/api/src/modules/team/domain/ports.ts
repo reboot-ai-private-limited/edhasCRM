@@ -1,3 +1,4 @@
+import type { DayPlaces } from '@/shared/pay/placeDay.js';
 import type { ReportsPublicContract } from '@/modules/reports/reports.public.js';
 
 /** One person below a manager; `depth` 1 is a direct report. */
@@ -66,6 +67,10 @@ export interface TeamPlanningPort {
     userId: string,
     planDate: string,
   ): Promise<{
+    fromPlaceId?: string | null;
+    toPlaceId?: string | null;
+    workAt?: 'FROM' | 'TO' | null;
+    returnDay?: boolean | null;
     status: string;
     workingType: string;
     routeIds: string[];
@@ -83,7 +88,7 @@ export interface TeamPlanningPort {
     userId: string,
     from: string,
     to: string,
-  ): Promise<Array<{ date: string; status: string; workingType: string; routeIds: string[]; workWith: string[]; doctorIds: string[]; remarks: string | null; changedFromMonthly: boolean }>>;
+  ): Promise<Array<{ date: string; status: string; workingType: string; routeIds: string[]; workWith: string[]; doctorIds: string[]; remarks: string | null; changedFromMonthly: boolean; places?: DayPlaces | null }>>;
 }
 
 /** Team's narrow view of Field Activity; `fieldActivity.contract` satisfies it structurally. */

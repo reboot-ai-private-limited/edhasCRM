@@ -29,7 +29,7 @@ doc('get', '/warnings', 'Admin, HR, Accountant: employees in the month\'s payrol
 doc('post', '/{id}/days', 'Admin, HR: charge one day of a DRAFT run 0, a half or a whole day instead of what the rules gave, with a reason; kept with who and when', { params: idParamsSchema, body: overrideDayBodySchema });
 doc('post', '/{id}/adjustments', 'Admin, HR: add (positive) or take off (negative) an amount on a DRAFT run, with a reason; kept with who and when', { params: idParamsSchema, body: adjustAmountBodySchema });
 doc('post', '/{id}/pay', 'Accountant/Admin: mark a FINALIZED run\'s salary paid, with an optional reference. Once', { params: idParamsSchema, body: payBodySchema });
-doc('get', '/me', 'Field employee: my own finalized payslips, for the financial year in view (X-Financial-Year), or a month range inside it', { query: myPayslipsQuerySchema });
+doc('get', '/me', 'Any employee: my own finalized payslips, for the financial year in view (X-Financial-Year), or a month range inside it', { query: myPayslipsQuerySchema });
 doc('get', '/{id}', 'One payroll run', { params: idParamsSchema });
 doc('get', '/', 'Payroll runs, filterable by month, employee and status', { query: listRunsQuerySchema });
 
@@ -37,7 +37,7 @@ export function buildPayrollRouter(c: PayrollHandlers): Router {
   const router = Router();
   router.use(authenticate());
   // The employee's own slips come first so `me` is never read as an id.
-  router.get('/me', requireRole('FIELD'), scopeToFinancialYear({ kind: 'month', from: 'fromMonth', to: 'toMonth', single: 'month', fill: true }), validate({ query: myPayslipsQuerySchema }), c.mine);
+  router.get('/me', requireRole('FIELD', 'ADMIN', 'HR', 'ACCOUNTANT'), scopeToFinancialYear({ kind: 'month', from: 'fromMonth', to: 'toMonth', single: 'month', fill: true }), validate({ query: myPayslipsQuerySchema }), c.mine);
   // HR reads and edits drafts; the Accountant generates, finalizes and pays; Admin does all (decision-log 2026-10-13).
   const office = requireRole('ADMIN', 'HR', 'ACCOUNTANT');
   const hrEdit = requireRole('ADMIN', 'HR');

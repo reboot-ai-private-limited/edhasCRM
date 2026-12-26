@@ -1,3 +1,4 @@
+import { revokeAccessTokens } from '@/shared/http/accessRevocations.js';
 import { randomBytes } from 'node:crypto';
 import { AppError } from '@/shared/errors/AppError.js';
 import type { DocumentStoragePort } from '../../domain/documentStorage.port.js';
@@ -122,6 +123,7 @@ export class DeleteAccountUseCase {
       deletedAt: new Date(),
     });
     await this.userSessionRepository.revokeAllForUser(userId, 'ADMIN');
+    revokeAccessTokens(userId);
     for (const device of await this.userDeviceRepository.listForUser(userId)) {
       if (device.status === 'PENDING' || device.status === 'REGISTERED') {
         await this.userDeviceRepository.setStatus(device.id, { status: 'REMOVED', decidedBy: userId });

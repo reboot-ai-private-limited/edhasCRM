@@ -94,16 +94,18 @@ export function makeFieldActivityControllers(u: {
     createAdminService: asyncHandler(async (req, res) =>
       sendSuccess(req, res, await u.adminService.execute(actorOf(req).id, req.body as z.output<typeof doctorServiceFieldsSchema>), 'The service was recorded.', 201),
     ),
-    listServices: asyncHandler(async (req, res) =>
-      sendSuccess(req, res, await u.listServices.execute(actorOf(req), req.query as unknown as z.output<typeof listServicesQuerySchema>), 'Doctor services.', 200),
-    ),
+    listServices: asyncHandler(async (req, res) => {
+      const q = req.query as unknown as z.output<typeof listServicesQuerySchema>;
+      const data = q.page ? await u.listServices.page(actorOf(req), q, { page: q.page, pageSize: q.pageSize }) : await u.listServices.execute(actorOf(req), q);
+      sendSuccess(req, res, data, 'Doctor services.', 200);
+    }),
     serviceSummary: asyncHandler(async (req, res) =>
       sendSuccess(req, res, (await u.summariseServices.execute(actorOf(req), req.query as unknown as z.output<typeof serviceSummaryQuerySchema>)).summary, 'Doctor service totals.', 200),
     ),
     serviceReport: asyncHandler(async (req, res) => {
       const q = req.query as unknown as z.output<typeof serviceSummaryQuerySchema>;
       const { summary, requests } = await u.summariseServices.execute(actorOf(req), q);
-      const label = [q.scope === 'team' ? 'My team' : q.scope === 'mine' ? 'Mine' : 'All requests', q.from || q.to ? `${q.from ?? 'start'} to ${q.to ?? 'today'}` : null].filter(Boolean).join(' · ');
+      const label = [q.scope === 'team' ? 'My team' : q.scope === 'mine' ? 'Mine' : 'All requests', q.userId && requests[0]?.userName ? requests[0].userName : null, q.from || q.to ? `${q.from ?? 'start'} to ${q.to ?? 'today'}` : null].filter(Boolean).join(' · ');
       const file = await buildDoctorServicesWorkbook({ label, summary, requests });
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       res.setHeader('Content-Disposition', `attachment; filename="doctor-services${q.from ? `-${q.from}` : ''}${q.to ? `-to-${q.to}` : ''}.xlsx"`);

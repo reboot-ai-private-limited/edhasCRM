@@ -17,8 +17,8 @@ export type SecondaryAttachment = {
   uploadedAt: string;
 };
 /** Attaches one file to the month (PDF, JPG or PNG, up to 5 MB; send several files as several calls). Online only. */
-export const addSecondaryFile = (month: string, file: UploadFile, userId?: string) =>
-  apiUpload<SecondaryAttachment>('/sales/employee-secondary/attachments', file, 'POST', userId ? { month, userId } : { month });
+export const addSecondaryFile = (month: string, file: UploadFile, userId?: string, scope?: 'DOCTOR') =>
+  apiUpload<SecondaryAttachment>('/sales/employee-secondary/attachments', file, 'POST', { month, ...(userId ? { userId } : {}), ...(scope ? { scope } : {}) });
 
 export const removeSecondaryFile = (id: string) => apiDelete<unknown>(`/sales/employee-secondary/attachments/${id}`);
 
