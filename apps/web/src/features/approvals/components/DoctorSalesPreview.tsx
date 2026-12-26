@@ -1,9 +1,11 @@
 'use client';
 
 import type { DoctorSalesMonthDto } from '@edhas/contracts';
-import { Pencil } from 'lucide-react';
+import { Pencil, Trash2 } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { FormDialog } from '@/components/ui/FormDialog';
 import { FormField } from '@/components/ui/FormField';
 import { Input, Textarea } from '@/components/ui/Input';
@@ -11,7 +13,7 @@ import { monthLabel } from '@/features/payroll/lib/payroll';
 import { EmployeeName } from '@/features/people/components/EmployeePickerField';
 import { DoctorSalesTable } from '@/features/reports/components/DoctorSalesTable';
 import { SecondaryFiles } from '@/features/reports/components/SecondaryFiles';
-import { useDoctorSalesMonth, useDoctorSalesTeam, useEditDoctorSales } from '@/features/reports/hooks/useDoctorSales';
+import { useDeleteDoctorSalesMonth, useDoctorSalesMonth, useDoctorSalesTeam, useEditDoctorSales } from '@/features/reports/hooks/useDoctorSales';
 import { useSession } from '@/lib/auth/SessionProvider';
 import { PreviewFrame } from './PreviewFrame';
 
@@ -25,7 +27,16 @@ function MonthPreview({ userId, month }: { userId: string; month: string }) {
   const query = useDoctorSalesMonth(userId, month);
   const { user: me } = useSession();
   const [correcting, setCorrecting] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const router = useRouter();
   const data = query.data;
+  const sent = !!data && data.status !== 'NOT_ENTERED';
+  // Admin only, on the web: while the month waits or after it is approved. The request goes with the month, so back to the queue.
+  const remove = useDeleteDoctorSalesMonth(() => {
+    setDeleting(false);
+    router.push('/approvals?kind=DOCTOR_SALES');
+  });
+  const lineCount = data?.doctors.reduce((n, d) => n + d.lines.length, 0) ?? 0;
   return (
     <PreviewFrame title="Doctor-wise sales" description="Units by doctor and product, at PTS, beside approved services and gifts." query={query}>
       <div className="space-y-4 p-5">
@@ -33,10 +44,16 @@ function MonthPreview({ userId, month }: { userId: string; month: string }) {
           <p className="text-sm text-text-muted">
             <EmployeeName userId={userId} /> · {month ? monthLabel(month) : ''}
           </p>
-          {data?.status === 'PENDING' && me?.id !== userId ? (
+          {me?.role === 'ADMIN' && (data?.status === 'PENDING' || data?.status === 'APPROVED') ? (
             <Button variant="secondary" size="sm" onClick={() => setCorrecting(true)}>
               <Pencil aria-hidden className="size-4" />
               Correct figures
+            </Button>
+          ) : null}
+          {me?.role === 'ADMIN' && sent ? (
+            <Button variant="danger" size="sm" onClick={() => setDeleting(true)}>
+              <Trash2 aria-hidden className="size-4" />
+              Delete month
             </Button>
           ) : null}
         </div>
@@ -48,6 +65,15 @@ function MonthPreview({ userId, month }: { userId: string; month: string }) {
         ) : null}
       </div>
       {correcting && data ? <CorrectDialog data={data} onClose={() => setCorrecting(false)} /> : null}
+      <ConfirmDialog
+        open={deleting}
+        onOpenChange={setDeleting}
+        title={`Delete ${month ? monthLabel(month) : 'this month'}'s doctor-wise sales?`}
+        description={`This removes ${lineCount} line${lineCount === 1 ? '' : 's'} across ${data?.doctors.length ?? 0} doctor${data?.doctors.length === 1 ? '' : 's'}, the attached files and this approval request. The employee can enter and send the month again. Secondary sales are not affected. It cannot be undone.`}
+        confirmLabel="Delete month"
+        pending={remove.isPending}
+        onConfirm={() => remove.mutate({ userId, month })}
+      />
     </PreviewFrame>
   );
 }
@@ -82,7 +108,7 @@ function CorrectDialog({ data, onClose }: { data: DoctorSalesMonthDto; onClose: 
   return (
     <FormDialog
       title="Correct doctor sales"
-      description="The MR's figure stays on record beside yours."
+      description={data.status === 'APPROVED' ? "This month is approved; it stays approved with your figures. The MR's figure stays on record beside yours." : "The MR's figure stays on record beside yours."}
       formId="edit-doctor-sales"
       pending={save.isPending}
       disabled={changes.length === 0 || reason.trim().length < 3}

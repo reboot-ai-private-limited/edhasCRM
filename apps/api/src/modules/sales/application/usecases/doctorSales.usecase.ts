@@ -3,6 +3,7 @@ import type { DoctorSalesDoctorDto, DoctorSalesMonthDto, DoctorSalesTeamDto, Doc
 import { parseBoolean, readConfig, type ConfigReader } from '@/shared/config/readConfig.js';
 import type { TransactionContext, TransactionRunnerPort } from '@/shared/db/transaction.port.js';
 import { logger } from '@/shared/logging/logger.js';
+import { assertFinancialYearOpen } from '@/shared/time/financialYearClose.js';
 import { addDays, daysInMonth, formatCalendarDate, parseCalendarMonth } from '@/shared/time/businessTime.js';
 import type { SalesApprovalsPort } from '../../domain/approvals.port.js';
 import type { DoctorCostPort, DoctorDirectoryPort, DoctorSaleEdit, DoctorSaleInput, DoctorSaleLine, DoctorSaleRepositoryPort, DoctorTeamLine, DoctorTeamReportRepositoryPort, DoctorTeamSource } from '../../domain/doctorSales.js';
@@ -168,7 +169,10 @@ export class SubmitDoctorSalesUseCase {
   }
 }
 
-/** The manager above (or Admin) corrects units while the month waits for approval; a reason is required and the MR's figure is kept. */
+/**
+ * The manager above (or Admin) corrects units while the month waits for approval; a reason is required and the MR's figure is kept. Admin alone may
+ * also correct an approved month (2026-12-15), while its financial year is open; the month stays approved and the reports read the new figure.
+ */
 export class EditDoctorSalesUseCase {
   constructor(private readonly d: DoctorSalesDeps) {}
 
@@ -184,12 +188,14 @@ export class EditDoctorSalesUseCase {
       if (!Number.isInteger(l.qty) || l.qty < 0 || l.qty > MAX_QTY) throw new StockRefusal(STOCK_CODES.invalidPayload, 'Quantities are whole units.');
       const row = rows.find((r) => r.doctorId === l.doctorId && r.productId === l.productId);
       if (!row) throw new StockRefusal(STOCK_CODES.invalidPayload, 'That doctor and product was not sent by the MR, so it cannot be corrected.');
-      if (row.status !== 'PENDING') throw new StockRefusal(STOCK_CODES.secondaryNotPending, 'Only figures waiting for approval can be corrected.');
+      const adminMayCorrect = actor.role === 'ADMIN' && row.status === 'APPROVED';
+      if (row.status !== 'PENDING' && !adminMayCorrect) throw new StockRefusal(STOCK_CODES.secondaryNotPending, 'Only figures waiting for approval can be corrected.');
       if (row.qty !== l.qty) edits.push({ ...l, managerEdit: { by: actor.id, at, reason, originalQty: row.managerEdit?.originalQty ?? row.qty } });
     }
     if (edits.length === 0) return { changed: 0 };
+    if (actor.role === 'ADMIN') await assertFinancialYearOpen(this.d.config, `${input.month}-01`, 'This month');
     const changed = await this.d.transactions.run((ctx) => this.d.lines.applyEdits(input.userId, input.month, edits, ctx));
-    logger.info({ audit: 'doctorsales.manager_edited', by: actor.id, userId: input.userId, month: input.month, reason, changed }, 'a manager corrected doctor sales before approving');
+    logger.info({ audit: 'doctorsales.manager_edited', by: actor.id, role: actor.role, userId: input.userId, month: input.month, reason, changed }, 'doctor sales were corrected');
     return { changed };
   }
 }

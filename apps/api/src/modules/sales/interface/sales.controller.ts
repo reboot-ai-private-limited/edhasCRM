@@ -18,6 +18,7 @@ import type { EditDoctorSalesUseCase, ReadDoctorSalesUseCase, ReadDoctorTeamUseC
 import type { DeleteSecondaryMonthUseCase } from '../application/usecases/deleteSecondaryMonth.usecase.js';
 import type { AddSecondaryAttachmentUseCase, RemoveSecondaryAttachmentUseCase } from '../application/usecases/secondaryAttachments.usecase.js';
 import type { ReadStatementUseCase, SaveStatementUseCase } from '../application/usecases/stockStatement.usecase.js';
+import type { DeleteDoctorSalesMonthUseCase } from '../application/usecases/deleteDoctorSalesMonth.usecase.js';
 import type { UnlockMonthUseCase } from '../application/usecases/unlockMonth.usecase.js';
 import type { secondaryReportQuerySchema, editSecondaryStockBodySchema, saveSecondaryStockBodySchema, submitStockCountsBodySchema, stockCountsQuerySchema, secondaryAttachmentBodySchema, saveDoctorSalesBodySchema, editDoctorSalesBodySchema, cancelPaymentBodySchema, listMonthlyStockQuerySchema, listPaymentsQuerySchema, paymentTotalsQuerySchema, recordPaymentBodySchema, saveStatementBodySchema, statementQuerySchema, listOrdersQuerySchema, missingQuerySchema, monthlyStockBodySchema, placeOrderBodySchema, placeOrderForBodySchema, editOrderBodySchema, completeOrderBodySchema, listInvoicesQuerySchema, setInvoiceNumberBodySchema, correctBatchesBodySchema, unlockBodySchema } from './sales.schemas.js';
 
@@ -40,7 +41,7 @@ async function refusing<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
-export type SalesHandlers = Record<'recordStock' | 'listStock' | 'unlockMonth' | 'missingStock' | 'placeOrder' | 'placeOrderFor' | 'editOrder' | 'listOrders' | 'getOrder' | 'completeOrder' | 'setInvoiceNumber' | 'listInvoices' | 'getInvoice' | 'correctBatches' | 'cancelOrder' | 'recordPayment' | 'listPayments' | 'paymentTotals' | 'distributorBalances' | 'distributorOutstanding' | 'cancelPayment' | 'readStatement' | 'saveStatement' | 'addSecondaryAttachment' | 'removeSecondaryAttachment' | 'secondaryReport' | 'saveSecondaryStock' | 'editSecondaryStock' | 'submitSecondaryRollup' | 'readSecondaryRollup' | 'submitSecondaryStock' | 'readSecondaryStock' | 'stockCountsImpact' | 'deleteStockCounts' | 'readDoctorSales' | 'saveDoctorSales' | 'editDoctorSales' | 'submitDoctorSales' | 'readDoctorTeam' | 'submitDoctorTeam', RequestHandler>;
+export type SalesHandlers = Record<'recordStock' | 'listStock' | 'unlockMonth' | 'missingStock' | 'placeOrder' | 'placeOrderFor' | 'editOrder' | 'listOrders' | 'getOrder' | 'completeOrder' | 'setInvoiceNumber' | 'listInvoices' | 'getInvoice' | 'correctBatches' | 'cancelOrder' | 'recordPayment' | 'listPayments' | 'paymentTotals' | 'distributorBalances' | 'distributorOutstanding' | 'cancelPayment' | 'readStatement' | 'saveStatement' | 'addSecondaryAttachment' | 'removeSecondaryAttachment' | 'secondaryReport' | 'saveSecondaryStock' | 'editSecondaryStock' | 'submitSecondaryRollup' | 'readSecondaryRollup' | 'submitSecondaryStock' | 'readSecondaryStock' | 'stockCountsImpact' | 'deleteStockCounts' | 'readDoctorSales' | 'saveDoctorSales' | 'editDoctorSales' | 'doctorSalesImpact' | 'deleteDoctorSales' | 'submitDoctorSales' | 'readDoctorTeam' | 'submitDoctorTeam', RequestHandler>;
 
 export function makeSalesControllers(u: {
   record: RecordMonthlyStockUseCase;
@@ -79,6 +80,7 @@ export function makeSalesControllers(u: {
   readDoctorSales: ReadDoctorSalesUseCase;
   saveDoctorSales: SaveDoctorSalesUseCase;
   editDoctorSales: EditDoctorSalesUseCase;
+  deleteDoctorSales: DeleteDoctorSalesMonthUseCase;
   submitDoctorSales: SubmitDoctorSalesUseCase;
   readDoctorTeam: ReadDoctorTeamUseCase;
   submitDoctorTeam: SubmitDoctorTeamUseCase;
@@ -173,6 +175,12 @@ export function makeSalesControllers(u: {
     ),
     editDoctorSales: asyncHandler(async (req, res) =>
       sendSuccess(req, res, await refusing(() => u.editDoctorSales.execute(actorOf(req), req.body as z.output<typeof editDoctorSalesBodySchema>)), 'The figures were corrected.', 200),
+    ),
+    doctorSalesImpact: asyncHandler(async (req, res) =>
+      sendSuccess(req, res, await refusing(() => u.deleteDoctorSales.preview(actorOf(req), req.query as unknown as z.output<typeof stockCountsQuerySchema>)), 'What deleting the month would remove.', 200),
+    ),
+    deleteDoctorSales: asyncHandler(async (req, res) =>
+      sendSuccess(req, res, await refusing(() => u.deleteDoctorSales.execute(actorOf(req), req.query as unknown as z.output<typeof stockCountsQuerySchema>)), 'The month\'s doctor-wise sales were deleted.', 200),
     ),
     submitDoctorSales: asyncHandler(async (req, res) =>
       sendSuccess(req, res, await refusing(() => u.submitDoctorSales.execute(actorOf(req), (req.body as z.output<typeof submitStockCountsBodySchema>).month)), 'The month was sent.', 200),

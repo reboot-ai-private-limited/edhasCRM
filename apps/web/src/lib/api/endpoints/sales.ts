@@ -51,6 +51,8 @@ export const salesApi = {
   /** The approved secondary of the MRs below a manager (all MRs for Admin), summed by distributor and product. */
   secondaryReport: (token: string, query: { month: string; managerId?: string | undefined }, signal?: AbortSignal) => request<SecondaryReportDto>('/sales/secondary-report', { token, query: { ...query }, signal }),
   /** Admin: deletes the employee's month of secondary sales, its files and the approval request, so they can enter and send it again. */
+  /** Admin: deletes the employee's month of doctor-wise sales, its proof files and the approval request, so they can enter and send it again. */
+  deleteDoctorSalesMonth: (token: string, query: { userId: string; month: string }) => request<{ doctors: number; lines: number; files: number; requestRemoved: boolean }>('/sales/doctor-sales', { method: 'DELETE', token, query: { ...query } }),
   deleteSecondaryMonth: (token: string, query: { userId: string; month: string }) => request<{ distributors: number; lines: number; files: number; requestRemoved: boolean }>('/sales/stock-counts', { method: 'DELETE', token, query: { ...query } }),
   /** Admin: what deleting the month would remove, for the confirmation. */
   stockCountsImpact: (token: string, query: { userId: string; month: string }, signal?: AbortSignal) => request<StockCountsImpactDto>('/sales/stock-counts/impact', { token, query: { ...query }, signal }),

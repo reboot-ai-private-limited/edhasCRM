@@ -29,8 +29,10 @@ export interface DoctorSaleRepositoryPort {
   setStatus(filter: { userId: string; month: string }, from: readonly StockStatus[], to: StockStatus, ctx?: TransactionContext): Promise<number>;
   /** Writes the PTS each product has now onto the month's lines. */
   freezePrices(userId: string, month: string, ptsByProduct: ReadonlyMap<string, number | null>, ctx?: TransactionContext): Promise<void>;
-  /** Changes pending lines only; returns how many changed. */
+  /** Changes pending and approved lines (who may change an approved one is the use case's rule); returns how many changed. */
   applyEdits(userId: string, month: string, edits: readonly DoctorSaleEdit[], ctx?: TransactionContext): Promise<number>;
+  /** Every line of the month, whatever its status; returns how many went. */
+  deleteByUser(userId: string, month: string, ctx?: TransactionContext): Promise<number>;
 }
 
 export interface DoctorTeamLine {
@@ -64,6 +66,7 @@ export interface DoctorTeamReportRepositoryPort {
   find(userId: string, month: string): Promise<DoctorTeamReport | null>;
   save(report: DoctorTeamReport, ctx?: TransactionContext): Promise<void>;
   setStatus(filter: { userId: string; month: string }, from: readonly StockStatus[], to: StockStatus, ctx?: TransactionContext): Promise<void>;
+  deleteByUser(userId: string, month: string, ctx?: TransactionContext): Promise<number>;
 }
 
 /** Sales' view of doctors: what Field Master Data and Territory say about one, and whether it is the MR's. */

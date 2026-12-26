@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { DoctorSaleLine, DoctorSaleRepositoryPort, DoctorTeamReport, DoctorTeamReportRepositoryPort } from '../../domain/doctorSales.js';
 import { SalesClock } from '../salesClock.js';
 import { DOCTOR_SALES_KIND, EditDoctorSalesUseCase, makeDoctorSalesStatusHandler, ReadDoctorSalesUseCase, ReadDoctorTeamUseCase, SaveDoctorSalesUseCase, SubmitDoctorSalesUseCase, SubmitDoctorTeamUseCase, type DoctorSalesDeps } from './doctorSales.usecase.js';
+import { DeleteDoctorSalesMonthUseCase } from './deleteDoctorSalesMonth.usecase.js';
 import { FakeMaster, FakeStock, FakeUsers } from './salesTestKit.js';
 
 class FakeLines implements DoctorSaleRepositoryPort {
@@ -28,6 +29,11 @@ class FakeLines implements DoctorSaleRepositoryPort {
     for (const e of edits) Object.assign(this.mine(userId, month).find((r) => r.doctorId === e.doctorId && r.productId === e.productId)!, { qty: e.qty, managerEdit: e.managerEdit });
     return edits.length;
   }
+  async deleteByUser(userId: string, month: string) {
+    const n = this.mine(userId, month).length;
+    this.rows = this.rows.filter((r) => !(r.userId === userId && r.month === month));
+    return n;
+  }
 }
 class FakeTeams implements DoctorTeamReportRepositoryPort {
   rows = new Map<string, DoctorTeamReport>();
@@ -40,6 +46,9 @@ class FakeTeams implements DoctorTeamReportRepositoryPort {
   async setStatus(f: { userId: string; month: string }, _from: unknown, to: DoctorTeamReport['status']) {
     const r = await this.find(f.userId, f.month);
     if (r) r.status = to;
+  }
+  async deleteByUser(u: string, m: string) {
+    return this.rows.delete(`${u}:${m}`) ? 1 : 0;
   }
 }
 
@@ -73,7 +82,7 @@ beforeEach(() => {
     costs: { list: async () => [{ doctorId: 'doc1', month: MONTH, servicesPaise: 500, giftsPaise: 200 }] },
     lines,
     teams: new FakeTeams(),
-    files: { list: async () => Array.from({ length: proof }, () => ({ id: 'f', url: 'u', fileName: 'a.pdf', mimeType: 'application/pdf', sizeBytes: 1 })) } as unknown as DoctorSalesDeps['files'],
+    files: { remove: async () => true, list: async () => Array.from({ length: proof }, () => ({ id: 'f', publicId: 'pub', url: 'u', fileName: 'a.pdf', mimeType: 'application/pdf', sizeBytes: 1 })) } as unknown as DoctorSalesDeps['files'],
     stock: new FakeStock(),
     approvals: {
       submit: async (i: { recordId: string }) => {
@@ -82,6 +91,8 @@ beforeEach(() => {
         return r;
       },
       listForRecords: async (_k: string, ids: string[]) => ids.flatMap((id) => requests.get(id) ?? []),
+      getForRecord: async (_k: string, id: string) => requests.get(id) ?? null,
+      deleteForRecord: async (_k: string, id: string) => void requests.delete(id),
     } as unknown as DoctorSalesDeps['approvals'],
     transactions: { run: (fn) => fn({} as never) },
     clock: new SalesClock(config, () => now),
@@ -167,5 +178,47 @@ describe('a sent month stays locked', () => {
     request.status = 'REOPENED';
     await makeDoctorSalesStatusHandler(lines, deps.teams)({ recordId: `mr1:${MONTH}`, status: 'REOPENED' }, {} as never);
     await expect(save(4)).resolves.toEqual({ saved: 1 });
+  });
+});
+
+describe('Admin edit and delete (2026-12-15)', () => {
+  const admin = { id: 'admin', role: 'ADMIN' as const };
+  const edit = (actor: typeof admin | typeof asm, qty = 2) => new EditDoctorSalesUseCase(deps).execute(actor, { userId: 'mr1', month: MONTH, reason: 'typo', lines: [{ doctorId: 'doc1', productId: 'prod1', qty }] });
+  const removed: string[] = [];
+  const deleter = () => new DeleteDoctorSalesMonthUseCase(deps, { remove: async (id: string) => void removed.push(id) } as never);
+
+  it('lets Admin correct an approved month, and nobody else', async () => {
+    await save();
+    await submit();
+    await approve();
+    await expect(edit(asm)).rejects.toMatchObject({ code: 'SECONDARY_NOT_PENDING' });
+    expect(await edit(admin)).toEqual({ changed: 1 });
+    expect(lines.rows[0]).toMatchObject({ qty: 2, status: 'APPROVED', managerEdit: { originalQty: 3, by: 'admin' } });
+  });
+
+  it('refuses an approved correction once the financial year is closed', async () => {
+    await save();
+    await submit();
+    await approve();
+    settings.FY_CLOSED_YEARS = '2026-27';
+    await expect(edit(admin)).rejects.toBeDefined();
+  });
+
+  it('deletes the month, its request and the team snapshot, for Admin only', async () => {
+    await save();
+    await submit();
+    await expect(deleter().execute(asm, { userId: 'mr1', month: MONTH })).rejects.toMatchObject({ code: 'ADMIN_ONLY' });
+    await expect(deleter().preview(asm, { userId: 'mr1', month: MONTH })).rejects.toMatchObject({ code: 'ADMIN_ONLY' });
+    expect(await deleter().preview(admin, { userId: 'mr1', month: MONTH })).toMatchObject({ doctors: 1, lines: 1, requestWaiting: true });
+    expect(await deleter().execute(admin, { userId: 'mr1', month: MONTH })).toMatchObject({ doctors: 1, lines: 1, requestRemoved: true, files: 1 });
+    expect(removed).toEqual(['pub']);
+    expect(lines.rows).toHaveLength(0);
+    expect(requests.size).toBe(0);
+    await save();
+    expect(lines.rows).toHaveLength(1);
+  });
+
+  it('will not delete a month that has not started', async () => {
+    await expect(deleter().execute(admin, { userId: 'mr1', month: '2027-03' })).rejects.toMatchObject({ code: 'MONTH_NOT_STARTED' });
   });
 });

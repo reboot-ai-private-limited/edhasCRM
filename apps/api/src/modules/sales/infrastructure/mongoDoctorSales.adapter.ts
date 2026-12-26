@@ -68,10 +68,13 @@ export class MongoDoctorSaleAdapter implements DoctorSaleRepositoryPort {
   async applyEdits(userId: string, m: string, edits: readonly DoctorSaleEdit[], ctx?: TransactionContext): Promise<number> {
     if (edits.length === 0) return 0;
     const res = await DoctorSaleLineModel.bulkWrite(
-      edits.map((e) => ({ updateOne: { filter: { userId: oid(userId), month: m, doctorId: oid(e.doctorId), productId: oid(e.productId), status: 'PENDING' as const }, update: { $set: { qty: e.qty, managerEdit: { ...e.managerEdit, by: oid(e.managerEdit.by) } } } } })),
+      edits.map((e) => ({ updateOne: { filter: { userId: oid(userId), month: m, doctorId: oid(e.doctorId), productId: oid(e.productId), status: { $in: ['PENDING', 'APPROVED'] as StockStatus[] } }, update: { $set: { qty: e.qty, managerEdit: { ...e.managerEdit, by: oid(e.managerEdit.by) } } } } })),
       session(ctx),
     );
     return res.modifiedCount;
+  }
+  async deleteByUser(userId: string, m: string, ctx?: TransactionContext): Promise<number> {
+    return (await DoctorSaleLineModel.deleteMany({ userId: oid(userId), month: m }, session(ctx))).deletedCount;
   }
 }
 
@@ -90,5 +93,8 @@ export class MongoDoctorTeamReportAdapter implements DoctorTeamReportRepositoryP
   }
   async setStatus(f: { userId: string; month: string }, from: readonly StockStatus[], to: StockStatus, ctx?: TransactionContext): Promise<void> {
     await DoctorTeamReportModel.updateOne({ userId: oid(f.userId), month: f.month, status: { $in: [...from] } }, { $set: { status: to } }, session(ctx));
+  }
+  async deleteByUser(userId: string, m: string, ctx?: TransactionContext): Promise<number> {
+    return (await DoctorTeamReportModel.deleteMany({ userId: oid(userId), month: m }, session(ctx))).deletedCount;
   }
 }

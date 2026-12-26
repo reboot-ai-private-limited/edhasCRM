@@ -29,6 +29,7 @@ DELETE /api/marketing/doctors/:doctorId/visuals/:visualId  ADMIN,FIELD
 DELETE /api/marketing/targets/:id  ADMIN,HR
 DELETE /api/marketing/visuals/:id  ADMIN
 DELETE /api/planning/monthly/:id  ADMIN
+DELETE /api/sales/doctor-sales  ADMIN
 DELETE /api/sales/employee-secondary/attachments/:id  ADMIN,FIELD
 DELETE /api/sales/stock-counts  ADMIN
 DELETE /api/territory/hqs/:id  ADMIN
@@ -200,6 +201,7 @@ GET    /api/sales/distributor-payments/outstanding  ACCOUNTANT,ADMIN
 GET    /api/sales/distributor-payments/totals  ACCOUNTANT,ADMIN
 GET    /api/sales/distributor-statement  ACCOUNTANT,ADMIN
 GET    /api/sales/doctor-sales  ADMIN,FIELD
+GET    /api/sales/doctor-sales/impact  ADMIN
 GET    /api/sales/doctor-sales/team  ADMIN,FIELD
 GET    /api/sales/invoices  ACCOUNTANT,ADMIN
 GET    /api/sales/invoices/:id  ACCOUNTANT,ADMIN

@@ -3441,3 +3441,7 @@ Someone already over the limit keeps everyone; they only can't take more. The em
 
 The web Doctor services page filters by the month a request was made and by employee, pages the list, and downloads exactly what the filters select. The month is the request date, as `from`/`to` already were. The list endpoint stays a bare array unless `page` is sent, so the phone is unaffected.
 
+
+## 2026-12-15 - Doctor-wise sales: Admin edit and delete on the web
+
+On the web approval screen only Admin sees "Correct figures" and "Delete month" for an MR's doctor-wise month, as secondary sales does. Admin may correct an approved month too (reason required, MR's figure kept, month stays approved, financial year must be open); a manager's correction stays limited to months waiting for approval, and the phone's manager correction is unchanged. `DELETE /api/sales/doctor-sales` (Admin only) removes the MR's lines, the team snapshot, both approval requests and the `DOCTOR` proof files; secondary files and figures stay. `GET /api/sales/doctor-sales/impact` gives the counts. No phone change.

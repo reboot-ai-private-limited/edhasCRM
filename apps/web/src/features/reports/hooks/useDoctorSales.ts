@@ -32,3 +32,12 @@ export function useEditDoctorSales(onDone: () => void) {
     onSuccess: onDone,
   });
 }
+/** Admin deletes an employee's month of doctor-wise sales and its approval request, so the reports and approvals lists change too. */
+export function useDeleteDoctorSalesMonth(onDone: () => void) {
+  return useApiMutation<{ userId: string; month: string }, { doctors: number; lines: number; files: number; requestRemoved: boolean }>({
+    call: (token, body) => salesApi.deleteDoctorSalesMonth(token, body),
+    invalidates: [keys.reports.all(), keys.approvals.all()],
+    successMessage: 'Month deleted.',
+    onSuccess: onDone,
+  });
+}

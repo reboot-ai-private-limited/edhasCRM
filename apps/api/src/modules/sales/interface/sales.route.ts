@@ -67,7 +67,9 @@ doc('post', '/secondary-stock/submit', 'The MR sends the month of secondary stoc
 doc('get', '/secondary-stock', 'An MR\'s month of secondary stock by distributor and product, with opening/primary defaults, closing and value at PTS; the MR, the manager above, or Admin', { query: stockCountsQuerySchema });
 doc('get', '/doctor-sales', 'One MR\'s doctor-wise sales for a month: doctors with units per product, value at PTS and what was spent on each; the MR, a manager above, or Admin', { query: stockCountsQuerySchema });
 doc('post', '/doctor-sales', 'An MR saves the month\'s doctor-wise sales as a draft; the lines sent replace the month', { body: saveDoctorSalesBodySchema });
-doc('patch', '/doctor-sales', 'A manager above (or Admin) corrects units waiting for approval, with a reason', { body: editDoctorSalesBodySchema });
+doc('patch', '/doctor-sales', 'A manager above (or Admin) corrects units waiting for approval, with a reason; Admin may also correct an approved month while its financial year is open', { body: editDoctorSalesBodySchema });
+doc('get', '/doctor-sales/impact', 'Admin: what deleting an employee\'s month of doctor-wise sales would remove', { query: stockCountsQuerySchema });
+openApiRegistry.registerPath({ method: 'delete', path: '/api/sales/doctor-sales', tags: [TAG], summary: 'Admin: delete an employee\'s month of doctor-wise sales (lines, team report, proof files) and its approval requests, so they can enter and send it again', security: [{ bearerAuth: [] }], request: { query: stockCountsQuerySchema as AnyZodObject }, responses: { 200: { description: 'Deleted' }, 409: { description: 'The month has not started, or its financial year is closed' } } });
 doc('post', '/doctor-sales/submit', 'The MR sends the month (needs a proof file with scope DOCTOR); approved at once when APPROVAL_AUTO_APPROVE_KINDS lists DOCTOR_SALES', { body: submitStockCountsBodySchema });
 doc('get', '/doctor-sales/team', 'A manager\'s team month: the approved MR reports added up by doctor and product', { query: stockCountsQuerySchema });
 doc('post', '/doctor-sales/team/submit', 'No longer used: always refused, since approved MR reports count in the team total automatically', { body: submitStockCountsBodySchema });
@@ -112,6 +114,8 @@ export function buildSalesRouter(c: SalesHandlers): Router {
   router.post('/doctor-sales/submit', requireRole('FIELD'), validate({ body: submitStockCountsBodySchema }), c.submitDoctorSales);
   router.get('/doctor-sales', requireRole('ADMIN', 'FIELD'), doctorMonth, validate({ query: stockCountsQuerySchema }), c.readDoctorSales);
   router.post('/doctor-sales', requireRole('FIELD'), validate({ body: saveDoctorSalesBodySchema }), c.saveDoctorSales);
+  router.get('/doctor-sales/impact', requireRole('ADMIN'), doctorMonth, validate({ query: stockCountsQuerySchema }), c.doctorSalesImpact);
+  router.delete('/doctor-sales', requireRole('ADMIN'), validate({ query: stockCountsQuerySchema }), c.deleteDoctorSales);
   router.patch('/doctor-sales', requireRole('ADMIN', 'FIELD'), validate({ body: editDoctorSalesBodySchema }), c.editDoctorSales);
   router.get('/stock-counts/impact', requireRole('ADMIN'), scopeToFinancialYear({ kind: 'month', from: 'month', to: 'month', fill: false, single: 'month' }), validate({ query: stockCountsQuerySchema }), c.stockCountsImpact);
   router.delete('/stock-counts', requireRole('ADMIN'), validate({ query: stockCountsQuerySchema }), c.deleteStockCounts);
