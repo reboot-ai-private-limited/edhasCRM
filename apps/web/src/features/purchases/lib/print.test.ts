@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { amount, hsnSummary, inrWords, monthYear, shortDate } from './print';
 
 describe('the printed purchase invoice', () => {
-  it('writes figures and dates as on NHPL/26-27/167', () => {
+  it("writes figures and dates as on the supplier's invoice", () => {
     expect(amount(18496800)).toBe('1,84,968.00');
     expect(shortDate('2026-12-03')).toBe('3-Dec-26');
     expect(monthYear('2026-12')).toBe('Dec-2026');

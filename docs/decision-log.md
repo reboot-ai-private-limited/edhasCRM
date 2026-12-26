@@ -17,6 +17,11 @@ old one.
 
 ---
 
+## 2026-12-26 — greynote synced to `498cdaec`: how its entries apply to Edhas
+
+- **Decision:** greynote's decision-log entries brought by this sync apply to Edhas with three changes. Where they name `DOCTOR_SALES_APPROVAL_REQUIRED`, read *Doctor-wise sales* in the approval settings (`APPROVAL_AUTO_APPROVE_KINDS`). Parts about carried-over or owed doctors do not apply. The purchase buyer is Edhas Pharma, not greynote's company.
+- **Cost:** each later sync has to keep these by hand (`docs/greynote-sync.md`).
+
 ## 2026-11-23 — The daily report's approval switch joins the others; settings are tabs with search and pick-lists
 
 - **Decision:** `DCR_APPROVAL_REQUIRED` is retired. A daily report is let through unreviewed by choosing *Daily report* in *Approvals that need no approver* (`APPROVAL_AUTO_APPROVE_KINDS`), like any other kind; the approval engine decides at submit and the report's TA/DA is generated when it comes back approved. `pnpm --filter @edhas/api migrate:dcr-approval` (dry run; `-- --apply` writes) carries an "off" switch over as `DCR` in that list; it leaves the old row in place because code from before still reads it. Run on 2026-11-23 against the development database: the switch was on, nothing to carry over.
