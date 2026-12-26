@@ -79,7 +79,10 @@ export class AmendMonthlyPlanUseCase {
       }
     });
 
-    if (!afterApproval) await this.locks?.assertUnchanged(plan, prepared.entries);
+    if (!afterApproval && this.locks) {
+      prepared.entries = await this.locks.keepLocked(plan, entries, prepared.entries);
+      await this.locks.assertUnchanged(plan, prepared.entries);
+    }
     const changes = changedDays(plan.entries, prepared.entries);
     let sync: DailySync | null = null;
     if (afterApproval && this.approvedEdit) {

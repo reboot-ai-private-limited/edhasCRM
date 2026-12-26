@@ -3,6 +3,7 @@ import { AppError } from '@/shared/errors/AppError.js';
 import type { MonthlyPlanEntry } from '../../domain/monthlyPlan.entity.js';
 import { AmendMonthlyPlanUseCase } from './amendMonthlyPlan.usecase.js';
 import { PlanDayLocks } from '../dayLocks.js';
+import { PlanPlaces } from '../planPlaces.js';
 import { Clock, inlineTransactions, planningKit } from './planningTestKit.js';
 import { SaveMonthlyPlanUseCase } from './saveMonthlyPlan.usecase.js';
 import { SubmitMonthlyPlanUseCase } from './submitMonthlyPlan.usecase.js';
@@ -91,6 +92,50 @@ describe('a Tour Plan that was approved keeps the days already worked or sent (d
     await reopen();
     await expectLocked(save.execute(MR, MONTH, [entry('2026-10-05'), entry('2026-10-08'), entry('2026-10-15')]));
     await expectLocked(save.execute(MR, MONTH, [entry('2026-10-15')]));
+  });
+
+  describe('a locked day the server would rewrite by itself is kept as stored, so the rest of the month can be saved', () => {
+    const FROM = 'cccccccccccccccccccccc01';
+    const TO = 'cccccccccccccccccccccc02';
+    /** Today the route between FROM and TO is OTHER; ROUTE runs between them too (for a day stored without places). */
+    const places = new PlanPlaces({
+      findRouteBetween: async () => ({ id: OTHER, status: 'active', routeType: 'LOCAL' }),
+      getRoute: async () => ({ id: ROUTE, fromPlaceId: FROM, toPlaceId: TO }),
+    } as never);
+
+    async function resave(stored: Partial<MonthlyPlanEntry>, sent: Partial<MonthlyPlanEntry>) {
+      kit.routes.placesByUser.set(MR, [FROM, TO]);
+      await approveWith([entry('2026-10-05', stored), entry('2026-10-15')]);
+      await reopen();
+      const locks = new PlanDayLocks(kit.dailyPlans, kit.approvals, kit.deadlines);
+      const withPlaces = new SaveMonthlyPlanUseCase(kit.monthlyPlans, kit.approvals, kit.views, kit.offDays, locks, places);
+      return withPlaces.execute(MR, MONTH, [entry('2026-10-05', sent), entry('2026-10-15', { remarks: 'x' })]);
+    }
+
+    it('its route between the two places has changed since', async () => {
+      const day = { fromPlaceId: FROM, toPlaceId: TO };
+      const saved = await resave(day, { ...day, routeIds: [] });
+      expect(saved.entries[0]?.routeIds).toEqual([ROUTE]);
+      expect(saved.entries[1]?.remarks).toBe('x');
+    });
+
+    it('it was stored with a route and no places', async () => {
+      const saved = await resave({}, {});
+      expect(saved.entries[0]?.fromPlaceId ?? null).toBeNull();
+    });
+
+    it('it was stored with "Works with"', async () => {
+      await approveWith([entry('2026-10-05'), entry('2026-10-15')]);
+      const plan = (await kit.monthlyPlans.findById(planId))!;
+      await kit.monthlyPlans.amend(plan.id, plan.revision, [entry('2026-10-05', { workWith: [ASM] }), entry('2026-10-15')], { by: ADMIN, at: clock.now(), reason: '', previous: plan.entries });
+      await reopen();
+      const saved = await save.execute(MR, MONTH, [entry('2026-10-05'), entry('2026-10-15')]);
+      expect(saved.entries[0]?.workWith).toEqual([ASM]);
+    });
+
+    it('but a real change of its places is still refused', async () => {
+      await expectLocked(resave({ fromPlaceId: FROM, toPlaceId: TO }, { fromPlaceId: TO, toPlaceId: FROM, routeIds: [] }));
+    });
   });
 
   it('can still change a later day', async () => {

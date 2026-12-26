@@ -39,6 +39,7 @@ export class SaveMonthlyPlanUseCase {
       }
     });
 
+    if (this.locks) prepared.entries = await this.locks.keepLocked(existing, entries, prepared.entries);
     await this.locks?.assertUnchanged(existing, prepared.entries);
     const saved = await this.plans.save(userId, planMonth, prepared.entries, existing?.revision ?? null);
     if (!saved) throw AppError.conflict('This plan changed while you were saving it. Reload it and try again.');
