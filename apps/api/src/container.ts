@@ -16,6 +16,7 @@ import { buildLateGrantsContainer } from '@/modules/lateGrants/lateGrants.contai
 import { buildPlanningContainer } from '@/modules/planning/planning.container.js';
 import { buildRemindersContainer } from '@/modules/reminders/reminders.container.js';
 import { buildReportsContainer } from '@/modules/reports/reports.container.js';
+import { buildFinanceContainer } from '@/modules/finance/finance.container.js';
 import { buildSalesContainer } from '@/modules/sales/sales.container.js';
 import { buildSyncContainer } from '@/modules/sync/sync.container.js';
 import { env } from '@/config/env.js';
@@ -45,6 +46,7 @@ export interface AppContainers {
   fieldActivity: ReturnType<typeof buildFieldActivityContainer>;
   fieldMasterData: ReturnType<typeof buildFieldMasterDataContainer>;
   sales: ReturnType<typeof buildSalesContainer>;
+  finance: ReturnType<typeof buildFinanceContainer>;
   marketing: ReturnType<typeof buildMarketingContainer>;
   payroll: ReturnType<typeof buildPayrollContainer>;
   attendance: ReturnType<typeof buildAttendanceContainer>;
@@ -155,6 +157,8 @@ export function buildContainers(): AppContainers {
   });
 
   // Tier 5 — Attendance: each day of a field employee's month as holiday, off, leave, strike, present or absent. Reads Identity, HR, Planning, Field Activity and Config; owns no data.
+  // Purchase invoices and suppliers (2026-12-08).
+  const finance = buildFinanceContainer(fieldMasterData.contract, async (userId) => (await identity.contract.findUserSummary(userId))?.name ?? 'Unknown', config.contract);
   fieldActivity.bindDayOrders((userId, date) => sales.contract.listOrders({ userId, from: date, to: date, limit: 200 }));
   const attendance = buildAttendanceContainer(identity.contract, hr.contract, planning.contract, fieldActivity.contract, config.contract);
 
@@ -243,5 +247,5 @@ export function buildContainers(): AppContainers {
     await lateGrants.contract.gate.closeForPeriod(userId, [...kinds], month);
   });
 
-  return { health, config, lateGrants, identity, territory, approval, planning, hr, inbox, team, reminders, documents, fieldMasterData, sync, fieldActivity, sales, marketing, payroll, attendance, reports };
+  return { health, config, lateGrants, identity, territory, approval, planning, hr, inbox, team, reminders, documents, fieldMasterData, sync, fieldActivity, sales, finance, marketing, payroll, attendance, reports };
 }

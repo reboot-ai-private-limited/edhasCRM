@@ -28,7 +28,7 @@ export function approvalKindChoices(routing: ApprovalRouting): Array<{ value: st
   });
 }
 
-export const CONFIG_TYPES = ['BOOLEAN', 'INTEGER', 'TIME', 'MONTH', 'WEEKDAY', 'TIMEZONE', 'KIND_LIST', 'YEAR_LIST', 'SLAB_LIST', 'WEEKLY_OFF_SCHEDULE'] as const;
+export const CONFIG_TYPES = ['BOOLEAN', 'INTEGER', 'TIME', 'MONTH', 'WEEKDAY', 'TIMEZONE', 'KIND_LIST', 'YEAR_LIST', 'SLAB_LIST', 'WEEKLY_OFF_SCHEDULE', 'TEXT'] as const;
 export type ConfigType = (typeof CONFIG_TYPES)[number];
 
 export const CONFIG_IMPACTS = ['NORMAL', 'HIGH'] as const;
@@ -238,6 +238,13 @@ export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
   { key: 'REMINDER_DIGEST_MORNING_TIME', module: 'NOTIFICATIONS', label: 'Manager approvals digest: morning', description: 'Time of day a manager is told how many requests are waiting for them (only when something is).', type: 'TIME', default: '10:30', impact: 'NORMAL' },
   { key: 'REMINDER_DIGEST_EVENING_TIME', module: 'NOTIFICATIONS', label: 'Manager approvals digest: evening', description: 'Time of day of the second approvals digest.', type: 'TIME', default: '17:00', impact: 'NORMAL' },
 
+  // ── Purchases (2026-12-08) ──
+  integer('PURCHASE_DEFAULT_GST_PERCENT', 'PURCHASES', 'GST on a new purchase line', 'The GST rate a new line of a purchase invoice starts with; it can be changed on the line.', 5, 0, 28, 'percent'),
+  { key: 'PURCHASE_BUYER_NAME', module: 'PURCHASES', label: 'Buyer name on purchases', description: 'Our name in the "Buyer (Bill to)" block of a purchase invoice; it can be changed on each invoice.', type: 'TEXT', default: 'EDHAS PHARMA', impact: 'NORMAL' },
+  { key: 'PURCHASE_BUYER_ADDRESS', module: 'PURCHASES', label: 'Buyer address on purchases', description: 'Our billing address on a purchase invoice.', type: 'TEXT', default: 'SILIGURI, WEST BENGAL 734001', impact: 'NORMAL' },
+  { key: 'PURCHASE_BUYER_GSTIN', module: 'PURCHASES', label: 'Buyer GSTIN on purchases', description: 'Our GSTIN. Its first two digits decide IGST (another state) or CGST + SGST (the same state).', type: 'TEXT', default: '19AAHCE5668A1ZK', impact: 'NORMAL' },
+  { key: 'PURCHASE_BUYER_STATE', module: 'PURCHASES', label: 'Buyer state on purchases', description: 'Our state, also the place of supply on a new purchase invoice.', type: 'TEXT', default: 'West Bengal', impact: 'NORMAL' },
+
   // ── System ──
   {
     key: 'BUSINESS_TIMEZONE',
@@ -300,6 +307,7 @@ export const CONFIG_MODULE_LABEL: Record<string, string> = {
   FIELD_ACTIVITY: 'Field activity and compliance',
   PAYROLL: 'Salary and payouts',
   SALES: 'Sales',
+  PURCHASES: 'Purchases',
   SYNC: 'Phone sync',
   APPROVAL: 'Approvals',
   NOTIFICATIONS: 'Notifications',
@@ -375,6 +383,8 @@ export function validateConfigValue(def: ConfigDefinition, raw: string): ConfigV
       const parsed = parseSlabs(value);
       return parsed.ok ? { ok: true, value: serialiseSlabs(parsed.slabs) } : fail(parsed.error);
     }
+    case 'TEXT':
+      return value.length === 0 || value.length > 300 ? fail('Enter 1 to 300 characters.') : { ok: true, value };
     case 'KIND_LIST': {
       if (value.toUpperCase() === 'NONE') return { ok: true, value: 'NONE' };
       const kinds = value.split(',').map((k) => k.trim().toUpperCase()).filter((k) => k !== '');

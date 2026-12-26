@@ -12,6 +12,7 @@ DELETE /api/field-master-data/doctors/:id/assignments/:userId  ADMIN
 DELETE /api/field-master-data/doctors/:id/photo  ADMIN
 DELETE /api/field-master-data/doctors/added/:id  FIELD
 DELETE /api/field-master-data/doctors/added/:id/photo  FIELD
+DELETE /api/finance/purchases/:id  ACCOUNTANT,ADMIN
 DELETE /api/hr/holidays/:id  ADMIN,HR
 DELETE /api/hr/leaves/:id/attachments/:attachmentId  FIELD
 DELETE /api/identity/auth/push-token  ANY
@@ -87,6 +88,10 @@ GET    /api/field-master-data/products  ACCOUNTANT,ADMIN
 GET    /api/field-master-data/products/:id  ACCOUNTANT,ADMIN
 GET    /api/field-master-data/specialties  ADMIN
 GET    /api/field-master-data/specialties/:id  ADMIN
+GET    /api/finance/purchase-defaults  ACCOUNTANT,ADMIN
+GET    /api/finance/purchases  ACCOUNTANT,ADMIN
+GET    /api/finance/purchases/:id  ACCOUNTANT,ADMIN
+GET    /api/finance/suppliers  ACCOUNTANT,ADMIN
 GET    /api/health  PUBLIC
 GET    /api/hr/holidays  ANY
 GET    /api/hr/leave-balances/:userId  ADMIN,FIELD,HR
@@ -243,6 +248,7 @@ PATCH  /api/field-master-data/doctors/:id/sample-allocations/:productId  ADMIN
 PATCH  /api/field-master-data/doctors/:id/targets  ADMIN,FIELD
 PATCH  /api/field-master-data/products/:id  ADMIN
 PATCH  /api/field-master-data/specialties/:id  ADMIN
+PATCH  /api/finance/suppliers/:id  ACCOUNTANT,ADMIN
 PATCH  /api/hr/holidays/:id  ADMIN,HR
 PATCH  /api/hr/leave-balances/:userId/:leaveTypeId  ADMIN,HR
 PATCH  /api/hr/leave-types/:id  ADMIN
@@ -305,6 +311,9 @@ POST   /api/field-master-data/doctors/:id/sample-allocations  ADMIN
 POST   /api/field-master-data/doctors/added  FIELD
 POST   /api/field-master-data/products  ADMIN
 POST   /api/field-master-data/specialties  ADMIN
+POST   /api/finance/purchases  ACCOUNTANT,ADMIN
+POST   /api/finance/purchases/:id/attachment  ACCOUNTANT,ADMIN
+POST   /api/finance/suppliers  ACCOUNTANT,ADMIN
 POST   /api/hr/holidays  ADMIN,HR
 POST   /api/hr/holidays/import  ADMIN,HR
 POST   /api/hr/leave-types  ADMIN
@@ -403,6 +412,7 @@ PUT    /api/field-master-data/chemists/added/:id  FIELD
 PUT    /api/field-master-data/doctors/:id/photo  ADMIN
 PUT    /api/field-master-data/doctors/added/:id  FIELD
 PUT    /api/field-master-data/doctors/added/:id/photo  FIELD
+PUT    /api/finance/purchases/:id  ACCOUNTANT,ADMIN
 PUT    /api/hr/leave-policies/:payBandId/:leaveTypeId  ADMIN
 PUT    /api/hr/leaves/:id  FIELD
 PUT    /api/identity/auth/push-token  ANY

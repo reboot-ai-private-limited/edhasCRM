@@ -44,6 +44,7 @@ const SCOPED = [
   '/api/hr/leave-balances/:userId',
   '/api/sales/orders',
   '/api/sales/invoices',
+  '/api/finance/purchases',
   '/api/sales/distributor-payments',
   '/api/sales/distributor-payments/totals',
   '/api/sales/distributor-statement',
@@ -98,12 +99,15 @@ const BY_ID = [
   '/api/hr/leaves/:id',
   '/api/sales/orders/:id',
   '/api/sales/invoices/:id',
+  '/api/finance/purchases/:id',
   '/api/reports/orders/:id',
   '/api/payroll/:id',
   '/api/approvals/:id',
   '/api/inbox/messages/:id/recipients', // one mail's recipients (2026-11-27)
 ];
 const TIMELESS = [
+  '/api/finance/suppliers', // the supplier master, not a dated record
+  '/api/finance/purchase-defaults', // settings a new purchase starts with
   '/api/planning/daily/team-suggest', // one named day's suggestion for a manager; the day is chosen by the caller
   '/api/planning/daily/route-options', // one named day's people and doctors for the chosen routes
   '/api/planning/daily/work-with-options', // one named day's team approved at the same place, for a manager (2026-11-27)

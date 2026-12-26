@@ -50,6 +50,7 @@ const SECTION_TONES: Record<string, SectionTone> = {
   FIELD_MASTER_DATA: tone('border-cyan-500 bg-cyan-100 text-cyan-950 hover:bg-cyan-200', 'bg-cyan-100/70', 'divide-cyan-200', 'bg-cyan-200 text-cyan-900', 'text-cyan-600'),
   AUTH: tone('border-rose-500 bg-rose-100 text-rose-950 hover:bg-rose-200', 'bg-rose-100/70', 'divide-rose-200', 'bg-rose-200 text-rose-900', 'text-rose-600'),
   SALES: tone('border-orange-500 bg-orange-100 text-orange-950 hover:bg-orange-200', 'bg-orange-100/70', 'divide-orange-200', 'bg-orange-200 text-orange-900', 'text-orange-600'),
+  PURCHASES: tone('border-lime-600 bg-lime-100 text-lime-950 hover:bg-lime-200', 'bg-lime-100/70', 'divide-lime-200', 'bg-lime-200 text-lime-900', 'text-lime-700'),
   SYNC: tone('border-sky-500 bg-sky-100 text-sky-950 hover:bg-sky-200', 'bg-sky-100/70', 'divide-sky-200', 'bg-sky-200 text-sky-900', 'text-sky-600'),
 };
 const SPARE_TONES: SectionTone[] = [
@@ -157,6 +158,8 @@ export function rangeHint(s: Pick<ConfigSettingDto, 'type' | 'min' | 'max' | 'un
   switch (s.type) {
     case 'BOOLEAN':
       return 'On or off';
+    case 'TEXT':
+      return 'Up to 300 characters';
     case 'INTEGER': {
       const unit = s.unit ? ` ${s.unit}` : '';
       return `${(s.min ?? 0).toLocaleString('en-IN')} to ${(s.max ?? 0).toLocaleString('en-IN')}${unit}`;

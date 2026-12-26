@@ -3365,3 +3365,9 @@ Someone already over the limit keeps everyone; they only can't take more. The em
 - A manager on a team member's route they are not ticked for is paid as before.
 - Route ticks reads add optional `onwardFrom` and `needsRouteIds` on onward routes.
 - No migration, no phone update.
+
+## 2026-12-08: purchase invoices and suppliers
+
+- Admin and the Accountant record suppliers' invoices (`/api/finance/purchases`, Purchases page) with batch, mfg month, expiry, free quantity and GST per line; one attached PDF/JPG/PNG. Amounts and totals are worked out by the server (`computePurchaseTotals`).
+- Supplier master (`/api/finance/suppliers`); a supplier's name or GSTIN can't repeat, nor an invoice number for one supplier. Deleting an invoice keeps it with who and when.
+- Settings (Purchases): default GST % (5) and the buyer block. A new `TEXT` setting type. Run `seed` after deploying so they show on System settings.
