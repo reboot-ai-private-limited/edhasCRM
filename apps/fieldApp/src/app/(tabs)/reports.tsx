@@ -40,6 +40,7 @@ const MORE: { kind: string; title: string; about: string; icon: ReturnType<typeo
   { kind: 'visits', title: 'Doctor visits', about: 'Target, made, remaining per doctor', icon: sym('phone.arrow.up.right', 'call_made') },
   { kind: 'targets', title: 'Targets', about: 'Target, achieved, achievement %', icon: sym('target', 'track_changes') },
   { kind: 'secondary', title: 'Secondary sales', about: 'Units and value by distributor', icon: sym('chart.bar', 'bar_chart') },
+  { kind: 'doctor-sales', title: 'Doctor-wise sales', about: 'Sales and money spent by doctor', icon: sym('stethoscope', 'medical_services') },
 ];
 
 /**

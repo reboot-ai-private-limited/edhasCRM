@@ -46,6 +46,7 @@ export function SecondaryFiles({
   online,
   onChanged,
   forUserId,
+  scope,
 }: {
   month: string;
   files: SecondaryAttachment[];
@@ -53,6 +54,8 @@ export function SecondaryFiles({
   online: boolean;
   /** A manager working on someone else's month: the files belong to that person. */
   forUserId?: string;
+  /** `DOCTOR`: proof of doctor-wise sales. */
+  scope?: 'DOCTOR';
   /** Called after an upload or a removal, so the month can be read again. */
   onChanged: () => void;
 }) {
@@ -67,7 +70,7 @@ export function SecondaryFiles({
     setBusy(true);
     for (const f of files) {
       try {
-        await addSecondaryFile(month, f, forUserId);
+        await addSecondaryFile(month, f, forUserId, scope);
         sent += 1;
       } catch (err) {
         failed.push(`${f.name}: ${errorText(err)}`);

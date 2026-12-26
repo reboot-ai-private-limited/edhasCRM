@@ -13,6 +13,7 @@ import { DcrTab } from '@/components/team/member/dcr-tab';
 import { ChemistsTab, DistributorsTab, DoctorsTab, ExpensesTab, GiftsTab, LeaveTab, OrdersTab, SamplesTab } from '@/components/team/member/more-tabs';
 import { PersonDownloads } from '@/components/team/member/person-downloads';
 import { PlansTab } from '@/components/team/member/plans-tab';
+import { DoctorSalesReportView } from '@/components/doctor-sales-report';
 import { SecondaryTab } from '@/components/team/member/secondary-tab';
 import { ThemedText } from '@/components/themed-text';
 import { Avatar, CardSection, InfoCard, Meter, Pill, SummaryStrip, sym } from '@/components/ui-cards';
@@ -53,7 +54,8 @@ const pct = (v: number | null | undefined) => (v === null || v === undefined ? '
  * distributors). A person outside your downline is refused (403). An older link's `tab` (e.g. `expenses`) lands in More on that list.
  */
 export default function TeamMemberScreen() {
-  const { id, tab: tabParam, month: monthParam } = useLocalSearchParams<{ id: string; tab?: string; month?: string }>();
+  const { id, tab: tabParam, month: monthParam, sales: salesParam } = useLocalSearchParams<{ id: string; tab?: string; month?: string; sales?: string }>();
+  const [sales, setSales] = useState<'distributor' | 'doctor'>(salesParam === 'doctor' ? 'doctor' : 'distributor');
   const online = useOnline();
   const fy = useFinancialYear();
   const lastMonth = fy.isPast ? fy.lastMonth : monthOf(fy.today);
@@ -166,7 +168,12 @@ export default function TeamMemberScreen() {
           ) : null}
           {tab === 'plans' ? <PlansTab userId={String(id)} month={month} personName={member.name} onOpenReport={(d) => { setMonth(monthOf(d)); setTab('dcr'); }} /> : null}
           {tab === 'dcr' ? <DcrTab userId={String(id)} month={month} personName={member.name} /> : null}
-          {tab === 'secondary' ? <SecondaryTab userId={String(id)} month={month} personName={member.name} /> : null}
+          {tab === 'secondary' ? (
+            <>
+              <ChoiceChips options={[{ value: 'distributor', label: 'Distributor' }, { value: 'doctor', label: 'Doctor' }]} value={sales} onChange={setSales} />
+              {sales === 'doctor' ? <DoctorSalesReportView userId={String(id)} month={month} personName={member.name} /> : <SecondaryTab userId={String(id)} month={month} personName={member.name} />}
+            </>
+          ) : null}
           {tab === 'doctors' ? <DoctorsTab userId={String(id)} month={month} filter={doctorFilter} onFilter={setDoctorFilter} /> : null}
           {tab === 'more' ? (
             <>

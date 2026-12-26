@@ -8,7 +8,9 @@ import { ReportList, ReportRow } from '@/components/report-kit';
 import { ScreenShell } from '@/components/screen-shell';
 import { InfoCard } from '@/components/ui-cards';
 import type { Accent } from '@/constants/theme';
+import { downloadDoctorSalesSheet, getDoctorSalesReport, type DoctorSalesReport } from '@/lib/doctor-sales';
 import { useFinancialYear } from '@/lib/financial-year';
+import { STOCK_COUNT_STATUS_ACCENT, STOCK_COUNT_STATUS_TEXT } from '@/lib/stock-counts';
 import { formatRupees } from '@/lib/money';
 import { getCallPerformance, type CallPerformance } from '@/lib/my-reports';
 import { EXPENSE_STATE_TEXT, SECONDARY_STATE_TEXT, getTeamExpenses, getTeamLeaves, getTeamOverview, getTeamStock, type SecondaryState, type TeamExpenseRow, type TeamLeave, type TeamOverview, type TeamStock } from '@/lib/team-section';
@@ -21,13 +23,14 @@ import { datesInMonth, monthOf, prettyDay, prettyMonth } from '@/offline/day';
  * One team report for a month (2026-11-28, Team → Reports): tiles for the team, then one row per person — a tap opens their page on the
  * matching tab — and one Excel of exactly those rows. Built from the team reads the phone already has; nothing new on the server.
  */
-type Kind = 'calls' | 'dcr' | 'secondary' | 'expenses' | 'leave';
+type Kind = 'calls' | 'dcr' | 'secondary' | 'expenses' | 'leave' | 'doctor-sales';
 const TITLES: Record<Kind, { title: string; subtitle: string }> = {
   calls: { title: 'Call average & coverage', subtitle: 'Per person: calls per working day, doctors met' },
   dcr: { title: 'Daily reports', subtitle: 'Per person: reports and plans sent' },
   secondary: { title: 'Secondary sales', subtitle: 'Per person: sent, approved, units' },
   expenses: { title: 'Expenses', subtitle: 'Per person: the month’s total and where it stands' },
   leave: { title: 'Leave', subtitle: 'Your team’s leave touching the month' },
+  'doctor-sales': { title: 'Doctor-wise sales', subtitle: 'Per MR: sales and money spent on doctors' },
 };
 type Props = { month: string; year: number };
 const pct = (v: number | null | undefined) => (v === null || v === undefined ? '—' : `${v}%`);
@@ -63,6 +66,25 @@ function CallsReport({ month }: Props) {
         header: ['Employee', 'Code', 'Working days', 'Doctor calls', 'Call average', 'Chemist calls', 'Coverage %', 'Frequency coverage %'],
         rows: rows.map((r) => [r.employee.name, r.employee.employeeCode, r.workingDays ?? r.fieldDays, r.doctorCalls, r.doctorCallAvg, r.chemistCalls, r.coverage.coveragePct, r.coverage.frequencyPct]),
       })}
+    />
+  );
+}
+
+function DoctorSalesTeamReport({ month }: Props) {
+  const report = useCachedFetch<DoctorSalesReport>(`team-doctor-sales:${month}`, () => getDoctorSalesReport(month));
+  const data = report.data?.month === month ? report.data : null;
+  return (
+    <ReportList
+      title="MRs who sent"
+      rows={data?.people ?? []}
+      state={report}
+      hasData={data !== null}
+      tiles={data ? [{ label: 'Sales', value: formatRupees(data.totals.amountPaise), accent: 'green' }, { label: 'Spent', value: formatRupees(data.totals.costPaise), accent: 'amber' }] : undefined}
+      empty="Nobody has sent doctor-wise sales for this month."
+      render={(p) => (
+        <ReportRow key={p.userId} title={p.name} subtitle={`${p.doctors.length} doctors · ${p.totals.qty} units · spent ${formatRupees(p.totals.costPaise)}`} value={formatRupees(p.totals.amountPaise)} pill={{ text: STOCK_COUNT_STATUS_TEXT[p.status], accent: STOCK_COUNT_STATUS_ACCENT[p.status] }} onPress={() => router.push({ pathname: '/team-member', params: { id: p.userId, month, tab: 'secondary', sales: 'doctor' } })} />
+      )}
+      download={() => downloadDoctorSalesSheet(month)}
     />
   );
 }
@@ -199,7 +221,7 @@ function LeaveReport({ month, year }: Props) {
   );
 }
 
-const REPORTS: Record<Kind, (p: Props) => React.JSX.Element> = { calls: CallsReport, dcr: DcrReport, secondary: SecondaryReport, expenses: ExpensesReport, leave: LeaveReport };
+const REPORTS: Record<Kind, (p: Props) => React.JSX.Element> = { calls: CallsReport, dcr: DcrReport, secondary: SecondaryReport, expenses: ExpensesReport, leave: LeaveReport, 'doctor-sales': DoctorSalesTeamReport };
 
 export default function TeamReportScreen() {
   const params = useLocalSearchParams<{ kind: string; month?: string }>();

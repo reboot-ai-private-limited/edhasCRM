@@ -16,7 +16,7 @@ import type { Accent } from '@/constants/theme';
 export type FeatureKey =
   | 'daily-plan' | 'monthly-plan' | 'dr-call' | 'dr-followup' | 'chemist-call' | 'chemist-followup'
   | 'doctors' | 'chemists' | 'missed-calls' | 'expenses' | 'leave' | 'summary'
-  | 'orders' | 'visuals' | 'targets' | 'secondary-sales' | 'gifts' | 'sample-requests' | 'services' | 'products' | 'distributors'
+  | 'orders' | 'visuals' | 'targets' | 'secondary-sales' | 'doctor-sales' | 'gifts' | 'sample-requests' | 'services' | 'products' | 'distributors'
   | 'inbox' | 'my-requests' | 'holidays' | 'financial-year';
 
 export type Gate = 'plan' | 'unblocked' | 'none';
@@ -70,6 +70,7 @@ export const FEATURES: Feature[] = [
   { key: 'orders', title: 'Orders', subtitle: 'Chemist and distributor orders', accent: 'orange', section: 'Marketing', gate: 'none', stage: 6, route: '/orders', icon: icon('cart', 'shopping_cart'), about: 'Take chemist and distributor orders by product.' },
   { key: 'targets', title: 'Targets', subtitle: 'Your monthly targets', accent: 'red', section: 'Marketing', gate: 'none', stage: 6, route: '/targets', icon: icon('target', 'track_changes'), about: 'Your monthly targets, and your team’s if you manage one.' },
   { key: 'secondary-sales', title: 'Secondary Sales', subtitle: 'Units by distributor & product', accent: 'green', section: 'Marketing', gate: 'none', stage: 6, route: '/secondary-sales', icon: icon('chart.line.uptrend.xyaxis', 'trending_up'), about: 'Enter opening, primary and secondary units for each distributor and product, attach a proof file and submit the month to your manager. Managers see their team’s approved figures.' },
+  { key: 'doctor-sales', title: 'Doctor Sales', subtitle: 'Units by doctor & product', accent: 'teal', section: 'Marketing', gate: 'none', stage: 6, route: '/doctor-sales', icon: icon('stethoscope', 'medical_services'), about: 'Add each doctor with the units sold per product, attach a proof file and submit the month to your manager. Managers submit their team’s approved total.' },
   { key: 'gifts', title: 'Gifts', subtitle: 'Gifts for your doctors', accent: 'pink', section: 'Marketing', gate: 'none', stage: 6, route: '/gifts', icon: icon('gift', 'redeem'), about: 'Gifts Admin allocated to your doctors — mark each done once given.' },
   { key: 'sample-requests', title: 'Sample & LBL', subtitle: 'Request samples and LBL', accent: 'teal', section: 'Marketing', gate: 'none', stage: 6, route: '/sample-requests', icon: icon('pills', 'medication'), about: 'Ask for samples or LBL, see what was credited and what you gave your doctors.' },
   { key: 'services', title: 'Services', subtitle: 'Request a doctor service', accent: 'indigo', section: 'Marketing', gate: 'none', stage: 6, route: '/services', icon: icon('briefcase', 'work'), about: 'Request a service for a doctor; it goes through approval.' },
