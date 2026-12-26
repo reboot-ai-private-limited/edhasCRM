@@ -3399,3 +3399,10 @@ Someone already over the limit keeps everyone; they only can't take more. The em
 - Doctors: gifts, services and samples against approved doctor-wise sales at PTS. The same goods as distributor sales, so never in the profit.
 - Samples are valued at what was paid, averaged over purchases up to the day given (else the first later one). PTS, PTR and MRP never count.
 - Unchanged: no estimated costs; unmatched sales stay out of the profit.
+
+## 2026-12-08: Finance period and statement, purchase totals, form errors
+
+- Finance takes the financial year from the top bar; a Period box narrows it (a month or a month range). Statement in four columns with zero lines hidden (Excel keeps all).
+- Purchased totals on Finance and Purchases; stock bought is not taken off the profit.
+- "Other expenses" is now "Company’s other costs", to keep it apart from employees' expenses.
+- Supplier, purchase and company-cost forms mark required and optional fields and show errors on the field.

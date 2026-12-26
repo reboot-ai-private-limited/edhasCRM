@@ -6,6 +6,7 @@ import { FormDialog } from '@/components/ui/FormDialog';
 import { FormField } from '@/components/ui/FormField';
 import { Input, Textarea } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
+import { focusFirstInvalid, serverFieldErrors } from '@/lib/formErrors';
 import { useSaveSupplier } from '../hooks/usePurchases';
 
 const FIELDS: Array<[keyof SupplierInput, string]> = [
@@ -30,18 +31,31 @@ export function SupplierDialog({ supplier, onClose, onSaved }: { supplier: Suppl
     onSaved?.(saved);
     onClose();
   });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const refuse = (found: Record<string, string>) => {
+    setErrors(found);
+    focusFirstInvalid();
+  };
+  const change = (key: keyof SupplierInput, value: string) => {
+    setErrors(({ [key]: _, ...rest }) => rest);
+    setValues((v) => ({ ...v, [key]: value }));
+  };
   const submit = () => {
+    const found: Record<string, string> = {};
+    if (values.name.trim().length < 2) found.name = 'Enter the supplier’s name.';
+    if (values.gstin.trim() && !/^\d{2}[A-Z0-9]{13}$/i.test(values.gstin.trim())) found.gstin = 'A GSTIN is 15 characters and starts with the state code.';
+    if (Object.keys(found).length > 0) return refuse(found);
     const body = Object.fromEntries(FIELDS.map(([k]) => [k, values[k].trim() || null])) as unknown as SupplierInput;
-    save.mutate({ id: supplier?.id ?? null, body: { ...body, name: values.name.trim(), status } });
+    save.mutate({ id: supplier?.id ?? null, body: { ...body, name: values.name.trim(), status } }, { onError: (e) => refuse(serverFieldErrors(e)) });
   };
   return (
-    <FormDialog title={supplier ? 'Edit supplier' : 'New supplier'} formId="supplier-form" pending={save.isPending} disabled={values.name.trim().length < 2} onClose={onClose} onSubmit={submit}>
+    <FormDialog title={supplier ? 'Edit supplier' : 'New supplier'} formId="supplier-form" pending={save.isPending} onClose={onClose} onSubmit={submit}>
       {FIELDS.map(([key, label]) => (
-        <FormField key={key} label={label} htmlFor={`supplier-${key}`}>
+        <FormField key={key} label={label} htmlFor={`supplier-${key}`} required={key === 'name'} error={errors[key]}>
           {key === 'address' || key === 'declaration' ? (
-            <Textarea id={`supplier-${key}`} value={values[key]} onChange={(e) => setValues((v) => ({ ...v, [key]: e.target.value }))} />
+            <Textarea id={`supplier-${key}`} aria-invalid={Boolean(errors[key])} value={values[key]} onChange={(e) => change(key, e.target.value)} />
           ) : (
-            <Input id={`supplier-${key}`} value={values[key]} onChange={(e) => setValues((v) => ({ ...v, [key]: e.target.value }))} />
+            <Input id={`supplier-${key}`} aria-invalid={Boolean(errors[key])} value={values[key]} onChange={(e) => change(key, e.target.value)} />
           )}
         </FormField>
       ))}

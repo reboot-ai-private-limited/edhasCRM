@@ -32,7 +32,7 @@ export interface CompanyExpenseDto extends CompanyExpenseInput {
 
 export const COST_KINDS = ['SALARY', 'TADA', 'GIFT', 'SERVICE', 'SAMPLE', 'OTHER'] as const;
 export type CostKind = (typeof COST_KINDS)[number];
-export const COST_LABELS: Record<CostKind, string> = { SALARY: 'Salary', TADA: 'TA, DA and claims', GIFT: 'Doctor gifts', SERVICE: 'Doctor services', SAMPLE: 'Samples', OTHER: 'Other expenses' };
+export const COST_LABELS: Record<CostKind, string> = { SALARY: 'Salary', TADA: 'TA, DA and claims', GIFT: 'Doctor gifts', SERVICE: 'Doctor services', SAMPLE: 'Samples', OTHER: 'Company’s other costs' };
 export type CostAmounts = Record<CostKind, number>;
 
 export interface CompanyFigures {

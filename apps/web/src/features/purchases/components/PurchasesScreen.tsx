@@ -16,6 +16,7 @@ import { formatDate, formatMoney } from '@/lib/format';
 import { matchesSearch } from '@/lib/search';
 import { useIsReadOnly } from '@/lib/useFinancialYear';
 import { usePurchases, useSuppliers } from '../hooks/usePurchases';
+import { purchaseSum } from '../lib/draft';
 import { SupplierDialog } from './SupplierDialog';
 
 /** What Edhas buys: the suppliers' invoices of the financial year in view, and the supplier master. */
@@ -26,6 +27,8 @@ export function PurchasesScreen() {
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState<SupplierDto | 'new' | null>(null);
   const rows = (purchases.data ?? []).filter((r) => matchesSearch(`${r.invoiceNumber} ${r.supplierName}`, search));
+
+  const sum = purchaseSum(rows);
 
   const columns: readonly Column<PurchaseRowDto>[] = [
     { key: 'number', header: 'Invoice no.', render: (r) => <span className="font-medium">{r.invoiceNumber}</span> },
@@ -61,6 +64,14 @@ export function PurchasesScreen() {
           <div className="my-4">
             <SearchInput value={search} onChange={setSearch} label="Search purchases" placeholder="Search invoice no. or supplier" />
           </div>
+          {rows.length > 0 ? (
+            <p className="mb-3 flex flex-wrap gap-x-6 gap-y-1 text-sm text-text-muted">
+              <span><b className="text-text">{sum.invoices}</b> {sum.invoices === 1 ? 'invoice' : 'invoices'}</span>
+              <span>Without GST <b className="text-text">{formatMoney(sum.taxablePaise)}</b></span>
+              <span>GST <b className="text-text">{formatMoney(sum.gstPaise)}</b></span>
+              <span>Total <b className="text-text">{formatMoney(sum.totalPaise)}</b></span>
+            </p>
+          ) : null}
           <Card flat>
             <DataState
               isLoading={purchases.isLoading}

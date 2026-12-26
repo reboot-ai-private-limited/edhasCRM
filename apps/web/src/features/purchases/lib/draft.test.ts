@@ -14,7 +14,8 @@ describe('purchase invoice draft', () => {
 
   it('says what is missing, and builds the body when nothing is', () => {
     const draft = { ...newDraft(defaults, '2026-12-03'), supplierId: 's', invoiceNumber: 'N/1', lines: [line('', '367')] };
-    expect(toInput(draft)).toEqual({ error: 'Product 1: enter the quantity.' });
+    expect(toInput(draft)).toEqual({ errors: { 'lines.0.quantity': 'Enter it.' } });
+    expect(toInput({ ...draft, supplierId: '' })).toMatchObject({ errors: { supplierId: 'Choose the supplier.', 'lines.0.quantity': 'Enter it.' } });
     expect(toInput({ ...draft, lines: [line('2', '367.50')], roundOff: '-0.25' })).toMatchObject({ body: { roundOffPaise: -25, lines: [{ ratePaise: 36750, gstPercent: 5, freeQty: 0 }] } });
   });
 });

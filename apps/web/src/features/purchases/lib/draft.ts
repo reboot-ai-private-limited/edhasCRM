@@ -111,24 +111,26 @@ export function totalsOf(draft: PurchaseDraft, supplier: SupplierDto | undefined
   });
 }
 
-/** What is wrong, in the order of the form; or the body to send. */
-export function toInput(d: PurchaseDraft): { error: string } | { body: PurchaseInput } {
-  if (!d.supplierId) return { error: 'Choose the supplier.' };
-  if (!d.invoiceNumber.trim()) return { error: 'Enter the invoice number.' };
-  if (!d.invoiceDate) return { error: 'Choose the invoice date.' };
+/** Everything wrong, keyed by field (`lines.0.quantity`); or the body to send. */
+export function toInput(d: PurchaseDraft): { errors: Record<string, string> } | { body: PurchaseInput } {
+  const errors: Record<string, string> = {};
+  if (!d.supplierId) errors.supplierId = 'Choose the supplier.';
+  if (!d.invoiceNumber.trim()) errors.invoiceNumber = 'Enter the invoice number.';
+  if (!d.invoiceDate) errors.invoiceDate = 'Choose the invoice date.';
+  if (!d.buyerName.trim()) errors.buyerName = 'Enter the buyer’s name.';
   const lines: PurchaseInput['lines'] = [];
   for (const [i, l] of d.lines.entries()) {
-    const at = `Product ${i + 1}:`;
+    const wrong = (field: string, message: string) => (errors[`lines.${i}.${field}`] = message);
     const quantity = whole(l.quantity);
     const ratePaise = rupeesToPaise(l.rate);
     const gst = Number(l.gst);
-    if (!l.productId) return { error: `${at} choose the product.` };
-    if (!l.batchNo.trim()) return { error: `${at} enter the batch number.` };
-    if (!l.expiryDate) return { error: `${at} choose the expiry date.` };
-    if (!quantity) return { error: `${at} enter the quantity.` };
-    if (ratePaise === null) return { error: `${at} enter the rate.` };
-    if (l.gst.trim() === '' || !(gst >= 0 && gst <= 28)) return { error: `${at} GST is 0 to 28 percent.` };
-    if (l.mrp.trim() && rupeesToPaise(l.mrp) === null) return { error: `${at} the MRP is not an amount.` };
+    if (!l.productId) wrong('productId', 'Choose the product.');
+    if (!l.batchNo.trim()) wrong('batchNo', 'Enter the batch.');
+    if (!l.expiryDate) wrong('expiryDate', 'Choose the date.');
+    if (!quantity) wrong('quantity', 'Enter it.');
+    if (ratePaise === null) wrong('rate', 'Enter the rate.');
+    if (l.gst.trim() === '' || !(gst >= 0 && gst <= 28)) wrong('gst', '0 to 28.');
+    if (l.mrp.trim() && rupeesToPaise(l.mrp) === null) wrong('mrp', 'Not an amount.');
     lines.push({
       productId: l.productId,
       hsn: l.hsn.trim() || null,
@@ -137,14 +139,15 @@ export function toInput(d: PurchaseDraft): { error: string } | { body: PurchaseI
       expiryDate: l.expiryDate,
       packages: whole(l.packages),
       mrpPaise: l.mrp.trim() ? rupeesToPaise(l.mrp) : null,
-      quantity,
+      quantity: quantity ?? 0,
       freeQty: whole(l.freeQty) ?? 0,
-      ratePaise,
+      ratePaise: ratePaise ?? 0,
       gstPercent: gst,
     });
   }
-  if (d.freight.trim() && rupeesToPaise(d.freight) === null) return { error: 'Freight is not an amount.' };
-  if (d.roundOff.trim() && signedPaise(d.roundOff) === null) return { error: 'Round-off is not an amount.' };
+  if (d.freight.trim() && rupeesToPaise(d.freight) === null) errors.freight = 'Not an amount.';
+  if (d.roundOff.trim() && signedPaise(d.roundOff) === null) errors.roundOff = 'Not an amount.';
+  if (Object.keys(errors).length > 0) return { errors };
   const text = (v: string) => v.trim() || null;
   return {
     body: {
@@ -165,3 +168,11 @@ export function toInput(d: PurchaseDraft): { error: string } | { body: PurchaseI
     },
   };
 }
+
+/** What a list of purchase invoices comes to. */
+export const purchaseSum = (rows: ReadonlyArray<{ taxablePaise: number; gstPaise: number; totalPaise: number }>) => ({
+  invoices: rows.length,
+  taxablePaise: rows.reduce((n, r) => n + r.taxablePaise, 0),
+  gstPaise: rows.reduce((n, r) => n + r.gstPaise, 0),
+  totalPaise: rows.reduce((n, r) => n + r.totalPaise, 0),
+});

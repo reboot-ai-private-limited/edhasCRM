@@ -96,6 +96,7 @@ export interface PurchaseRowDto {
   supplierName: string;
   units: number;
   taxablePaise: number;
+  gstPaise: number;
   totalPaise: number;
   hasAttachment: boolean;
 }

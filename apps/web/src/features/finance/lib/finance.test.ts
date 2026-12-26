@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { coveragePercent, marginPercent, statement } from './finance';
+import { coveragePercent, marginPercent, statement, statementBlocks, yearMonthsOf } from './finance';
 
 const f = { salesPaise: 20000, matchedSalesPaise: 15000, costPaise: 10000, profitPaise: 5000, pendingSalesPaise: 5000, units: 3 };
 
@@ -20,5 +20,10 @@ describe('the statement', () => {
     const taken = lines.filter((l) => !l.total && !l.part).reduce((n, l) => n + l.paise, 0);
     expect(taken).toBe(94);
     expect(lines.at(-1)).toEqual({ label: 'Profit', paise: 94, total: true });
+    const [sales, ...costs] = statementBlocks({ totals } as never);
+    expect(sales!.total.paise - costs.reduce((n, b) => n + b.total.paise, 0)).toBe(94);
+    // Zero lines are left out; each block's lines still come to its total.
+    for (const b of [sales!, ...costs]) expect(b.lines.reduce((n, l) => n + l.paise, 0)).toBe(b.total.paise);
+    expect(yearMonthsOf(2026).filter((_, i) => i === 0 || i === 8 || i === 11)).toEqual(['2026-04', '2026-12', '2027-03']);
   });
 });

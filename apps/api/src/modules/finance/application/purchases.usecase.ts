@@ -41,6 +41,7 @@ export class PurchasesUseCase {
       supplierName: p.supplier.name,
       units: p.lines.reduce((n, l) => n + l.quantity + l.freeQty, 0),
       taxablePaise: p.totals.taxablePaise,
+      gstPaise: p.totals.gstPaise,
       totalPaise: p.totals.totalPaise,
       hasAttachment: p.attachment !== null,
     }));

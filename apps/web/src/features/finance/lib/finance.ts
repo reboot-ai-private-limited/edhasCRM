@@ -76,6 +76,34 @@ export function statement(r: CompanyReportDto): StatementLine[] {
   ];
 }
 
+export interface StatementBlock {
+  title: string;
+  lines: StatementLine[];
+  total: StatementLine;
+}
+
+/** The statement as four short columns for the screen; lines that are zero are left out. */
+export function statementBlocks(r: CompanyReportDto): StatementBlock[] {
+  const t = r.totals;
+  const s = t.split;
+  const block = (title: string, totalLabel: string, total: number, lines: Array<[string, number]>): StatementBlock => ({
+    title,
+    lines: lines.filter(([, paise]) => paise !== 0).map(([label, paise]) => ({ label, paise })),
+    total: { label: totalLabel, paise: total, total: true },
+  });
+  return [
+    block('Sales', 'Product profit', t.grossPaise, [['Sales (without GST)', t.salesPaise], ['No cost yet', -t.pendingSalesPaise], ['Goods cost', -t.goodsPaise]]),
+    block('Salary', 'Total', t.costs.SALARY, [['Take-home', s.takeHomePaise], ['PF, ESI and cuts', s.deductionsPaise], ['Employer’s share', s.employerPaise]]),
+    block('Travel and claims', 'Total', t.costs.TADA, [['TA', s.taPaise], ['DA', s.daPaise], ['Other claims', s.claimsPaise]]),
+    block('Doctors and company', 'Total', t.costs.GIFT + t.costs.SERVICE + t.costs.SAMPLE + t.costs.OTHER, [
+      ['Doctor gifts', t.costs.GIFT],
+      ['Doctor services', t.costs.SERVICE],
+      ['Samples', t.costs.SAMPLE],
+      ...COMPANY_EXPENSE_CATEGORIES.map((c): [string, number] => [COMPANY_EXPENSE_LABELS[c], s.other[c]]),
+    ]),
+  ];
+}
+
 /** Everything the company spent, the goods it sold included. */
 export const totalCost = (r: CompanyReportDto): number => r.totals.goodsPaise + r.totals.expensesPaise;
 
@@ -85,7 +113,7 @@ const costCells = (c: CostAmounts): Cell[] => COST_KINDS.map((k) => rupees(c[k])
 const costHeaders = COST_KINDS.map((k) => COST_LABELS[k]);
 
 /** The whole page as sheets: statement, months, people, doctors, the product tables and every cost behind them. */
-export function financeSheets(r: CompanyReportDto, sales: FinanceReportDto): Sheet[] {
+export function financeSheets(r: CompanyReportDto, sales: FinanceReportDto, bought: { invoices: number; taxablePaise: number; gstPaise: number; totalPaise: number }): Sheet[] {
   const [, ...productSheets] = reportSheets(sales).filter((s) => s.name !== 'Employees');
   return [
     {
@@ -97,6 +125,10 @@ export function financeSheets(r: CompanyReportDto, sales: FinanceReportDto): She
         ['Salary still in draft (not counted)', rupees(r.draftSalaryPaise)],
         ['Gifts and services not yet given (not counted)', rupees(r.committedPaise)],
         ['Sample units with unknown cost', r.unknownSampleUnits],
+        ['Purchase invoices (stock bought; not taken off the profit)', bought.invoices],
+        ['Purchased without GST', rupees(bought.taxablePaise)],
+        ['Purchase GST', rupees(bought.gstPaise)],
+        ['Purchased with GST', rupees(bought.totalPaise)],
       ],
     },
     {
@@ -114,3 +146,6 @@ export function financeSheets(r: CompanyReportDto, sales: FinanceReportDto): She
     { name: 'Cost details', header: ['Type', 'Date or month', 'Employee', 'Details', 'Amount'], rows: r.details.map((d) => [COST_LABELS[d.kind], d.date, d.who, d.what, rupees(d.amountPaise)]) },
   ];
 }
+
+/** The months of the financial year starting in April of `year`, `YYYY-MM`. */
+export const yearMonthsOf = (year: number): string[] => Array.from({ length: 12 }, (_, i) => `${i < 9 ? year : year + 1}-${String(((i + 3) % 12) + 1).padStart(2, '0')}`);

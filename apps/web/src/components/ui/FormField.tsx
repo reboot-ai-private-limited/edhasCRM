@@ -9,18 +9,22 @@ export function FormField({
   htmlFor,
   hint,
   error,
+  required,
   children,
 }: {
   label: string;
   htmlFor: string;
   hint?: string;
   error?: string | undefined;
+  /** `true` marks the field with a star, `false` says it is optional; left out, neither. */
+  required?: boolean;
   children: ReactNode;
 }) {
   return (
     <div className="space-y-1.5">
       <label htmlFor={htmlFor} className="block text-sm font-medium text-text">
         {label}
+        {required ? <span aria-hidden className="text-danger-fg"> *</span> : required === false ? <span className="font-normal text-text-subtle"> (optional)</span> : null}
       </label>
       {children}
       {error ? (
