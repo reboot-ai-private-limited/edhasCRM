@@ -138,6 +138,16 @@ describe('a Tour Plan that was approved keeps the days already worked or sent (d
     });
   });
 
+  it('a route taken away since does not stop the send for a day that is over, and does for a later one, naming it', async () => {
+    await approveWith([entry('2026-10-05', { routeIds: [OTHER] }), entry('2026-10-15')]);
+    await reopen();
+    const send = new SubmitMonthlyPlanUseCase(kit.monthlyPlans, kit.deadlines, kit.submitter, kit.offDays, new PlanDayLocks(kit.dailyPlans, kit.approvals, kit.deadlines));
+    kit.routes.byUser.set(MR, []);
+    await expect(send.execute(MR, planId)).rejects.toMatchObject({ statusCode: 400, message: expect.stringMatching(/Thu, 15 Oct: A route/) });
+    kit.routes.byUser.set(MR, [ROUTE]);
+    await expect(send.execute(MR, planId)).resolves.toBeDefined();
+  });
+
   it('can still change a later day', async () => {
     await approveWith([entry('2026-10-05'), entry('2026-10-15')]);
     await reopen();

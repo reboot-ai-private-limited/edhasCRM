@@ -118,7 +118,7 @@ export function buildPlanningContainer(
   const listDaily = new ListDailyPlansUseCase(dailyPlans, views);
   const planPlaces = new PlanPlaces(routes, config);
   const saveMonthly = new SaveMonthlyPlanUseCase(monthlyPlans, approvals, views, offDays, dayLocks, planPlaces);
-  const submitMonthly = new SubmitMonthlyPlanUseCase(monthlyPlans, deadlines, submitter, offDays);
+  const submitMonthly = new SubmitMonthlyPlanUseCase(monthlyPlans, deadlines, submitter, offDays, dayLocks);
   const getMonthly = new GetMonthlyPlanUseCase(monthlyPlans, users, views, routes);
   const listMonthly = new ListMonthlyPlansUseCase(monthlyPlans, views);
   const status = new GetPlanStatusUseCase(dailyPlans, monthlyPlans, approvals);
