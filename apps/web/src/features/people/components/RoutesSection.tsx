@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { DataState } from '@/components/ui/DataState';
 import { Dialog } from '@/components/ui/Dialog';
+import { Input } from '@/components/ui/Input';
 import type { HqRouteTicksDto } from '@/lib/api/endpoints/territory';
 import { toErrorState } from '@/lib/api/toErrorState';
 import { useIsReadOnly } from '@/lib/useFinancialYear';
@@ -108,6 +109,9 @@ function ChooseRoutesDialog({ userId, data, ticked, onClose }: { userId: string;
   const save = useSetRouteTicks(onClose);
   const toggle = (id: string) => setPicked((p) => toggleTick(data.routes, p, id));
   const all = allTicked(data.routes, picked);
+  const [search, setSearch] = useState('');
+  const term = search.trim().toLowerCase();
+  const shown = data.routes.filter((r) => `${r.name} ${routeLine(r)}`.toLowerCase().includes(term));
   return (
     <Dialog
       open
@@ -125,11 +129,13 @@ function ChooseRoutesDialog({ userId, data, ticked, onClose }: { userId: string;
         </>
       }
     >
+      <Input type="search" placeholder="Search routes or towns" aria-label="Search routes or towns" value={search} onChange={(e) => setSearch(e.target.value)} className="mb-3" />
       <button type="button" onClick={() => setPicked(all ? [] : tickAll(data.routes, picked))} className="mb-2 text-sm text-accent hover:underline">
         {all ? 'Untick all' : 'Tick all'}
       </button>
+      {shown.length === 0 ? <p className="px-2 py-1.5 text-sm text-text-subtle">No route matches.</p> : null}
       <ul className="space-y-1">
-        {data.routes.map((r) => (
+        {shown.map((r) => (
           <li key={r.id}>
             <label className="flex cursor-pointer items-start gap-3 rounded-md px-2 py-1.5 hover:bg-surface-hover">
               <input type="checkbox" aria-label={r.name} checked={picked.includes(r.id)} disabled={!canTick(r, picked)} onChange={() => toggle(r.id)} className="mt-0.5 size-4 rounded border-border-strong accent-[var(--color-accent)]" />
