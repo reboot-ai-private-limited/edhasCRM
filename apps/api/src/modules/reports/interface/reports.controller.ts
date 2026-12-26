@@ -13,6 +13,8 @@ import type { EmployeeMonthlyWorkReport } from '../application/employeeMonthlyWo
 import { buildTourPlanWorkbook } from '../application/tourPlanXlsx.js';
 import type { TourPlanReport } from '../application/tourPlanReport.js';
 import { buildMonthlyWorkWorkbook } from '../application/employeeMonthlyWorkXlsx.js';
+import type { DoctorSalesReport } from '../application/doctorSalesReport.js';
+import { buildDoctorSalesWorkbook } from '../application/doctorSalesXlsx.js';
 import { buildSecondarySheetWorkbook } from '../application/secondarySheetXlsx.js';
 import type { SecondarySheetReport } from '../application/secondarySheetReport.js';
 import type { TeamOverviewReport } from '../application/teamOverviewReport.js';
@@ -22,9 +24,9 @@ import type { SalesReport } from '../application/salesReport.js';
 import type { SalaryReport } from '../application/salaryReport.js';
 import type { StockReport } from '../application/stockReport.js';
 import type { TaDaReport } from '../application/taDaReport.js';
-import type { callPerformanceMissedQuerySchema, callPerformanceQuerySchema, myMonthQuerySchema, doctorVisitsQuerySchema, dcrCoverageQuerySchema, employeeSalesQuerySchema, secondarySheetQuerySchema, employeeMonthQuerySchema, tourPlanQuerySchema, dcrYearQuerySchema, ordersQuerySchema, salaryYearQuerySchema, salesDashboardQuerySchema, salesByProductQuerySchema, salesByDistributorQuerySchema, salesByEmployeeQuerySchema, teamOverviewQuerySchema, salesStatementQuerySchema, salesYearQuerySchema, stockQuerySchema, taDaDaysQuerySchema, taDaYearQuerySchema } from './reports.schemas.js';
+import type { callPerformanceMissedQuerySchema, callPerformanceQuerySchema, myMonthQuerySchema, doctorVisitsQuerySchema, dcrCoverageQuerySchema, employeeSalesQuerySchema, secondarySheetQuerySchema, doctorSalesReportQuerySchema, employeeMonthQuerySchema, tourPlanQuerySchema, dcrYearQuerySchema, ordersQuerySchema, salaryYearQuerySchema, salesDashboardQuerySchema, salesByProductQuerySchema, salesByDistributorQuerySchema, salesByEmployeeQuerySchema, teamOverviewQuerySchema, salesStatementQuerySchema, salesYearQuerySchema, stockQuerySchema, taDaDaysQuerySchema, taDaYearQuerySchema } from './reports.schemas.js';
 
-export function makeReportsControllers(orders: OrdersReport, sales: SalesReport, stock: StockReport, taDa: TaDaReport, dcr: DcrReport, salary: SalaryReport, salesDashboard: SalesDashboardReport, employeeSales: EmployeeSalesReport, doctorVisits: DoctorVisitsReport, teamOverview: TeamOverviewReport, breakdown: SalesBreakdownReport, secondarySheet: SecondarySheetReport, monthlyWork: EmployeeMonthlyWorkReport, tourPlan: TourPlanReport, callPerformance: CallPerformanceReport): Record<'callPerformance' | 'callPerformanceMissed' | 'tourPlanSheet' | 'monthlyWorkSheet' | 'secondarySheet' | 'salesByProduct' | 'salesByDistributor' | 'salesByEmployee' | 'orders' | 'doctorVisits' | 'teamOverview' | 'salesDashboard' | 'employeeSales' | 'order' | 'salesYear' | 'salesStatement' | 'stock' | 'taDaYear' | 'taDaDays' | 'dcrYear' | 'dcrCoverage' | 'salaryYear' | 'myTaDaYear' | 'myTaDaDays' | 'myDcrYear' | 'myDcrCoverage', RequestHandler> {
+export function makeReportsControllers(orders: OrdersReport, sales: SalesReport, stock: StockReport, taDa: TaDaReport, dcr: DcrReport, salary: SalaryReport, salesDashboard: SalesDashboardReport, employeeSales: EmployeeSalesReport, doctorVisits: DoctorVisitsReport, teamOverview: TeamOverviewReport, breakdown: SalesBreakdownReport, secondarySheet: SecondarySheetReport, monthlyWork: EmployeeMonthlyWorkReport, tourPlan: TourPlanReport, callPerformance: CallPerformanceReport, doctorSalesReport: DoctorSalesReport): Record<'doctorSales' | 'doctorSalesSheet' | 'doctorSalesHistory' | 'callPerformance' | 'callPerformanceMissed' | 'tourPlanSheet' | 'monthlyWorkSheet' | 'secondarySheet' | 'salesByProduct' | 'salesByDistributor' | 'salesByEmployee' | 'orders' | 'doctorVisits' | 'teamOverview' | 'salesDashboard' | 'employeeSales' | 'order' | 'salesYear' | 'salesStatement' | 'stock' | 'taDaYear' | 'taDaDays' | 'dcrYear' | 'dcrCoverage' | 'salaryYear' | 'myTaDaYear' | 'myTaDaDays' | 'myDcrYear' | 'myDcrCoverage', RequestHandler> {
   return {
     orders: asyncHandler(async (req, res) => {
       const q = req.query as unknown as z.output<typeof ordersQuerySchema>;
@@ -112,6 +114,23 @@ export function makeReportsControllers(orders: OrdersReport, sales: SalesReport,
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       res.setHeader('Content-Disposition', `attachment; filename="EDHAS MONTHLY WORK ${model.work.month}.xlsx"`);
       res.status(200).send(file);
+    }),
+    doctorSales: asyncHandler(async (req, res) => {
+      if (!req.user) throw AppError.unauthenticated();
+      const q = req.query as unknown as z.output<typeof doctorSalesReportQuerySchema>;
+      sendSuccess(req, res, await doctorSalesReport.read({ id: req.user.sub, role: req.user.role }, q.month, q.userId), 'Doctor-wise sales.', 200);
+    }),
+    doctorSalesSheet: asyncHandler(async (req, res) => {
+      if (!req.user) throw AppError.unauthenticated();
+      const q = req.query as unknown as z.output<typeof doctorSalesReportQuerySchema>;
+      const file = await buildDoctorSalesWorkbook(await doctorSalesReport.sheet({ id: req.user.sub, role: req.user.role }, q.month, q.userId));
+      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      res.setHeader('Content-Disposition', `attachment; filename="EDHAS DOCTOR WISE SALES ${q.month}.xlsx"`);
+      res.status(200).send(file);
+    }),
+    doctorSalesHistory: asyncHandler(async (req, res) => {
+      const q = req.query as unknown as z.output<typeof doctorSalesReportQuerySchema>;
+      sendSuccess(req, res, await doctorSalesReport.history(String(req.params.id), q.month), 'The doctor\'s sales and cost by month.', 200);
     }),
     secondarySheet: asyncHandler(async (req, res) => {
       if (!req.user) throw AppError.unauthenticated();

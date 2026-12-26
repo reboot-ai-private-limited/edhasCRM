@@ -13,3 +13,9 @@ All under `/api/sales`, signed in. Types: `packages/contracts/src/doctorSales.ts
 
 Proof files: `POST /employee-secondary/attachments` with the extra field `scope=DOCTOR`; delete as usual.
 Approvals: kind `DOCTOR_SALES`, record `userId:month` or `userId:month:team`; approve, reject, withdraw through `/approval`.
+
+## Reports
+
+- `GET /api/reports/doctor-sales?month&userId?`: sent months, a block an MR. No `userId`: your own and your team's (the office: everyone).
+- `GET /api/reports/doctor-sales-sheet?month&userId?`: the same as Excel, one sheet an MR.
+- `GET /api/reports/doctor-sales-history/:doctorId?month`: office only.

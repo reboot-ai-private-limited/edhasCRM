@@ -1,3 +1,5 @@
+import type { DoctorSalesMonthDto } from '@edhas/contracts';
+import type { DoctorCostPort, DoctorSaleLine } from './domain/doctorSales.js';
 import type { Order, OrderStatus } from './domain/order.entity.js';
 import type { MonthlyStock, Outlet } from './domain/monthlyStock.entity.js';
 import type { DistributorOrderSum, UserOrderSum } from './domain/order.repository.port.js';
@@ -41,6 +43,11 @@ export interface SalesPublicContract {
   listStockRange(filter: { fromMonth: string; toMonth: string; outletType: Outlet['type']; outletId?: string; productId?: string; limit?: number }): Promise<MonthlyStock[]>;
   /** MRs' **approved** secondary stock rows (opening / primary / issued, in units) over a range of months, at most `limit` (default 50000); a draft, sent or rejected row never appears. */
   listSecondaryLines(filter: { fromMonth: string; toMonth: string; userIds?: string[]; distributorId?: string; productId?: string; limit?: number }): Promise<SecondaryStockLine[]>;
+  /** One MR's month of doctor-wise sales as the office reads it (2026-12-08). */
+  readDoctorMonth(userId: string, month: string): Promise<DoctorSalesMonthDto>;
+  /** Doctor-wise sale lines over a range of months; approved only unless `statuses` says otherwise. */
+  listDoctorSales(filter: { fromMonth: string; toMonth: string; userIds?: string[]; doctorId?: string; statuses?: Array<'PENDING' | 'APPROVED'> }): Promise<DoctorSaleLine[]>;
+  listDoctorCosts(doctorIds: string[]): ReturnType<DoctorCostPort['list']>;
   /** Managers' **approved** month snapshots (team secondary sales) over a range of months, at most `limit` (default 50000); `statuses` lists others too, for a status chip. */
   listSecondaryRollups(filter: { fromMonth: string; toMonth: string; userIds?: string[]; statuses?: Array<'DRAFT' | 'PENDING' | 'APPROVED' | 'REJECTED'>; limit?: number }): Promise<SecondaryRollup[]>;
   /** Employees' Done orders **to distributors** by month, employee and product — an employee's primary. `from`–`to` are dates, both inclusive. */

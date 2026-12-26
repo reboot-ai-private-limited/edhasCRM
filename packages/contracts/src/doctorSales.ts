@@ -81,3 +81,25 @@ export interface DoctorSalesTeamDto {
   totals: DoctorSalesTotalsDto;
   sources: DoctorSalesSourceDto[];
 }
+
+/** One MR's block of the office's and a manager's report; only months that were sent appear. */
+export interface DoctorSalesReportPersonDto {
+  userId: string;
+  name: string;
+  employeeCode: string;
+  hqId: string | null;
+  hqName: string;
+  status: DoctorSalesMonthDto['status'];
+  doctors: DoctorSalesDoctorDto[];
+  totals: DoctorSalesTotalsDto;
+}
+export interface DoctorSalesReportDto {
+  month: string;
+  people: DoctorSalesReportPersonDto[];
+  totals: DoctorSalesTotalsDto;
+}
+/** One doctor's approved sales and cost over a financial year. */
+export interface DoctorSalesHistoryDto {
+  doctorId: string;
+  months: Array<{ month: string; amountPaise: number; servicesPaise: number; giftsPaise: number }>;
+}

@@ -153,6 +153,9 @@ GET    /api/reports/call-performance  ADMIN,FIELD
 GET    /api/reports/call-performance/:userId/missed  ADMIN,FIELD
 GET    /api/reports/dcr  ADMIN
 GET    /api/reports/dcr/coverage  ADMIN
+GET    /api/reports/doctor-sales  ACCOUNTANT,ADMIN,FIELD,HR
+GET    /api/reports/doctor-sales-history/:id  ACCOUNTANT,ADMIN,HR
+GET    /api/reports/doctor-sales-sheet  ACCOUNTANT,ADMIN,FIELD,HR
 GET    /api/reports/doctor-visits  ADMIN,FIELD
 GET    /api/reports/employee-monthly-work  ACCOUNTANT,ADMIN,FIELD,HR
 GET    /api/reports/employee-sales  ACCOUNTANT,ADMIN,FIELD,HR

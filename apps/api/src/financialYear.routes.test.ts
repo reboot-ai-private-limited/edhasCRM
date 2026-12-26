@@ -216,6 +216,9 @@ const TIMELESS = [
   '/api/team/orders', // a short window the phone chooses (at most 93 days)
   '/api/team/stock', // takes its own month
   '/api/team/expenses', // takes its own month
+  '/api/reports/doctor-sales', // takes its own month
+  '/api/reports/doctor-sales-sheet', // takes its own month
+  '/api/reports/doctor-sales-history/:id', // one doctor, the year holding its month
   '/api/reports/secondary-sheet', // takes its own year (and defaults to the current one)
   '/api/reports/employee-monthly-work', // takes its own month (the current one when left out)
   '/api/reports/tour-plan', // takes its own month

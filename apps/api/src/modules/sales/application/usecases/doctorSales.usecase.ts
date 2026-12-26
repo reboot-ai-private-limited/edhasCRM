@@ -193,7 +193,8 @@ export class ReadDoctorSalesUseCase {
   constructor(private readonly d: DoctorSalesDeps) {}
 
   async execute(actor: Actor, input: { userId: string; month: string }): Promise<DoctorSalesMonthDto> {
-    await assertMayAct(this.d.users, actor, input.userId);
+    // The office also reads someone who has since left.
+    if (actor.role !== 'ADMIN') await assertMayAct(this.d.users, actor, input.userId);
     const rows = await this.d.lines.listByUser(input.userId, input.month);
     const status = monthStatusOf(rows.map((r) => r.status));
     // A draft is valued at today's PTS; a sent month at the price frozen then.
