@@ -76,6 +76,8 @@ export interface DoctorCallDto extends CallBaseDto {
   /** Accompanying colleagues' user ids. A chemist call has none. */
   workWith: string[];
   doctorName: string;
+  /** The doctor's place by name (2026-12-08). */
+  doctorPlace?: string;
   /** The day's approved plan lists doctors and this one wasn't among them. */
   notInPlan: boolean;
   /** The Doctor's Route isn't one the day's plan lists. */
@@ -151,6 +153,8 @@ export interface DoctorServiceDto {
   id: string;
   doctorId: string;
   doctorName: string;
+  /** The doctor's place by name (2026-12-08). */
+  doctorPlace?: string;
   /** The MR it is tied to. */
   userId: string;
   createdBy: string;
@@ -238,6 +242,8 @@ export interface DoctorGiftDto {
   id: string;
   doctorId: string;
   doctorName: string;
+  /** The doctor's place by name (2026-12-08). */
+  doctorPlace?: string;
   allocatedBy: string;
   productName: string;
   /** Whole paise; 0 on a request nobody has accepted yet. */

@@ -2,6 +2,7 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
+import { useEffect } from 'react';
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/Button';
 import { DataState } from '@/components/ui/DataState';
@@ -9,6 +10,7 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { toErrorState } from '@/lib/api/toErrorState';
 import { formatMoney } from '@/lib/format';
 import { usePayrollRun } from '../hooks/usePayroll';
+import { payslipFileName } from '@edhas/contracts';
 import { monthLabel } from '../lib/payroll';
 import { payslipOf, slipCountsOf, type SlipLine } from '../lib/payslip';
 
@@ -74,6 +76,17 @@ export function PayslipScreen({ id }: { id: string }) {
   const run = query.data;
   const slip = run ? payslipOf(run) : null;
   const counts = run ? slipCountsOf(run) : null;
+
+  // The browser names a saved PDF after the page title, so the title is the file name while the slip is open (2026-12-08).
+  const fileName = run ? payslipFileName(run.userName, run.month).replace(/\.pdf$/, '') : null;
+  useEffect(() => {
+    if (!fileName) return;
+    const before = document.title;
+    document.title = fileName;
+    return () => {
+      document.title = before;
+    };
+  }, [fileName]);
 
   return (
     <>

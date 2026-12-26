@@ -22,6 +22,7 @@ export function DoctorServicePreview({ recordId }: { recordId: string }) {
                 {service.doctorName || 'Open the doctor'}
               </Link>
             </Field>
+            <Field label="Area">{service.doctorPlace}</Field>
             <Field label="Service">{serviceTypeLabel(service.serviceType)}</Field>
             <Field label="Amount">{formatMoney(service.amountPaise)}</Field>
             <Field label="Tied to">

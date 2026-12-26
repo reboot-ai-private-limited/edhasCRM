@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { usePlaces } from '@/hooks/use-places';
 import { ChoiceChips } from '@/components/choice-chips';
 import { Notice } from '@/components/notice';
 import { NumberedRow } from '@/components/numbered-row';
@@ -82,16 +83,19 @@ export default function ServicesScreen() {
   // Keyed by the manager flag (2026-11-27): a list cached before the flag arrived (empty) is never reused for a manager.
   const team = useCachedFetch<TeamDoctor[]>(`services-team-doctors:${isManager ? 'team' : 'none'}`, isManager ? listAllTeamDoctors : async () => []);
   const own = master.data?.doctors ?? [];
+  const { whereOf } = usePlaces();
   const doctors = [
-    ...own.map((d) => ({ id: d.id, name: d.name, subtitle: d.address, photoUrl: d.photoUrl })),
+    ...own.map((d) => ({ id: d.id, name: d.name, subtitle: [whereOf(d), d.address].filter(Boolean).join(' · '), photoUrl: d.photoUrl })),
     ...(team.data ?? [])
       .filter((t) => !own.some((d) => d.id === t.id))
-      .map((t) => ({ id: t.id, name: t.name, subtitle: t.assignedTo ? `${t.assignedTo.name} (${t.assignedTo.employeeCode})` : (t.clinicName ?? t.specialty), photoUrl: t.photoUrl })),
+      .map((t) => ({ id: t.id, name: t.name, subtitle: [whereOf(t), t.assignedTo ? `${t.assignedTo.name} (${t.assignedTo.employeeCode})` : (t.clinicName ?? t.specialty)].filter(Boolean).join(' · '), photoUrl: t.photoUrl })),
   ];
   const doctorName = (id: string) => doctors.find((d) => d.id === id)?.name ?? picker.find(id)?.name ?? 'Doctor';
   // The form's picker reads the server page by page as the employee types; the doctors above are its offline stand-in.
   const cachedOptions = [...doctors].sort((a, b) => a.name.localeCompare(b.name));
   const picker = useDoctorPicker(isManager, cachedOptions);
+  /** The doctor's area: the server's, else what this phone knows. */
+  const areaOf = (id: string, fromServer?: string) => fromServer || whereOf([...own, ...(team.data ?? [])].find((d) => d.id === id));
   const unsent = records.filter((r) => !r.deleted && r.status !== 'SYNCED').reverse();
   // The list from the server says whether each approved service was carried out; the offline snapshot is the fallback.
   const list = useCachedFetch<ServiceView[]>(`doctor-services:${isManager ? 'team' : 'mine'}`, () => listServices(isManager), records.filter((r) => r.status === 'SYNCED').length);
@@ -113,7 +117,7 @@ export default function ServicesScreen() {
   const ownerOf = (s: ServiceRow) => (!s.userId || !me || s.userId === me.id ? 'Own' : (s.userName ?? 'Team'));
   const shownSent = sent
     .filter((s) => (!isManager || (tab === 'MINE') === (ownerOf(s) === 'Own')))
-    .filter((s) => (filter === 'ALL' || stageOf(s) === filter) && (!term || `${doctorName(s.doctorId)} ${TYPE_LABEL[s.serviceType]} ${s.userName ?? ''}`.toLowerCase().includes(term)))
+    .filter((s) => (filter === 'ALL' || stageOf(s) === filter) && (!term || `${doctorName(s.doctorId)} ${areaOf(s.doctorId, s.doctorPlace) ?? ''} ${TYPE_LABEL[s.serviceType]} ${s.userName ?? ''}`.toLowerCase().includes(term)))
     .sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? '') || b.id.localeCompare(a.id));
   const money = totalServices(shownSent, (s) => s.doctorName || doctorName(s.doctorId));
   const { visible } = useWindowed(shownSent, `${tab}|${filter}|${term}`);
@@ -352,7 +356,7 @@ export default function ServicesScreen() {
               <IconChip icon={sym('briefcase', 'work')} accent="slate" />
               <View style={styles.grow}>
                 <ThemedText type="smallBold" numberOfLines={1}>{doctorName(p.doctorId)}</ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">{`${TYPE_LABEL[p.serviceType]}${p.remarks ? ` · ${p.remarks}` : ''}`}</ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">{`${areaOf(p.doctorId) ? `${areaOf(p.doctorId)} · ` : ''}${TYPE_LABEL[p.serviceType]}${p.remarks ? ` · ${p.remarks}` : ''}`}</ThemedText>
               </View>
               <ThemedText type="smallBold">{formatRupees(p.amountPaise)}</ThemedText>
             </View>
@@ -383,7 +387,7 @@ export default function ServicesScreen() {
                 <IconChip icon={sym('briefcase', 'work')} accent="indigo" />
                 <View style={styles.grow}>
                   <ThemedText type="smallBold" numberOfLines={1}>{`${s.doctorName || doctorName(s.doctorId)}${isManager && tab === 'TEAM' ? ` (${ownerOf(s)})` : ''}`}</ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary">{`${TYPE_LABEL[s.serviceType]}${s.remarks ? ` · ${s.remarks}` : ''}`}</ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary">{`${areaOf(s.doctorId, s.doctorPlace) ? `${areaOf(s.doctorId, s.doctorPlace)} · ` : ''}${TYPE_LABEL[s.serviceType]}${s.remarks ? ` · ${s.remarks}` : ''}`}</ThemedText>
                 </View>
                 <ThemedText type="smallBold">{formatRupees(s.amountPaise)}</ThemedText>
               </View>

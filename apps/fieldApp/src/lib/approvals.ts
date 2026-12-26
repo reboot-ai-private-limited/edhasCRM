@@ -221,6 +221,7 @@ type CallBase = {
 export type DcrDoctorCall = CallBase & {
   doctorId: string;
   doctorName: string;
+  doctorPlace?: string;
   samples: { productName: string; quantity: number }[];
   /** LBL given in the call; absent from older servers. */
   lbl?: { productName: string }[];
@@ -353,6 +354,7 @@ export const getChemistReview = (id: string) => apiGet<ChemistRecord>(`/field-ma
 export type DoctorServiceRecord = {
   id: string;
   doctorName: string;
+  doctorPlace?: string;
   serviceType: string;
   amountPaise: number;
   remarks: string | null;

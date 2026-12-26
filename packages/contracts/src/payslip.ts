@@ -89,3 +89,11 @@ export interface MyPayslipDto {
   finalizedAt: string | null;
   slip: Payslip;
 }
+
+/** The file a salary slip is saved as (2026-12-08): `salary-slip-laxman-mandal-november-2026.pdf`, the same on phone and web. */
+export function payslipFileName(name: string, month: string): string {
+  const [year, mm] = month.split('-');
+  const monthName = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'][Number(mm) - 1];
+  const who = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  return `${['salary-slip', who, monthName, year].filter(Boolean).join('-')}.pdf`;
+}

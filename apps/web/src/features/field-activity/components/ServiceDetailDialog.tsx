@@ -63,6 +63,7 @@ export function ServiceDetailDialog({
               {service.doctorName || 'Open the doctor'}
             </Link>
           </Field>
+          <Field label="Area">{service.doctorPlace}</Field>
           <Field label="Service">{serviceTypeLabel(service.serviceType)}</Field>
           <Field label="Amount">{formatMoney(service.amountPaise)}</Field>
           <Field label="Made by">{madeBy}</Field>

@@ -3343,3 +3343,8 @@ Someone already over the limit keeps everyone; they only can't take more. The em
 - Access tokens carry the device id (`did`). Logging out or removing a device, ending all sessions, a password reset or account deletion refuses the old token on its next request (kept in memory, re-filled on restart). The phone also checks when it returns to the front.
 - Summary lists every refused record (any day or kind) under "Not accepted", matching Home's count.
 - Home's visuals banner has square corners and light motion; motion is off with "Reduce motion".
+
+## 2026-12-08: the doctor's area on services and gifts; salary slip file name
+
+- Doctor services and gifts return `doctorPlace` and show it on the phone, web admin, approval rows and the Excel (last column "Area").
+- A salary slip saves as `salary-slip-<name>-<month>-<year>.pdf` on phone and web (the web through the page title).

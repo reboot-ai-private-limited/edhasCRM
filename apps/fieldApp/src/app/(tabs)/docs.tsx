@@ -79,7 +79,7 @@ function SlipView({ slip, onBack }: { slip: MyPayslip; onBack: () => void }) {
     setMsg(null);
     setBusy(true);
     try {
-      const fileName = payslipFileName(me, slip.month);
+      const fileName = payslipFileName(me.name, slip.month);
       const done = await deliverPdf(fileName, payslipHtml(slip, me, await logoDataUri()), PAYSLIP_PAGE, `Payslip · ${prettyMonth(slip.month)}`);
       if (done) setMsg({ tone: 'success', text: done });
     } catch (err) {

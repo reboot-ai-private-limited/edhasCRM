@@ -323,6 +323,7 @@ function DoctorServiceSummary({ recordId }: { recordId: string }) {
       {data ? (
         <>
           <Line label="Doctor" value={data.doctorName} />
+          {data.doctorPlace ? <Line label="Area" value={data.doctorPlace} /> : null}
           {data.userName ? <Line label="Asked by" value={data.userName} /> : null}
           <Line label="Service" value={data.serviceType.replace(/_/g, ' ').toLowerCase()} />
           <Line label="Amount" value={formatRupees(data.amountPaise)} />

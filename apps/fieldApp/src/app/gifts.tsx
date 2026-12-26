@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { usePlaces } from '@/hooks/use-places';
 import { ChoiceChips } from '@/components/choice-chips';
 import { Notice } from '@/components/notice';
 import { NumberedRow } from '@/components/numbered-row';
@@ -52,6 +53,8 @@ export default function GiftsScreen() {
 
   const server = useCachedFetch<GiftView[]>(`gifts:${isManager ? 'team' : 'mine'}`, () => listGifts(isManager), records.filter((r) => r.status === 'SYNCED').length);
   const doctorName = (id: string) => master.data?.doctors.find((d) => d.id === id)?.name ?? 'Doctor';
+  const { whereOf } = usePlaces();
+  const areaOf = (id: string, fromServer?: string) => fromServer || whereOf(master.data?.doctors.find((d) => d.id === id));
   // Offline and never loaded: the phone's own copy of the gifts still to give stands in.
   const fromPhone: GiftView[] = (activity.data?.pendingGifts ?? []).map((g) => ({ ...g, doctorName: doctorName(g.doctorId), status: 'PENDING', allocatedAt: '', completedAt: null }));
   const list = server.data ?? fromPhone;
@@ -65,7 +68,7 @@ export default function GiftsScreen() {
   // Not given yet = asked for and waiting, plus accepted and still to hand over; a rejected one is neither.
   const notGivenYet = (g: GiftView) => g.status === 'REQUESTED' || g.status === 'PENDING';
   const rows = list
-    .filter((g) => (filter === 'ALL' || (filter === 'DONE' ? done(g) : notGivenYet(g))) && (!term || `${g.doctorName} ${g.productName} ${g.userName ?? ''}`.toLowerCase().includes(term)))
+    .filter((g) => (filter === 'ALL' || (filter === 'DONE' ? done(g) : notGivenYet(g))) && (!term || `${g.doctorName} ${areaOf(g.doctorId, g.doctorPlace) ?? ''} ${g.productName} ${g.userName ?? ''}`.toLowerCase().includes(term)))
     .sort((a, b) => b.allocatedAt.localeCompare(a.allocatedAt) || b.id.localeCompare(a.id));
   const { visible } = useWindowed(rows, `${filter}|${term}`);
   const notDone = list.filter(notGivenYet).length;
@@ -76,7 +79,7 @@ export default function GiftsScreen() {
   const [askName, setAskName] = useState('');
   const [askNote, setAskNote] = useState('');
   const [askAmount, setAskAmount] = useState('');
-  const myDoctors = (master.data?.doctors ?? []).map((d) => ({ id: d.id, name: d.name, subtitle: d.address }));
+  const myDoctors = (master.data?.doctors ?? []).map((d) => ({ id: d.id, name: d.name, subtitle: [whereOf(d), d.address].filter(Boolean).join(' · ') }));
   // The same picker as Doctor Services (2026-11-27): an MR's own doctors, a manager's team's (managers hold none), searched on the server.
   const picker = useDoctorPicker(isManager, [...myDoctors].sort((a, b) => a.name.localeCompare(b.name)));
 
@@ -199,7 +202,7 @@ export default function GiftsScreen() {
               <View style={styles.spread}>
                 <View style={styles.grow}>
                   <ThemedText type="smallBold">{g.productName}</ThemedText>
-                  <ThemedText type="small">{`For ${g.doctorName || doctorName(g.doctorId)}${isManager ? ` (${mine ? 'Own' : (g.userName ?? 'Team')})` : ''} · ${g.status === 'REQUESTED' ? (g.amountPaise > 0 ? `${formatRupees(g.amountPaise)} asked · set when accepted` : 'amount set when accepted') : formatRupees(g.amountPaise)}`}</ThemedText>
+                  <ThemedText type="small">{`For ${g.doctorName || doctorName(g.doctorId)}${areaOf(g.doctorId, g.doctorPlace) ? `, ${areaOf(g.doctorId, g.doctorPlace)}` : ''}${isManager ? ` (${mine ? 'Own' : (g.userName ?? 'Team')})` : ''} · ${g.status === 'REQUESTED' ? (g.amountPaise > 0 ? `${formatRupees(g.amountPaise)} asked · set when accepted` : 'amount set when accepted') : formatRupees(g.amountPaise)}`}</ThemedText>
                 </View>
                 <Pill
                   text={rec && rec.status !== 'FAILED' && g.status === 'PENDING' ? 'Done' : giftStatusText(g.status)}

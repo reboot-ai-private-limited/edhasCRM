@@ -60,7 +60,7 @@ function ReviewDialog({ gift, mode, onClose }: { gift: DoctorGiftDto; mode: 'acc
   return (
     <FormDialog
       title={mode === 'accept' ? 'Accept gift request' : 'Reject gift request'}
-      description={`${gift.requestedByName ?? 'An employee'} asked for “${gift.productName}” for ${gift.doctorName || 'a doctor'}${gift.amountPaise > 0 ? `, about ₹${(gift.amountPaise / 100).toLocaleString('en-IN')}` : ''}${gift.requestNote ? ` (${gift.requestNote})` : ''}.`}
+      description={`${gift.requestedByName ?? 'An employee'} asked for “${gift.productName}” for ${gift.doctorName || 'a doctor'}${gift.doctorPlace ? ` (${gift.doctorPlace})` : ''}${gift.amountPaise > 0 ? `, about ₹${(gift.amountPaise / 100).toLocaleString('en-IN')}` : ''}${gift.requestNote ? ` (${gift.requestNote})` : ''}.`}
       formId="gift-review-form"
       pending={accept.isPending || reject.isPending}
       onClose={onClose}
@@ -148,7 +148,12 @@ export function DoctorGiftsScreen() {
     {
       key: 'doctor',
       header: 'Doctor',
-      render: (g) => <span className="font-medium">{g.doctorName || 'Unknown'}</span>,
+      render: (g) => (
+        <span>
+          <span className="font-medium">{g.doctorName || 'Unknown'}</span>
+          {g.doctorPlace ? <span className="block text-xs text-text-muted">{g.doctorPlace}</span> : null}
+        </span>
+      ),
     },
     { key: 'gift', header: 'Gift', render: (g) => g.productName },
     { key: 'value', header: 'Value', numeric: true, render: (g) => (g.status === 'REQUESTED' ? '—' : formatMoney(g.amountPaise)) },

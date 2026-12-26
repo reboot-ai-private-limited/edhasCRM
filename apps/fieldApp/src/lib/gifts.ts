@@ -5,6 +5,7 @@ export type GiftView = {
   id: string;
   doctorId: string;
   doctorName: string;
+  doctorPlace?: string;
   productName: string;
   amountPaise: number;
   /** REQUESTED = an employee asked and Admin/Accounts haven't answered; PENDING = to give; DONE = given; REJECTED = turned down. */

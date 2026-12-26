@@ -1,10 +1,9 @@
 import { useCallback, useRef, useState } from 'react';
 
 import type { OutletOption } from '@/components/outlet-picker';
+import { usePlaces } from '@/hooks/use-places';
 import { PICKER_PAGE_SIZE, searchPickerDoctors, type PickerDoctor } from '@/lib/added-doctors';
 import { useOnline } from '@/offline';
-
-const toOption = (d: PickerDoctor): OutletOption => ({ id: d.id, name: d.name, subtitle: d.subtitle, photoUrl: d.photoUrl });
 
 /**
  * The service request form's searchable doctor list (docs/mobile/service-requests.md §2): each search and each page is read
@@ -13,6 +12,7 @@ const toOption = (d: PickerDoctor): OutletOption => ({ id: d.id, name: d.name, s
  */
 export function useDoctorPicker(manager: boolean, cached: OutletOption[]) {
   const online = useOnline();
+  const { places, whereOf } = usePlaces();
   const [query, setQuery] = useState('');
   const [state, setState] = useState<{ items: OutletOption[]; total: number; page: number; loading: boolean; failed: boolean }>({
     items: [],
@@ -30,9 +30,13 @@ export function useDoctorPicker(manager: boolean, cached: OutletOption[]) {
       const ticket = ++latest.current;
       setState((s) => ({ ...s, loading: true, failed: false }));
       try {
-        const res = await searchPickerDoctors(manager, text, page);
+        let res = await searchPickerDoctors(manager, text, page);
+        // No doctor by that name: if it names an area, list the doctors there.
+        const needle = text.trim().toLowerCase();
+        const area = res.total === 0 && needle ? places.find((p) => p.name.toLowerCase().includes(needle)) : undefined;
+        if (area) res = await searchPickerDoctors(manager, text, page, area.id);
         if (ticket !== latest.current) return;
-        const rows = res.items.map(toOption);
+        const rows = res.items.map((d: PickerDoctor): OutletOption => ({ id: d.id, name: d.name, subtitle: [whereOf(d), d.subtitle].filter(Boolean).join(' · '), photoUrl: d.photoUrl }));
         rows.forEach((o) => seen.current.set(o.id, o));
         setState((s) => ({
           items: page === 1 ? rows : [...s.items, ...rows.filter((o) => !s.items.some((x) => x.id === o.id))],
@@ -46,7 +50,7 @@ export function useDoctorPicker(manager: boolean, cached: OutletOption[]) {
         setState((s) => ({ ...s, loading: false, failed: true }));
       }
     },
-    [manager],
+    [manager, places, whereOf],
   );
 
   const search = useCallback(
@@ -65,7 +69,7 @@ export function useDoctorPicker(manager: boolean, cached: OutletOption[]) {
   // Until the first answer arrives, and whenever the server can't answer, the list on the phone stands in.
   const remote = online && !state.failed && state.page > 0;
   const needle = query.trim().toLowerCase();
-  const options = remote ? state.items : needle ? cached.filter((o) => o.name.toLowerCase().includes(needle)) : cached;
+  const options = remote ? state.items : needle ? cached.filter((o) => `${o.name} ${o.subtitle ?? ''}`.toLowerCase().includes(needle)) : cached;
 
   return {
     options,

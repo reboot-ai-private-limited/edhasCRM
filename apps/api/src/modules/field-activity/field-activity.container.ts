@@ -138,8 +138,14 @@ export function buildFieldActivityContainer(
     },
   });
 
+  const areaOf = async (placeId: string | null | undefined) => (placeId ? ((await territory.getPlace(placeId))?.name ?? '') : '');
   // A Service an MR asks for is approved once, by the manager or Admin; nothing else happens on approval — the status is its request's.
-  approvals.registerKind({ kind: DOCTOR_SERVICE_KIND, finalApproverRoles: ['HR', 'ADMIN'], overrideRoles: ['HR', 'ADMIN'], managerOnly: true, routableAs: approvalRoutableAs(DOCTOR_SERVICE_KIND), describeRecords: describeEach((id) => services.findById(id), (service) => ({ title: serviceTypeTitle(service.serviceType), subtitle: null })) });
+  approvals.registerKind({ kind: DOCTOR_SERVICE_KIND, finalApproverRoles: ['HR', 'ADMIN'], overrideRoles: ['HR', 'ADMIN'], managerOnly: true, routableAs: approvalRoutableAs(DOCTOR_SERVICE_KIND), describeRecords: describeEach(async (id) => {
+    const service = await services.findById(id);
+    if (!service) return null;
+    const doctor = await master.getDoctor(service.doctorId);
+    return { service, who: [doctor?.name, await areaOf(doctor?.placeId)].filter(Boolean).join(' · ') };
+  }, ({ service, who }) => ({ title: serviceTypeTitle(service.serviceType), subtitle: who || null })) });
 
   // 2. Use cases
   const clock = new DcrClock(config);
@@ -198,8 +204,8 @@ export function buildFieldActivityContainer(
       clock,
       users,
       summary: dcrSummary,
-      services: new ListDoctorServicesUseCase(services, approvals, master),
-      gifts: new ListGiftsUseCase(gifts, master),
+      services: new ListDoctorServicesUseCase(services, approvals, master, undefined, areaOf),
+      gifts: new ListGiftsUseCase(gifts, master, undefined, areaOf),
     }),
   );
   const dcrDetail = new GetDcrDetailUseCase(new GetDcrUseCase(dcrs, users, views), doctorCalls, chemistCalls, followups, expenses, master, { services, gifts, sampleRequests, approvals, clock });
@@ -273,7 +279,7 @@ export function buildFieldActivityContainer(
       getDcrSummary: (userId, range) => dcrSummary.execute(userId, range),
       getDayActivity: (userIds, date) => dayActivity.execute(userIds, date),
       getActivityRange: (userId, range) => dayActivity.range(userId, range),
-      listServicesForDoctors: (doctorIds) => new ListServicesForDoctorsUseCase(services, approvals, master, users).execute(doctorIds),
+      listServicesForDoctors: (doctorIds) => new ListServicesForDoctorsUseCase(services, approvals, master, users, areaOf).execute(doctorIds),
       listGiftsForDoctors: async (doctorIds) =>
         doctorIds.length === 0
           ? []
@@ -286,12 +292,12 @@ export function buildFieldActivityContainer(
           listAll: new ListAllDcrsUseCase(dcrs, users, views),
           listTeam: new ListTeamDcrsUseCase(dcrs, users, views),
           adminService: new CreateAdminDoctorServiceUseCase(master, services),
-          listServices: new ListDoctorServicesUseCase(services, approvals, master, users),
-          summariseServices: new SummariseDoctorServicesUseCase(new ListDoctorServicesUseCase(services, approvals, master, users), users, () => clock.dateConverter()),
-          getService: new GetDoctorServiceUseCase(services, approvals, master, users),
-          markServiceDone: new MarkDoctorServiceDoneUseCase(services, approvals, master),
+          listServices: new ListDoctorServicesUseCase(services, approvals, master, users, areaOf),
+          summariseServices: new SummariseDoctorServicesUseCase(new ListDoctorServicesUseCase(services, approvals, master, users, areaOf), users, () => clock.dateConverter()),
+          getService: new GetDoctorServiceUseCase(services, approvals, master, users, areaOf),
+          markServiceDone: new MarkDoctorServiceDoneUseCase(services, approvals, master, undefined, areaOf),
           allocateGift: new AllocateGiftUseCase(master, gifts),
-          listGifts: new ListGiftsUseCase(gifts, master, users),
+          listGifts: new ListGiftsUseCase(gifts, master, users, areaOf),
           requestGift: new RequestGiftUseCase(master, gifts, () => new Date(), users),
           reviewGift: new ReviewGiftRequestUseCase(gifts),
           createSampleRequest: new CreateSampleRequestUseCase(sampleRequests, master, users),

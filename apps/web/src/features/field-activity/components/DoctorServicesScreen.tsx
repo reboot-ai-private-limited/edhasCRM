@@ -136,7 +136,12 @@ export function DoctorServicesScreen() {
     {
       key: 'doctor',
       header: 'Doctor',
-      render: (s) => <span className="font-medium">{s.doctorName || 'Unknown'}</span>,
+      render: (s) => (
+        <span>
+          <span className="font-medium">{s.doctorName || 'Unknown'}</span>
+          {s.doctorPlace ? <span className="block text-xs text-text-muted">{s.doctorPlace}</span> : null}
+        </span>
+      ),
     },
     { key: 'type', header: 'Service', render: (s) => serviceTypeLabel(s.serviceType) },
     { key: 'amount', header: 'Amount', numeric: true, render: (s) => formatMoney(s.amountPaise) },

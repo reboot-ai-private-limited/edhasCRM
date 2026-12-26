@@ -135,7 +135,7 @@ export const listTeamDoctors = (userId: string | null, search: string | undefine
   );
 
 /** A doctor row for the service request picker, from either feed. */
-export type PickerDoctor = { id: string; name: string; subtitle: string; photoUrl: string | null };
+export type PickerDoctor = { id: string; name: string; subtitle: string; photoUrl: string | null; placeId?: string };
 
 export const PICKER_PAGE_SIZE = 20;
 
@@ -144,9 +144,10 @@ export const PICKER_PAGE_SIZE = 20;
  * (search matches the doctor's name); a manager reads `doctors/team` (also matches the assigned MR's name or code). The
  * server returns active doctors only. `search` is left out when empty.
  */
-export const searchPickerDoctors = async (manager: boolean, search: string, page: number): Promise<{ items: PickerDoctor[]; total: number }> => {
+export const searchPickerDoctors = async (manager: boolean, search: string, page: number, placeId?: string): Promise<{ items: PickerDoctor[]; total: number }> => {
   const q = search.trim();
-  const params = `page=${page}&pageSize=${PICKER_PAGE_SIZE}${q ? `&search=${encodeURIComponent(q.slice(0, 100))}` : ''}`;
+  // Searching by area asks for the place's doctors instead of matching names.
+  const params = `page=${page}&pageSize=${PICKER_PAGE_SIZE}${placeId ? `&placeId=${placeId}` : q ? `&search=${encodeURIComponent(q.slice(0, 100))}` : ''}`;
   if (manager) {
     const res = await apiGet<Page<TeamDoctor>>(`/field-master-data/doctors/team?${params}`);
     return {
@@ -156,13 +157,14 @@ export const searchPickerDoctors = async (manager: boolean, search: string, page
         name: t.name,
         subtitle: t.assignedTo ? `${t.assignedTo.name} (${t.assignedTo.employeeCode})` : (t.clinicName ?? t.specialty),
         photoUrl: t.photoUrl ?? null,
+        placeId: t.placeId,
       })),
     };
   }
-  type MineDoctor = { id: string; name: string; specialty?: string; clinicName?: string | null; address?: string | null; photoUrl?: string | null };
+  type MineDoctor = { id: string; placeId?: string; name: string; specialty?: string; clinicName?: string | null; address?: string | null; photoUrl?: string | null };
   const res = await apiGet<Page<MineDoctor>>(`/field-master-data/doctors/mine?${params}`);
   return {
     total: res.total,
-    items: res.items.map((d) => ({ id: d.id, name: d.name, subtitle: d.address ?? d.clinicName ?? d.specialty ?? '', photoUrl: d.photoUrl ?? null })),
+    items: res.items.map((d) => ({ id: d.id, name: d.name, subtitle: d.address ?? d.clinicName ?? d.specialty ?? '', photoUrl: d.photoUrl ?? null, placeId: d.placeId })),
   };
 };
