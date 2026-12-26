@@ -1,11 +1,11 @@
 import { useNavigation } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Keyboard, StyleSheet, TextInput, View } from 'react-native';
+import { Alert, Keyboard, Modal, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
 import { FyBanner } from '@/components/fy-banner';
 import { MonthStepper } from '@/components/month-stepper';
 import { Notice } from '@/components/notice';
-import { ChoiceChips } from '@/components/choice-chips';
+import { OutletPicker } from '@/components/outlet-picker';
 import { PrimaryButton } from '@/components/primary-button';
 import { ScreenShell } from '@/components/screen-shell';
 import { SecondaryFiles } from '@/components/secondary-files';
@@ -109,6 +109,7 @@ export function SecondaryStockScreen() {
   const [msg, setMsg] = useState<{ tone: 'danger' | 'success' | 'info'; text: string } | null>(null);
   const [distributorId, setDistributorId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
+  const [files, setFiles] = useState(false);
   const [selected, setSelected] = useState<{ productId: string; column: number } | null>(null);
   const rows = edits.month === month ? edits.rows : NO_ROWS;
 
@@ -232,7 +233,6 @@ export function SecondaryStockScreen() {
           return {
             id: l.product.id,
             title: l.product.name,
-            subtitle: l.product.sku,
             alert: v.closing < 0,
             cells: [num(v.o, 'o'), num(v.p, 'p'), num(v.i, 'i'), { text: v.bad ? '—' : String(v.closing), tone: v.closing < 0 ? 'danger' : undefined, bold: true }, { text: v.bad ? '—' : rupees(v.i, l.ptsPaise), tone: l.ptsPaise === null ? 'muted' : undefined }],
           };
@@ -309,9 +309,9 @@ export function SecondaryStockScreen() {
   const field = selected ? FIELDS[selected.column] : undefined;
 
   const footer =
-    data && !readOnly && !nothing ? (
+    data && !nothing ? (
       <View style={styles.stack}>
-        {current && cellLine && field ? (
+        {!readOnly && current && cellLine && field ? (
           <SheetEditor
             title={`${FIELD_LABEL[field]} · ${cellLine.product.name}`}
             subtitle={`${current.name} · Closing ${valuesOf(current, cellLine).closing}`}
@@ -325,15 +325,22 @@ export function SecondaryStockScreen() {
           />
         ) : null}
         <ThemedText type="small" themeColor={dirty ? 'warning' : 'textSecondary'}>
-          {`${formatRupees(monthTotals.paise)} · ${distributors.length} distributor${distributors.length === 1 ? '' : 's'}${dirty ? ' · unsaved changes' : ''}`}
+          {`${formatRupees(monthTotals.paise)} · ${distributors.length} distributor${distributors.length === 1 ? '' : 's'}${dirty ? ' · unsaved' : ''}${!readOnly && needsFile ? ' · attach proof to submit' : ''}`}
         </ThemedText>
         <View style={styles.footer}>
           <View style={styles.grow}>
-            <PrimaryButton label="Save draft" variant="text" style={[styles.saveDraft, { borderColor: theme.primary }]} loading={busy === 'save'} disabled={!online || busy !== null || !dirty} onPress={() => void save()} />
+            <PrimaryButton label={`Proof (${data.attachmentCount})`} variant="outline" onPress={() => setFiles(true)} />
           </View>
-          <View style={styles.grow}>
-            <PrimaryButton label="Submit" loading={busy === 'submit'} disabled={!online || busy !== null || needsFile} onPress={() => void submit()} />
-          </View>
+          {!readOnly ? (
+            <>
+              <View style={styles.grow}>
+                <PrimaryButton label="Save draft" variant="outline" loading={busy === 'save'} disabled={!online || busy !== null || !dirty} onPress={() => void save()} />
+              </View>
+              <View style={styles.grow}>
+                <PrimaryButton label="Submit" loading={busy === 'submit'} disabled={!online || busy !== null || needsFile} onPress={() => void submit()} />
+              </View>
+            </>
+          ) : null}
         </View>
       </View>
     ) : null;
@@ -373,8 +380,12 @@ export function SecondaryStockScreen() {
 
       {data && current ? (
         <>
-          <ChoiceChips
-            options={distributors.map((d) => ({ value: d.distributorId, label: `${d.name}${hasBelowZero(d) ? ' ⚠' : ''}` }))}
+          <OutletPicker
+            label="Distributor"
+            searchable
+            searchPlaceholder="Search distributor"
+            emptyText="No distributor found."
+            options={distributors.map((d) => ({ id: d.distributorId, name: `${d.name}${hasBelowZero(d) ? ' ⚠' : ''}`, subtitle: `${STOCK_COUNT_STATUS_TEXT[d.status]} · ${totalsFor(d).i} units` }))}
             value={current.distributorId}
             onChange={(id) => {
               setDistributorId(id);
@@ -383,7 +394,7 @@ export function SecondaryStockScreen() {
             }}
           />
           <ThemedText type="small" themeColor="textSecondary">
-            {`${STOCK_COUNT_STATUS_TEXT[current.status]} · ${here!.i} units · ${formatRupees(here!.paise)}${readOnly ? '' : ' · tap Opening, Primary or Secondary to type'}`}
+            {`${here!.i} units · ${formatRupees(here!.paise)}${readOnly ? '' : ' · tap Opening, Primary or Secondary to type'}`}
           </ThemedText>
           <TextInput accessibilityLabel="Search product" placeholder="Search product" placeholderTextColor={theme.placeholder} value={search} onChangeText={setSearch} style={[styles.search, { color: theme.text, borderColor: theme.border, backgroundColor: theme.background }]} />
           {needle ? <ThemedText type="small" themeColor="textSecondary">{`${lines.length} of ${current.lines.length} products`}</ThemedText> : null}
@@ -401,7 +412,14 @@ export function SecondaryStockScreen() {
         </>
       ) : null}
 
-      {data && !nothing ? <SecondaryFiles month={month} files={data.attachments} canEdit={!readOnly && !fy.isPast} online={online} onChanged={counts.reload} /> : null}
+      <Modal visible={files} transparent animationType="fade" onRequestClose={() => setFiles(false)}>
+        <View style={styles.backdrop}>
+          <View style={[styles.sheet, { backgroundColor: theme.background }]}>
+            <ScrollView>{data ? <SecondaryFiles month={month} files={data.attachments} canEdit={!readOnly && !fy.isPast} online={online} onChanged={counts.reload} /> : null}</ScrollView>
+            <PrimaryButton label="Close" variant="text" onPress={() => setFiles(false)} />
+          </View>
+        </View>
+      </Modal>
     </ScreenShell>
   );
 }
@@ -414,5 +432,6 @@ const styles = StyleSheet.create({
   between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two },
   footer: { flexDirection: 'row', gap: Spacing.three },
   search: { borderWidth: 1, borderRadius: Spacing.two, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, fontSize: 16 },
-  saveDraft: { borderWidth: 1, borderRadius: Spacing.two, paddingVertical: Spacing.three, alignItems: 'center', justifyContent: 'center' },
+  backdrop: { flex: 1, justifyContent: 'center', padding: Spacing.three, backgroundColor: 'rgba(0,0,0,0.5)' },
+  sheet: { borderRadius: Spacing.three, padding: Spacing.three, gap: Spacing.two, maxHeight: '80%' },
 });

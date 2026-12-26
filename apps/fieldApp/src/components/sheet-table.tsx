@@ -10,7 +10,7 @@ import { ThemedText } from './themed-text';
 export type SheetColumn = { id: string; label: string; sub?: string };
 /** `tone` colours the text: `danger` (below zero), `warning` (adjusted by a manager), `muted` (nothing there). */
 export type SheetCell = { text: string; tone?: 'danger' | 'warning' | 'muted'; bold?: boolean };
-export type SheetRow = { id: string; title: string; subtitle?: string; cells: SheetCell[]; alert?: boolean };
+export type SheetRow = { id: string; title: string; cells: SheetCell[]; alert?: boolean };
 export type SheetPick = { rowId: string; column: number };
 
 const COL = 80;
@@ -34,12 +34,11 @@ const Heads = memo(function Heads({ columns }: { columns: SheetColumn[] }) {
   );
 });
 
-const Title = memo(function Title({ title, subtitle, alert, bold }: { title: string; subtitle?: string | undefined; alert?: boolean | undefined; bold?: boolean }) {
+const Title = memo(function Title({ title, alert, bold }: { title: string; alert?: boolean | undefined; bold?: boolean }) {
   const theme = useTheme();
   return (
     <View style={[styles.name, { borderBottomColor: theme.border }, bold && { backgroundColor: theme.backgroundSelected }]}>
       <ThemedText type="smallBold" numberOfLines={2} style={alert ? { color: theme.danger } : undefined}>{title}</ThemedText>
-      {subtitle ? <Text numberOfLines={1} style={[styles.subText, { color: theme.textSecondary }]}>{subtitle}</Text> : null}
     </View>
   );
 });
@@ -127,9 +126,9 @@ export function SheetTable({ columns, rows, total, selected, onPick }: Props) {
       <View style={{ width: nameWidth }}>
         {lines.map((l) =>
           l.head ? (
-            <View key={l.key} style={[styles.bar, styles.name, { backgroundColor: theme.backgroundSelected, borderBottomColor: theme.border }]} />
+            <View key={l.key} style={[styles.bar, { backgroundColor: theme.backgroundSelected, borderBottomColor: theme.border }]} />
           ) : (
-            <Title key={l.row.id} title={l.row.title} subtitle={l.row.subtitle} alert={l.row.alert} />
+            <Title key={l.row.id} title={l.row.title} alert={l.row.alert} />
           ),
         )}
         {total ? <Title title={total.title} bold /> : null}
