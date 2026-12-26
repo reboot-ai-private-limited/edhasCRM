@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { FormField } from '@/components/ui/FormField';
 import { Input, Textarea } from '@/components/ui/Input';
+import { MonthPicker } from '@/components/ui/MonthPicker';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { Skeleton } from '@/components/ui/Skeleton';
@@ -110,6 +111,24 @@ function PurchaseForm({ initial, gstPercent, current }: { initial: PurchaseDraft
       </label>
     );
   };
+  // Two lists rather than the browser's month input, which is a plain text box in Firefox and Safari.
+  const mfgCell = (i: number, line: LineDraft) => {
+    const error = errors[`lines.${i}.mfgMonth`];
+    const thisYear = Number(istDate().slice(0, 4));
+    const savedYear = Number(line.mfgMonth.slice(0, 4)) || thisYear;
+    return (
+      <div role="group" aria-label="Mfg month" className="w-64">
+        <span className="mb-1 flex justify-between text-xs text-text-subtle">
+          Mfg month
+          {line.mfgMonth ? (
+            <button type="button" onClick={() => setLine(line.key, { mfgMonth: '' })} className="text-accent hover:underline">Clear</button>
+          ) : null}
+        </span>
+        <MonthPicker value={line.mfgMonth} onChange={(mfgMonth) => setLine(line.key, { mfgMonth })} fromYear={Math.min(1999, savedYear)} toYear={Math.max(thisYear, savedYear)} aria-invalid={Boolean(error)} />
+        {error ? <span role="alert" className="mt-1 block text-xs text-danger-fg">{error}</span> : null}
+      </div>
+    );
+  };
 
   return (
     <>
@@ -171,7 +190,7 @@ function PurchaseForm({ initial, gstPercent, current }: { initial: PurchaseDraft
                 </div>
                 <div className="flex flex-wrap gap-3">
                   {cell(i, line, 'batchNo', 'Batch no.', 'text', 'w-36')}
-                  {cell(i, line, 'mfgMonth', 'Mfg month', 'month', 'w-40')}
+                  {mfgCell(i, line)}
                   {cell(i, line, 'expiryDate', 'Expiry', 'date', 'w-40')}
                   {cell(i, line, 'hsn', 'HSN/SAC', 'text', 'w-28')}
                   {cell(i, line, 'packages', 'Packages')}
