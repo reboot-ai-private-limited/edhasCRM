@@ -139,7 +139,7 @@ function Grid({ sheet, onClose }: { sheet: DoctorSalesSheetDto; onClose: () => v
                       <tr key={d.doctorId}>
                         <th scope="row" className="sticky left-0 z-10 border-b border-r border-border bg-surface px-2 py-1 text-left font-normal">
                           <span className="block max-w-44 truncate font-semibold">{d.name}</span>
-                          <span className="block text-xs tabular-nums text-accent-text">{formatMoney(amountOf(d.doctorId))}</span>
+                          <span className="block text-xs tabular-nums text-accent">{formatMoney(amountOf(d.doctorId))}</span>
                         </th>
                         {products.map((p, col) => {
                           const was = original(d.doctorId, p.id);
@@ -175,7 +175,7 @@ function Grid({ sheet, onClose }: { sheet: DoctorSalesSheetDto; onClose: () => v
             <tfoot>
               <tr>
                 <th className="sticky bottom-0 left-0 z-30 border-r border-t border-border bg-surface-subtle px-2 py-1.5 text-left text-xs font-semibold">
-                  Total <span className="tabular-nums text-accent-text">{formatMoney(grandPaise)}</span>
+                  Total <span className="tabular-nums text-accent">{formatMoney(grandPaise)}</span>
                 </th>
                 {products.map((p) => (
                   <td key={p.id} className="sticky bottom-0 z-20 border-r border-t border-border bg-surface-subtle px-1 py-1.5 text-center text-xs font-semibold tabular-nums">
