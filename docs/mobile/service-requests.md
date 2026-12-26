@@ -52,3 +52,8 @@ Admin only (web, not the phone): `POST /field-activity/doctor-services/:id/done`
 
 - **Types** of a new request: Honorarium, CME, Training, Online promotion, Others. Tour package and Gift remain only on older requests.
 - The Services page shows **Approved**, **Waiting** and the number of requests for the list on screen, a **By doctor** view (one row per doctor with count, approved and waiting amount) and a **Download** (Excel: By doctor with totals by type, and every request). A manager's download covers their team when the Team tab is open.
+
+## Month, employee and paging on the web list (2026-12-10)
+
+`GET /field-activity/doctor-services` also takes `from` and `to` (business dates, `YYYY-MM-DD`, on the day the request was made), and `userId` (one employee; for a manager only within their team). Without `page` the reply is the same bare array as before, so the phone is unchanged. With `page` (and `pageSize`, default 20, at most 100) the reply is `{ items, page, pageSize, total, totalPages }`. The totals (`/summary`) and the download (`/report`) take the same filters, so the cards and the Excel file match the table. The web page has a month picker, an employee filter and paging.
+

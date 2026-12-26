@@ -1,4 +1,5 @@
 import { AppError } from '@/shared/errors/AppError.js';
+import { buildPaginatedResult, toSkipLimit, type PaginatedResult } from '@/shared/http/pagination.js';
 import { appEvents } from '@/shared/events/appEvents.js';
 import type { TransactionContext } from '@/shared/db/transaction.port.js';
 import type { Paise } from '@/shared/money/paise.js';
@@ -121,9 +122,10 @@ export class ListDoctorServicesUseCase {
     private readonly master: FieldMasterDataPort,
     private readonly users?: UserDirectoryPort,
     private readonly areaOf?: AreaOf,
+    private readonly dateConverter?: () => Promise<(instant: Date) => string>,
   ) {}
 
-  async execute(actor: Actor, filter: { userId?: string | undefined; doctorId?: string | undefined; scope?: 'mine' | 'team' | undefined }, limit = 200): Promise<DoctorServiceView[]> {
+  private async scopeOf(actor: Actor, filter: { userId?: string | undefined; doctorId?: string | undefined; scope?: 'mine' | 'team' | undefined }) {
     const admin = actor.role === 'ADMIN' || actor.role === 'ACCOUNTANT';
     const doctor = filter.doctorId ? { doctorId: filter.doctorId } : {};
     let team: string[] | null = null;
@@ -131,12 +133,41 @@ export class ListDoctorServicesUseCase {
       const below = await this.users.getDownline(actor.id);
       if (below.length > 0) team = [actor.id, ...below.map((u) => u.id)];
     }
-    const scope = admin ? { ...(filter.userId && { userId: filter.userId }), ...doctor } : team ? { userIds: team, ...doctor } : { userId: actor.id, ...doctor };
-    const rows = await this.services.list(scope, limit);
+    // `userId` narrows a manager's team view to one person of it (never beyond the team).
+    const narrowed = team && filter.userId && team.includes(filter.userId) ? [filter.userId] : team;
+    const scope = admin ? { ...(filter.userId && { userId: filter.userId }), ...doctor } : narrowed ? { userIds: narrowed, ...doctor } : { userId: actor.id, ...doctor };
+    return { scope, team: narrowed };
+  }
+
+  private async present(rows: DoctorService[], team: string[] | null): Promise<DoctorServiceView[]> {
     const views = await withMadeBy(await Promise.all(rows.map((s) => toServiceView(this.approvals, this.master, s, this.areaOf))), this.users);
     if (!team || !this.users) return views;
     const names = new Map((await this.users.getUserSummaries([...new Set(rows.map((r) => r.userId))])).map((u) => [u.id, u.name]));
     return views.map((v) => ({ ...v, userName: names.get(v.userId) ?? '' }));
+  }
+
+  async execute(actor: Actor, filter: { userId?: string | undefined; doctorId?: string | undefined; scope?: 'mine' | 'team' | undefined }, limit = 200): Promise<DoctorServiceView[]> {
+    const { scope, team } = await this.scopeOf(actor, filter);
+    return this.present(await this.services.list(scope, limit), team);
+  }
+
+  /** The same list, narrowed to requests made from/to a business date, one page at a time (newest first). Only the page's rows are built into views. */
+  async page(
+    actor: Actor,
+    filter: { userId?: string | undefined; doctorId?: string | undefined; scope?: 'mine' | 'team' | undefined; from?: string | undefined; to?: string | undefined },
+    paging: { page: number; pageSize: number },
+  ): Promise<PaginatedResult<DoctorServiceView>> {
+    const { scope, team } = await this.scopeOf(actor, filter);
+    let rows = await this.services.list(scope, 5000);
+    if ((filter.from || filter.to) && this.dateConverter) {
+      const dateOf = await this.dateConverter();
+      rows = rows.filter((s) => {
+        const day = dateOf(s.createdAt);
+        return (!filter.from || day >= filter.from) && (!filter.to || day <= filter.to);
+      });
+    }
+    const { skip, limit } = toSkipLimit(paging);
+    return buildPaginatedResult(await this.present(rows.slice(skip, skip + limit), team), rows.length, paging);
   }
 }
 

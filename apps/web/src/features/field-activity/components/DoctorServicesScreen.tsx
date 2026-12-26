@@ -23,10 +23,21 @@ import { useSession } from '@/lib/auth/SessionProvider';
 import { withAuth } from '@/lib/auth/session';
 import { downloadBlob } from '@/lib/download';
 import { fieldActivityApi } from '@/lib/api/endpoints/fieldActivity';
-import { useCreateDoctorService, useDoctorServices, useMarkServiceDone } from '../hooks/useDoctorSpend';
+import { useCreateDoctorService, useDoctorServicesPage, useDoctorServicesSummary, useMarkServiceDone } from '../hooks/useDoctorSpend';
 import { buildService, EMPTY_SERVICE, type ServiceDraft } from '../lib/doctorSpend';
 import { madeByLabel, ServiceDetailDialog, serviceStatusText } from './ServiceDetailDialog';
-import { totalServices, type DoctorTotalsRow } from '../lib/serviceTotals';
+import { EmployeeFilter } from '@/features/people/components/EmployeePickerField';
+import { MonthPicker } from '@/components/ui/MonthPicker';
+import { Pagination } from '@/components/ui/Pagination';
+import { DEFAULT_PAGE_SIZE } from '@/lib/pagination';
+
+/** `2026-11` as the first and last day of that month; `''` (all time) as no dates. */
+function monthRange(month: string): { from?: string; to?: string } {
+  if (!month) return {};
+  const [y, m] = month.split('-').map(Number) as [number, number];
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return { from: `${month}-01`, to: `${month}-${String(last).padStart(2, '0')}` };
+}
 
 const TYPE_OPTIONS = DOCTOR_SERVICE_TYPES.map((t) => ({ value: t, label: serviceTypeLabel(t) }));
 
@@ -100,8 +111,19 @@ function ServiceDialog({ onClose }: { onClose: () => void }) {
 export function DoctorServicesScreen() {
   const readOnly = useIsReadOnly();
   const [creating, setCreating] = useState(false);
-  const query = useDoctorServices({});
-  const rows = query.data ?? [];
+  const [month, setMonth] = useState('');
+  const [userId, setUserId] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
+  const filter = { ...monthRange(month), ...(userId && { userId }) };
+  const query = useDoctorServicesPage({ ...filter, page, pageSize });
+  const summary = useDoctorServicesSummary(filter);
+  const rows = query.data?.items ?? [];
+  const filtered = month !== '' || userId !== '';
+  const change = (apply: () => void) => {
+    apply();
+    setPage(1);
+  };
   const { user: me } = useSession();
   const isAdmin = me?.role === 'ADMIN';
   const markDone = useMarkServiceDone();
@@ -110,21 +132,21 @@ export function DoctorServicesScreen() {
   const designationName = (id: string | null) => (id ? ((designations.data ?? []).find((d) => d.id === id)?.name ?? '') : '');
   // Requests, or one row per doctor with totals (decision-log 2026-11-19).
   const [view, setView] = useState<'requests' | 'doctors'>('requests');
-  const money = totalServices(rows);
+  const money = summary.data ?? { totals: { requests: 0, approvedPaise: 0, waitingPaise: 0, donePaise: 0 }, doctors: [] };
   const [fileBusy, setFileBusy] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
   const download = async () => {
     setFileBusy(true);
     setFileError(null);
     try {
-      downloadBlob('EDHAS DOCTOR SERVICES.xlsx', await withAuth((token) => fieldActivityApi.doctorServicesReport(token, {})));
+      downloadBlob(`EDHAS DOCTOR SERVICES${month ? ` ${month}` : ''}.xlsx`, await withAuth((token) => fieldActivityApi.doctorServicesReport(token, filter)));
     } catch (err) {
       setFileError(err instanceof Error ? err.message : 'Could not make the file. Try again.');
     } finally {
       setFileBusy(false);
     }
   };
-  const doctorColumns: readonly Column<DoctorTotalsRow>[] = [
+  const doctorColumns: readonly Column<(typeof money.doctors)[number]>[] = [
     { key: 'doctor', header: 'Doctor', render: (d) => <span className="font-medium">{d.doctorName}</span> },
     { key: 'requests', header: 'Requests', numeric: true, render: (d) => d.requests },
     { key: 'approved', header: 'Approved', numeric: true, render: (d) => formatMoney(d.approvedPaise) },
@@ -187,7 +209,7 @@ export function DoctorServicesScreen() {
         description="Honorarium, CME, training, online promotion and others given to doctors. An MR's request waits for approval; one Admin records is approved at once. Once approved, Admin marks it done."
         actions={
           <div className="flex items-center gap-2">
-            <Button variant="secondary" disabled={fileBusy || rows.length === 0} onClick={() => void download()}>
+            <Button variant="secondary" disabled={fileBusy || (query.data?.total ?? 0) === 0} onClick={() => void download()}>
               {fileBusy ? 'Making the file…' : 'Download Excel'}
             </Button>
             {isAdmin ? (
@@ -212,7 +234,17 @@ export function DoctorServicesScreen() {
         ))}
       </div>
       {fileError ? <p className="mb-3 text-sm text-danger">{fileError}</p> : null}
-      <div className="mb-3 flex gap-2">
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <div className="w-72">
+          <MonthPicker value={month} onChange={(v) => change(() => setMonth(v))} />
+        </div>
+        <EmployeeFilter allLabel="Any employee" value={userId} onChange={(v) => change(() => setUserId(v))} />
+        {filtered ? (
+          <Button size="sm" variant="ghost" onClick={() => change(() => { setMonth(''); setUserId(''); })}>
+            Clear filters
+          </Button>
+        ) : null}
+        <span className="mx-1 h-5 w-px bg-border" aria-hidden />
         <Button size="sm" variant={view === 'requests' ? 'primary' : 'secondary'} onClick={() => setView('requests')}>
           Requests
         </Button>
@@ -225,15 +257,26 @@ export function DoctorServicesScreen() {
         <DataState
           isLoading={query.isLoading}
           error={query.error ? toErrorState(query.error, () => void query.refetch()) : null}
-          isEmpty={rows.length === 0}
+          isEmpty={view === 'requests' ? rows.length === 0 : money.doctors.length === 0}
           empty={{
-            title: 'No doctor services yet',
-            description: 'Services appear here when an MR asks for one, or when you record one.',
+            title: filtered ? 'No doctor services for this filter' : 'No doctor services yet',
+            description: filtered ? 'Try another month or employee, or clear the filters.' : 'Services appear here when an MR asks for one, or when you record one.',
           }}
         >
           {view === 'doctors' ? <DataTable columns={doctorColumns} rows={money.doctors} rowKey={(d) => d.doctorId} /> : <DataTable columns={columns} rows={rows} rowKey={(s) => s.id} onRowClick={setViewing} />}
         </DataState>
       </Card>
+      {view === 'requests' && query.data && query.data.total > 0 ? (
+        <Pagination
+          page={query.data.page}
+          pageSize={query.data.pageSize}
+          totalPages={query.data.totalPages}
+          total={query.data.total}
+          onPageChange={setPage}
+          onPageSizeChange={(n) => change(() => setPageSize(n))}
+          bleed={false}
+        />
+      ) : null}
       {viewing ? (
         <ServiceDetailDialog
           service={viewing}

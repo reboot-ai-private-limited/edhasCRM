@@ -314,7 +314,7 @@ export function buildFieldActivityContainer(
           listAll: new ListAllDcrsUseCase(dcrs, users, views),
           listTeam: new ListTeamDcrsUseCase(dcrs, users, views),
           adminService: new CreateAdminDoctorServiceUseCase(master, services),
-          listServices: new ListDoctorServicesUseCase(services, approvals, master, users, areaOf),
+          listServices: new ListDoctorServicesUseCase(services, approvals, master, users, areaOf, () => clock.dateConverter()),
           summariseServices: new SummariseDoctorServicesUseCase(new ListDoctorServicesUseCase(services, approvals, master, users, areaOf), users, () => clock.dateConverter()),
           getService: new GetDoctorServiceUseCase(services, approvals, master, users, areaOf),
           markServiceDone: new MarkDoctorServiceDoneUseCase(services, approvals, master, undefined, areaOf),

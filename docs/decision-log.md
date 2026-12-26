@@ -3436,3 +3436,8 @@ Someone already over the limit keeps everyone; they only can't take more. The em
 - Products have an optional short name for column headings.
 - A sent month is locked: no Withdraw. The manager may send back a waiting one; only Admin reopens an approved one, also after the deadline.
 - The Excel follows the company's chart, with area and road in place of the clinic name.
+
+## 2026-12-10 - Doctor services: month, employee, paging
+
+The web Doctor services page filters by the month a request was made and by employee, pages the list, and downloads exactly what the filters select. The month is the request date, as `from`/`to` already were. The list endpoint stays a bare array unless `page` is sent, so the phone is unaffected.
+
