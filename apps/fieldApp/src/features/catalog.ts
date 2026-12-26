@@ -17,7 +17,7 @@ export type FeatureKey =
   | 'daily-plan' | 'monthly-plan' | 'dr-call' | 'dr-followup' | 'chemist-call' | 'chemist-followup'
   | 'doctors' | 'chemists' | 'missed-calls' | 'expenses' | 'leave' | 'summary'
   | 'orders' | 'visuals' | 'targets' | 'secondary-sales' | 'doctor-sales' | 'gifts' | 'sample-requests' | 'services' | 'products' | 'distributors'
-  | 'inbox' | 'my-requests' | 'holidays' | 'financial-year';
+  | 'inbox' | 'my-requests' | 'holidays' | 'financial-year' | 'incentives';
 
 export type Gate = 'plan' | 'unblocked' | 'none';
 /** Home's categories. PRD §6.2 also lists Resources (the document library); that is the Docs tab, so Home has no tab for it. */
@@ -77,6 +77,7 @@ export const FEATURES: Feature[] = [
   { key: 'distributors', title: 'Distributors', subtitle: 'Your distributors', accent: 'lime', section: 'Marketing', gate: 'none', stage: 6, route: '/distributors', icon: icon('shippingbox', 'local_shipping'), about: 'The distributors handed to you, with contact, GST and the routes they serve. Search by name, place or contact. Managers also open their team’s distributors from here.' },
   { key: 'products', title: 'Products', subtitle: 'MRP, PTR and PTS prices', accent: 'teal', section: 'Marketing', gate: 'none', stage: 6, route: '/products', icon: icon('pills', 'medication'), about: 'The product list with each product’s MRP, PTR and PTS.' },
 
+  { key: 'incentives', title: 'Incentives', subtitle: 'Your sales incentives', accent: 'green', section: 'Utility', gate: 'none', stage: 7, route: '/incentives', icon: icon('rosette', 'workspace_premium'), about: 'The incentives approved for you and when each was paid.' },
   { key: 'inbox', title: 'Inbox', subtitle: 'Messages for you', accent: 'blue', section: 'Utility', gate: 'none', stage: 7, route: '/inbox', icon: icon('tray', 'inbox'), about: 'Messages your company sent you.' },
   { key: 'my-requests', title: 'My Requests', subtitle: 'Sent for approval', accent: 'teal', section: 'Utility', gate: 'none', stage: 7, route: '/my-requests', icon: icon('checklist', 'assignment_turned_in'), about: 'Everything you sent for approval, where it stands and why it was rejected.' },
   { key: 'holidays', title: 'Holiday List', subtitle: 'National, zone and HQ', accent: 'sky', section: 'Utility', gate: 'none', stage: 7, route: '/holidays', icon: icon('calendar.circle', 'event'), about: 'National, zone and HQ holidays.' },
