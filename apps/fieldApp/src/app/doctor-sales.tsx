@@ -244,7 +244,7 @@ function Entry() {
   const footer = data ? (
     <View style={styles.stack}>
       {selected && cellDoctor && cellProduct && !readOnly ? (
-        <SheetEditor title={`${cellProduct.name} · ${cellDoctor.name}`} subtitle={`Doctor total ${formatRupees(amounts[selected.doctorId] ?? 0)}`} value={draft[selected.doctorId]?.[selected.productId] ?? ''} onChange={(text) => onUnits(selected.doctorId, selected.productId, text)} onMove={move} onDone={() => { setSelected(null); Keyboard.dismiss(); }} />
+        <SheetEditor cell={`${selected.doctorId}|${selected.productId}`} title={`${cellProduct.name} · ${cellDoctor.name}`} subtitle={`Doctor total ${formatRupees(amounts[selected.doctorId] ?? 0)}`} value={draft[selected.doctorId]?.[selected.productId] ?? ''} onChange={(text) => onUnits(selected.doctorId, selected.productId, text)} onMove={move} onDone={() => { setSelected(null); Keyboard.dismiss(); }} />
       ) : null}
       <ThemedText type="small" themeColor={dirty ? 'warning' : 'textSecondary'}>{`${formatRupees(total.paise)} · ${total.units} units · ${total.doctors} doctor${total.doctors === 1 ? '' : 's'}${dirty ? ' · unsaved' : ''}${!readOnly && needsFile ? ' · attach proof to submit' : ''}`}</ThemedText>
       <View style={styles.footer}>

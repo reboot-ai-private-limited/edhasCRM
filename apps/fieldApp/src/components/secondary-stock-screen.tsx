@@ -313,6 +313,7 @@ export function SecondaryStockScreen() {
       <View style={styles.stack}>
         {!readOnly && current && cellLine && field ? (
           <SheetEditor
+            cell={`${cellLine.product.id}|${field}`}
             title={`${FIELD_LABEL[field]} · ${cellLine.product.name}`}
             subtitle={`${current.name} · Closing ${valuesOf(current, cellLine).closing}`}
             value={typedOf(current, cellLine, field)}

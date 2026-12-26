@@ -10,11 +10,10 @@ import { ThemedText } from './themed-text';
  * The one box figures are typed in, pinned above the keyboard: what is being edited, the value, and ◀ ▶ to the neighbouring cell
  * (along the row, then the next row). The chosen cell is highlighted in the table.
  */
-export function SheetEditor({ title, subtitle, value, onChange, onMove, onDone }: { title: string; subtitle: string; value: string; onChange: (text: string) => void; onMove: (step: -1 | 1) => void; onDone: () => void }) {
+export function SheetEditor({ cell, title, subtitle, value, onChange, onMove, onDone }: { /** Which cell this is: the number is selected again only when it changes, never while typing. */ cell: string; title: string; subtitle: string; value: string; onChange: (text: string) => void; onMove: (step: -1 | 1) => void; onDone: () => void }) {
   const theme = useTheme();
   const input = useRef<TextInput>(null);
   // Moving to another cell selects its number, so typing replaces it. Only then: the selection is never held, so a second digit adds to the first.
-  const key = `${title}|${subtitle}`;
   const length = useRef(value.length);
   useEffect(() => {
     length.current = value.length;
@@ -22,7 +21,7 @@ export function SheetEditor({ title, subtitle, value, onChange, onMove, onDone }
   useEffect(() => {
     const timer = setTimeout(() => input.current?.setSelection(0, length.current), 40);
     return () => clearTimeout(timer);
-  }, [key]);
+  }, [cell]);
   return (
     <View style={[styles.bar, { borderColor: theme.border, backgroundColor: theme.backgroundElement }]}>
       <View style={styles.label}>
