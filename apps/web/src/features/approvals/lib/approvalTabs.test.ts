@@ -18,7 +18,7 @@ describe('approvalTabsFor', () => {
   });
   it('gives HR the same tabs as Admin: HR decides every kind', () => {
     expect(approvalTabsFor('HR')).toEqual(approvalTabsFor('ADMIN'));
-    expect(approvalTabsFor('HR')).toHaveLength(9);
+    expect(approvalTabsFor('HR')).toHaveLength(10);
   });
 });
 

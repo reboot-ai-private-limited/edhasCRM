@@ -1,3 +1,4 @@
+import type { DoctorSalesHistoryDto, DoctorSalesReportDto } from '@edhas/contracts';
 import type { CallPerformanceReportDto, MissedDoctorDto } from '@edhas/contracts';
 import type { SalesByDistributorDto, SalesByEmployeeDto, SalesByProductDto, OrdersReportDto, ReportOrderDetailDto, SalesStatementDto, SalesYearReportDto, StockReportDto, TaDaDaysDto, TaDaYearReportDto, DcrCoverageDto, DcrYearReportDto, SalaryYearReportDto, SalesDashboardDto, EmployeeSalesReportDto, DoctorVisitsReportDto } from '@edhas/contracts';
 import { request, requestFile } from '../client';
@@ -41,6 +42,9 @@ export const reportsApi = {
   /** Admin, the employee, or their manager: targets, primary and secondary by product over a run of months. */
   employeeSales: (token: string, query: EmployeeSalesQuery, signal?: AbortSignal) => request<EmployeeSalesReportDto>('/reports/employee-sales', { token, query: { ...query }, signal }),
   /** Admin, or a manager over their downline: the field force over a date range, one page of employees plus the totals of all of them. */
+  doctorSales: (token: string, query: { month: string }, signal?: AbortSignal) => request<DoctorSalesReportDto>('/reports/doctor-sales', { token, query: { ...query }, signal }),
+  doctorSalesSheet: (token: string, query: { month: string; userId?: string | undefined }, signal?: AbortSignal) => requestFile('/reports/doctor-sales-sheet', { token, query: { ...query }, signal }),
+  doctorSalesHistory: (token: string, doctorId: string, query: { month: string }, signal?: AbortSignal) => request<DoctorSalesHistoryDto>(`/reports/doctor-sales-history/${doctorId}`, { token, query: { ...query }, signal }),
   /** One employee's Secondary Sales performance sheet (Excel) for a financial year (the start year; the current one when left out). */
   secondarySheet: (token: string, query: { userId: string; year?: number | undefined }, signal?: AbortSignal) => requestFile('/reports/secondary-sheet', { token, query: { ...query }, signal }),
   /** One employee's approved Tour Plan (Excel) for a month, a row for every day: the same file the phone downloads. */

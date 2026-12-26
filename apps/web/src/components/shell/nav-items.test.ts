@@ -132,7 +132,7 @@ describe('navGroupsFor', () => {
     const groups = navGroupsFor('ACCOUNTANT');
     expect(groups.map((g) => g.group)).toEqual(['Home', 'HR', 'Sales & Distribution', 'Payouts', 'Reports', 'Master data']);
     expect(groups.find((g) => g.group === 'Sales & Distribution')?.items.map((i) => i.href)).toEqual(['/reports/sales-dashboard', '/orders', '/invoices', '/distributors']);
-    expect(groups.find((g) => g.group === 'Reports')?.items.map((i) => i.href)).toEqual(['/reports/sales']); // the sales report is open to the Accountant and HR from 2026-11-03
+    expect(groups.find((g) => g.group === 'Reports')?.items.map((i) => i.href)).toEqual(['/reports/sales', '/reports/doctor-sales']); // the sales report is open to the Accountant and HR from 2026-11-03
     expect(groups.find((g) => g.group === 'Master data')?.items.map((i) => i.href)).toEqual(['/doctor-services', '/sample-requests', '/doctor-gifts']); // Accounts marks sample and LBL requests done (2026-11)
     expect(groups.find((g) => g.group === 'Payouts')?.items.map((i) => i.href)).toEqual(['/expenses', '/expense-claims']);
     expect(groups.find((g) => g.group === 'HR')?.items.map((i) => i.href)).toEqual(['/attendance']);
@@ -212,10 +212,10 @@ describe('Invoices', () => {
 describe('Reports', () => {
   it('are for Admin, apart from the sales report (Accountant and HR) and Monthly work (HR) which others read too', () => {
     const admin = navGroupsFor('ADMIN').find((g) => g.group === 'Reports');
-    expect(admin?.items.map((i) => i.href)).toEqual(['/reports/sales', '/reports/secondary', '/reports/secondary-sales', '/reports/monthly-work', '/reports/stock', '/reports/dcr',
+    expect(admin?.items.map((i) => i.href)).toEqual(['/reports/sales', '/reports/secondary', '/reports/secondary-sales', '/reports/doctor-sales', '/reports/monthly-work', '/reports/stock', '/reports/dcr',
       '/reports/doctor-visits', '/reports/call-performance', '/reports/ta-da', '/reports/salary']);
-    expect(navGroupsFor('HR').find((g) => g.group === 'Reports')?.items.map((i) => i.href)).toEqual(['/reports/sales', '/reports/secondary-sales', '/reports/monthly-work']);
-    expect(navGroupsFor('ACCOUNTANT').find((g) => g.group === 'Reports')?.items.map((i) => i.href)).toEqual(['/reports/sales']);
+    expect(navGroupsFor('HR').find((g) => g.group === 'Reports')?.items.map((i) => i.href)).toEqual(['/reports/sales', '/reports/secondary-sales', '/reports/doctor-sales', '/reports/monthly-work']);
+    expect(navGroupsFor('ACCOUNTANT').find((g) => g.group === 'Reports')?.items.map((i) => i.href)).toEqual(['/reports/sales', '/reports/doctor-sales']);
     expect(isRouteBuilt('/reports/sales')).toBe(true);
     expect(isRouteBuilt('/reports/sales-dashboard')).toBe(true);
   });
