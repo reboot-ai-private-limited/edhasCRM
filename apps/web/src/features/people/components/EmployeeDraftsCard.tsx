@@ -35,7 +35,7 @@ export function EmployeeDraftsCard() {
                   Delete
                 </Button>
                 <Link
-                  href={`/employees/new?draft=${d.id}`}
+                  href={`/employees/new?draft=${d.id}${d.data.office ? '&kind=office' : ''}`}
                   className="inline-flex h-8 items-center rounded-md bg-accent px-3 text-[13px] font-medium text-accent-text hover:bg-accent-hover"
                 >
                   Continue

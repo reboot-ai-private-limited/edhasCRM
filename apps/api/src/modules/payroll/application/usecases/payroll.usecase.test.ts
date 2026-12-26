@@ -50,7 +50,7 @@ class FakeRuns implements PayrollRunRepositoryPort {
   }
 }
 
-type Emp = { role?: string; status?: 'active' | 'inactive'; ctc?: boolean; base?: number; joined?: Date | null; /** `YYYY-MM-DD`: deactivated with this last working day. */ left?: string; unpaid?: number; esi?: string | null; epf?: string | null; deductible?: number; /** Carry EPF and professional tax deduction lines, as a CTC from 2026-10-14 does. */ ded?: boolean };
+type Emp = { role?: string; status?: 'active' | 'inactive'; ctc?: boolean; base?: number; joined?: Date | null; /** `YYYY-MM-DD`: deactivated with this last working day. */ left?: string; unpaid?: number; esi?: string | null; epf?: string | null; deductible?: number; /** An office account on payroll. */ onPayroll?: boolean; /** Carry EPF and professional tax deduction lines, as a CTC from 2026-10-14 does. */ ded?: boolean };
 class World implements IdentityPort, HrPort, AttendancePort {
   emps = new Map<string, Emp>();
   add(id: string, e: Emp = {}) {
@@ -58,6 +58,9 @@ class World implements IdentityPort, HrPort, AttendancePort {
   }
   async listActiveFieldUserIds() {
     return [...this.emps].filter(([, e]) => (e.role ?? 'FIELD') === 'FIELD' && (e.status ?? 'active') === 'active').map(([id]) => id);
+  }
+  async listOfficePayrollUserIds(_month: string): Promise<string[]> {
+    return [...this.emps].filter(([, e]) => e.onPayroll).map(([id]) => id);
   }
   async listPayableFieldUserIds(month: string) {
     return [...this.emps]
@@ -73,7 +76,7 @@ class World implements IdentityPort, HrPort, AttendancePort {
   }
   async getEmploymentDetails(id: string) {
     const e = this.emps.get(id);
-    return e ? { dateOfJoining: e.joined ?? new Date('2024-01-01'), lastWorkingDay: e.left ?? null, esiNumber: e.esi ?? null, epfNumber: e.epf ?? null, designationName: 'MR', bankName: 'Canara Bank', bankAccountNumber: '11030331161' } : null;
+    return e ? { dateOfJoining: e.joined ?? new Date('2024-01-01'), lastWorkingDay: e.left ?? null, esiNumber: e.esi ?? null, epfNumber: e.epf ?? null, designationName: 'MR', bankName: 'Canara Bank', bankAccountNumber: '11030331161', onPayroll: e.onPayroll ?? false } : null;
   }
   ctcMonths: string[] = [];
   /** `base` is the monthly gross; the CTC also carries an employer EPF line that must not be paid out. */
@@ -316,7 +319,7 @@ describe('payroll', () => {
 
     beforeEach(() => {
       n = 0;
-      adjust = new AdjustPayrollUseCase(runs, clock(), () => `adj-${++n}`);
+      adjust = new AdjustPayrollUseCase(runs, clock(), world, () => `adj-${++n}`);
       pay = new PayPayrollUseCase(runs, clock());
       overview = new PayrollOverviewUseCase(runs, world, clock());
       // mr1: one unpaid leave day (the 6th) and one absent day (the 5th).
@@ -490,5 +493,37 @@ describe('payroll', () => {
     expect(after.epfMissing.map((p) => p.userId).sort()).toEqual(['mr1', 'mr2']);
     // A database not re-seeded yet has no such key: the seeded default applies.
     expect((await new PayrollWarningsUseCase(runs, world, { get: async (key: string) => { throw AppError.internal('INTERNAL', { reason: 'CONFIG_KEY_MISSING', key }); } }).execute('2026-10')).esiCeilingRupees).toBe(21_000);
+  });
+});
+
+describe('office accounts on payroll', () => {
+  const clock = () => new PayrollClock(config, () => new Date('2026-11-05T10:00:00+05:30'));
+  const setup = () => {
+    const runs = new FakeRuns();
+    const world = new World();
+    // Attendance would call every working day absent: an office account files no daily reports.
+    world.add('acc1', { role: 'ACCOUNTANT', onPayroll: true, deductible: 26, unpaid: 2 });
+    world.add('hr2', { role: 'HR', onPayroll: true });
+    world.add('adm', { role: 'ADMIN' });
+    const generate = new GeneratePayrollUseCase(runs, world, world, world, clock());
+    return { runs, world, generate, adjust: new AdjustPayrollUseCase(runs, clock(), world) };
+  };
+
+  it('pays the full month with nothing deducted by rule, and leaves out an account that is not on payroll', async () => {
+    const { generate } = setup();
+    const out = await generate.execute(acct, { month: '2026-10' });
+    expect(out.map((o) => o.userId).sort()).toEqual(['acc1', 'hr2']);
+    expect((out.find((o) => o.userId === 'acc1') as { run: PayrollRun }).run).toMatchObject({ absentDays: 0, unpaidLeaveDays: 0, days: [], netPayablePaise: 3_000_000 });
+    expect(await generate.execute(acct, { month: '2026-10', userIds: ['adm'] })).toMatchObject([{ outcome: 'skipped', reason: 'NOT_FIELD_EMPLOYEE' }]);
+  });
+
+  it('lets HR cut days from the Accountant\u2019s draft but not from an HR\u2019s, which only an Admin can', async () => {
+    const { generate, adjust } = setup();
+    const out = (await generate.execute(acct, { month: '2026-10' })) as Array<{ userId: string; run: PayrollRun }>;
+    const runOf = (id: string) => out.find((o) => o.userId === id)!.run.id;
+    const cut = { cutDays: 1, reason: 'Unpaid day' };
+    await expect(adjust.addAmount({ id: 'hr1', role: 'HR' }, runOf('acc1'), cut)).resolves.toMatchObject({ adjustmentPaise: -96_774 });
+    await expect(adjust.addAmount({ id: 'hr1', role: 'HR' }, runOf('hr2'), cut)).rejects.toMatchObject({ statusCode: 403 });
+    await expect(adjust.addAmount({ id: 'adm', role: 'ADMIN' }, runOf('hr2'), cut)).resolves.toMatchObject({ adjustmentPaise: -96_774 });
   });
 });

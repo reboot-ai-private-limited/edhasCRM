@@ -70,6 +70,6 @@ export function buildPayrollContainer(identity: IdentityPort, hr: HrPort, attend
           employerContributionPaise: proratePaise(r.ctcLines.filter((l) => l.kind === 'EMPLOYER_CONTRIBUTION').reduce((n, l) => n + l.amountPaise, 0), 1, 12),
         })),
       generate: (actor, input) => generate.execute(actor, input), finalize: (id, by) => finalize.execute(id, by), get: (id) => get.execute(id), list: (filter) => list.execute(filter), isMonthFinalized: (userId, month) => runs.isFinalized(userId, month) },
-    buildRouter: () => buildPayrollRouter(makePayrollControllers({ generate, finalize, get, list, mine, views, warnings: new PayrollWarningsUseCase(runs, identity, config), overview: new PayrollOverviewUseCase(runs, identity, clock), paidTotals: new PaidTotalsUseCase(runs), adjust: new AdjustPayrollUseCase(runs, clock), payRun: new PayPayrollUseCase(runs, clock) })),
+    buildRouter: () => buildPayrollRouter(makePayrollControllers({ generate, finalize, get, list, mine, views, warnings: new PayrollWarningsUseCase(runs, identity, config), overview: new PayrollOverviewUseCase(runs, identity, clock), paidTotals: new PaidTotalsUseCase(runs), adjust: new AdjustPayrollUseCase(runs, clock, identity), payRun: new PayPayrollUseCase(runs, clock) })),
   };
 }

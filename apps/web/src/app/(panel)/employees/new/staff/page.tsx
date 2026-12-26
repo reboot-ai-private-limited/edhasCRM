@@ -1,5 +1,6 @@
-import { EmployeeCreateScreen } from '@/features/people/components/EmployeeCreateScreen';
+import { redirect } from 'next/navigation';
 
+/** The old one-page form's address: office staff are now added through the same steps as field employees. */
 export default function NewStaffPage() {
-  return <EmployeeCreateScreen />;
+  redirect('/employees/new?kind=office');
 }

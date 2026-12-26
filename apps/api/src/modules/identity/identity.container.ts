@@ -10,6 +10,7 @@ import { CreateDesignationUseCase } from './application/usecases/createDesignati
 import { PromotionPlanner } from './application/usecases/promotionPlanner.js';
 import { ApplyDuePromotionsUseCase } from './application/usecases/applyDuePromotions.usecase.js';
 import { CancelPromotionUseCase, ListAllPromotionsUseCase, ListPromotionsUseCase, PreviewPromotionUseCase, SchedulePromotionUseCase } from './application/usecases/promotions.usecase.js';
+import { mayChangePay } from '@/shared/auth/payRights.js';
 import { AssignCtcUseCase } from './application/usecases/assignCtc.usecase.js';
 import { CreatePayComponentUseCase } from './application/usecases/createPayComponent.usecase.js';
 import { GetCtcForMonthUseCase } from './application/usecases/getCtcForMonth.usecase.js';
@@ -262,7 +263,7 @@ export function buildIdentityContainer(configProvider: ConfigProviderPort): Iden
     managerHistoryRepository,
     currentMonth,
   );
-  const listUsers = new ListUsersUseCase(userRepository, roleRepository, employeeProfileRepository);
+  const listUsers = new ListUsersUseCase(userRepository, roleRepository, employeeProfileRepository, ctcAssignmentRepository);
   const uploadUserDocument = new UploadUserDocumentUseCase(userRepository, employeeProfileRepository, documentStorage);
   const removeUserDocument = new RemoveUserDocumentUseCase(employeeProfileRepository, documentStorage);
   const blockUser = new BlockUserUseCase(userRepository, roleRepository, complianceBlockRepository, transactionRunner);
@@ -302,7 +303,7 @@ export function buildIdentityContainer(configProvider: ConfigProviderPort): Iden
   const seedDefaultPayComponents = new SeedDefaultPayComponentsUseCase(payComponentRepository);
   const ctcContext = new ConfigCtcContext(configProvider);
   const previewCtc = new PreviewCtcUseCase(payComponentRepository, ctcContext);
-  const assignCtc = new AssignCtcUseCase(userRepository, roleRepository, payComponentRepository, ctcAssignmentRepository, configProvider, ctcContext);
+  const assignCtc = new AssignCtcUseCase(userRepository, roleRepository, payComponentRepository, ctcAssignmentRepository, configProvider, ctcContext, employeeProfileRepository);
   const employeeDraftControllers = makeEmployeeDraftControllers({
     create: new CreateEmployeeDraftUseCase(employeeDraftRepository),
     list: new ListEmployeeDraftsUseCase(employeeDraftRepository),
@@ -339,7 +340,11 @@ export function buildIdentityContainer(configProvider: ConfigProviderPort): Iden
   });
   const listCtcHistory = new ListCtcHistoryUseCase(ctcAssignmentRepository);
   const getCtcForMonth = new GetCtcForMonthUseCase(ctcAssignmentRepository);
-  const reapplyCtc = new ReapplyCtcUseCase(payComponentRepository, ctcAssignmentRepository, ctcContext);
+  const reapplyCtc = new ReapplyCtcUseCase(payComponentRepository, ctcAssignmentRepository, ctcContext, async (userId, actorRole) => {
+    const user = await userRepository.findById(userId);
+    const role = user && (await roleRepository.findById(user.roleId));
+    return !!role && mayChangePay(actorRole, role.name);
+  });
 
   const promotionPlanner = new PromotionPlanner({
     users: userRepository,
@@ -466,8 +471,17 @@ export function buildIdentityContainer(configProvider: ConfigProviderPort): Iden
       listActiveFieldUserIds: () => userRepository.listActiveIdsByRole('FIELD'),
       listPayableFieldUserIds: async (month) => {
         const [active, leftIds] = await Promise.all([userRepository.listActiveIdsByRole('FIELD'), employeeProfileRepository.findUserIdsLeftOnOrAfter(`${month}-01`)]);
-        const leavers = (await userRepository.findByIds(leftIds)).filter((u) => u.status === 'inactive' && !u.isDemo).map((u) => u.id);
+        const fieldRole = await roleRepository.findByName('FIELD');
+        const leavers = (await userRepository.findByIds(leftIds)).filter((u) => u.status === 'inactive' && !u.isDemo && u.roleId === fieldRole?.id).map((u) => u.id);
         return [...new Set([...active, ...leavers])];
+      },
+      listOfficePayrollUserIds: async (month) => {
+        const [roles, activeUsers, leftIds] = await Promise.all([roleRepository.list(), userRepository.listActive(), employeeProfileRepository.findUserIdsLeftOnOrAfter(`${month}-01`)]);
+        const office = new Set(roles.filter((r) => r.name !== 'FIELD').map((r) => r.id));
+        const leavers = (await userRepository.findByIds(leftIds)).filter((u) => u.status === 'inactive');
+        const candidates = [...activeUsers, ...leavers].filter((u) => office.has(u.roleId) && !u.isDemo).map((u) => u.id);
+        const onPayroll = new Set((await employeeProfileRepository.findByUserIds(candidates)).filter((p) => p.onPayroll).map((p) => p.userId));
+        return [...new Set(candidates.filter((id) => onPayroll.has(id)))];
       },
       listActiveRecipients: async () => {
         const [users, roles] = await Promise.all([userRepository.listActive(), roleRepository.list()]);

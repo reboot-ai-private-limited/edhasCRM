@@ -63,6 +63,8 @@ export interface EmployeeProfileDoc {
   previousEmployment?: PreviousEmploymentDoc[];
   bankDetails: BankDetailsDoc | null;
   documents: UserDocumentDoc[];
+  onPayroll?: boolean;
+  jobTitle?: string | null;
   photo?: { url: string; publicId: string } | null;
 }
 
@@ -145,6 +147,8 @@ const employeeProfileSchema = new Schema<EmployeeProfileDoc>({
   previousEmployment: { type: [previousEmploymentSchema], default: [] },
   bankDetails: { type: bankDetailsSchema, default: null },
   documents: { type: [userDocumentSchema], default: [] },
+  onPayroll: { type: Boolean, default: false },
+  jobTitle: { type: String, default: null },
   photo: { type: new Schema({ url: { type: String, required: true }, publicId: { type: String, required: true } }, { _id: false }), default: null },
 });
 

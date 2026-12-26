@@ -73,6 +73,9 @@ const ALL: readonly RoleName[] = ['ADMIN', 'HR', 'ACCOUNTANT'];
 export const NAV_ITEMS: readonly NavItem[] = [
   { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard, group: 'Home', roles: ALL },
   { label: 'Approvals', href: '/approvals', icon: ClipboardCheck, group: 'Home', roles: ['ADMIN', 'HR'] },
+  // Each office person's own: the phone's equivalents for field staff.
+  { label: 'My payslips', href: '/my/payslips', icon: Wallet, group: 'Home', roles: ALL },
+  { label: 'My messages', href: '/my/messages', icon: Inbox, group: 'Home', roles: ALL },
 
   { label: 'Employees', href: '/employees', icon: Users, group: 'HR', roles: ['ADMIN', 'HR'] },
   { label: 'Organisation', href: '/organisation', icon: Network, group: 'HR', roles: ['ADMIN', 'HR'] },

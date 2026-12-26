@@ -27,8 +27,14 @@ export function CompensationStep({
   }, [form.ctc, previewError, onProblem]);
 
   return (
-    <StepFrame title="Pay grade and CTC">
-      <div className="mb-6 max-w-sm">
+    <StepFrame title={form.office ? 'Salary' : 'Pay grade and CTC'}>
+      {form.office ? (
+        <label className="mb-6 flex items-center gap-2 text-sm">
+          <input type="checkbox" className="size-4 accent-[var(--color-accent)]" checked={form.onPayroll} onChange={(e) => update({ onPayroll: e.target.checked })} />
+          On payroll (the company pays this person a salary)
+        </label>
+      ) : null}
+      {form.office ? null : <div className="mb-6 max-w-sm">
         <FormField label="Pay grade" htmlFor="c-grade" error={errors['payBandId']}>
           <Select
             id="c-grade"
@@ -41,8 +47,8 @@ export function CompensationStep({
             aria-invalid={errors['payBandId'] ? true : undefined}
           />
         </FormField>
-      </div>
-      <div className="space-y-6">
+      </div>}
+      {form.office && !form.onPayroll ? null : <div className="space-y-6">
         <CtcSummaryCard
           compact
           ctc={form.ctc}
@@ -63,7 +69,7 @@ export function CompensationStep({
             The CTC is optional here. Leave it empty to set it later from the employee's profile.
           </p>
         )}
-      </div>
+      </div>}
     </StepFrame>
   );
 }

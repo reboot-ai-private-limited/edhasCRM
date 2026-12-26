@@ -72,7 +72,7 @@ export class GeneratePayrollUseCase {
 
     await this.clock.assertMonthOpen(input.month);
     const single = input.userIds?.length === 1;
-    const ids = input.userIds ? [...new Set(input.userIds)] : await this.identity.listPayableFieldUserIds(input.month);
+    const ids = input.userIds ? [...new Set(input.userIds)] : [...(await this.identity.listPayableFieldUserIds(input.month)), ...(await this.identity.listOfficePayrollUserIds(input.month))];
     const results: GenerateOutcome[] = [];
     for (const userId of ids) {
       try {
@@ -99,14 +99,15 @@ export class GeneratePayrollUseCase {
   private async one(actor: Actor, month: string, userId: string): Promise<GenerateOutcome> {
     const user = await this.identity.findUserSummary(userId);
     if (!user) throw new PayrollRefusal(PAYROLL_CODES.userNotFound, 'No such employee.');
-    if (user.role !== 'FIELD') throw new PayrollRefusal(PAYROLL_CODES.notFieldEmployee, 'Payroll covers field employees only.');
     const employment = await this.identity.getEmploymentDetails(userId);
+    const office = user.role !== 'FIELD';
+    if (office && !employment?.onPayroll) throw new PayrollRefusal(PAYROLL_CODES.notFieldEmployee, 'Payroll covers field employees and office accounts that are on payroll.');
     // A leaver is still paid up to the month of their last working day (decision-log 2026-10-22); later months are not theirs.
     const lastWorkingDay = employment?.lastWorkingDay ?? null;
     if (user.status !== 'active' && !(user.status === 'inactive' && lastWorkingDay && lastWorkingDay >= `${month}-01`)) {
       throw new PayrollRefusal(
         PAYROLL_CODES.notFieldEmployee,
-        user.status === 'inactive' && lastWorkingDay ? `${user.name} left on ${lastWorkingDay}; salary can be run for months up to then.` : 'Payroll covers active field employees only.',
+        user.status === 'inactive' && lastWorkingDay ? `${user.name} left on ${lastWorkingDay}; salary can be run for months up to then.` : 'Payroll covers active employees only.',
       );
     }
     const ctc = await this.identity.getCtcForMonth(userId, month);
@@ -115,14 +116,15 @@ export class GeneratePayrollUseCase {
     const baseSalaryPaise = monthlyGrossPaise(ctc.lines);
     // A day is priced by the month's own length (decision-log 2026-11-02), frozen on the run.
     const payDays = payDaysOf(month);
-    const unpaidLeaveDays = await this.hr.getUnpaidLeaveDays(userId, month);
+    // Office staff file no daily reports or leave requests, so nothing is deducted by rule: HR takes unpaid days off the draft by hand.
+    const unpaidLeaveDays = office ? 0 : await this.hr.getUnpaidLeaveDays(userId, month);
     const deduction = leaveDeductionPaise(unpaidLeaveDays, baseSalaryPaise, payDays);
     // Working days with no report, leave or strike cost a day's pay too (decision-log 2026-10-06, K20); never more than a month with the leave.
-    const absentDays = chargeableAbsentDays(unpaidLeaveDays, (await this.attendance.countDeductibleDays(userId, month)).deductibleDays, payDays);
+    const absentDays = chargeableAbsentDays(unpaidLeaveDays, office ? 0 : (await this.attendance.countDeductibleDays(userId, month)).deductibleDays, payDays);
     const absentDeduction = absentDeductionPaise(absentDays, baseSalaryPaise, payDays);
     // The month day by day, as payroll saw it: what each day was and how much of it the rules charge. HR's changes to this draft (if it has any)
     // are kept through a regeneration and re-applied to the new figures.
-    const days = await this.dayRows(userId, month);
+    const days = office ? [] : await this.dayRows(userId, month);
     const adjustments = withIncentives((await this.runs.findByUserMonth(userId, month))?.adjustments ?? [], await this.incentiveLines(userId, month), actor, this.clock.now());
     // EPF, ESI and professional tax, on the full contract salary: leave and absent days do not reduce them. The net is brought to a whole rupee.
     const deductionLines = deductionLinesOf(ctc.lines);

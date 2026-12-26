@@ -77,6 +77,8 @@ export interface IdentityPublicContract {
    * month or later (decision-log 2026-10-22).
    */
   listPayableFieldUserIds(month: string): Promise<string[]>;
+  /** Office accounts that are on payroll: active, or left in this month or later. */
+  listOfficePayrollUserIds(month: string): Promise<string[]>;
   /** Every active user of any role, with the place a field employee sits in — who an Inbox message can reach. */
   listActiveRecipients(): Promise<Recipient[]>;
   /** Every active FIELD employee (never office staff), or only those among `onlyIds`, by name — a dashboard's rows. */

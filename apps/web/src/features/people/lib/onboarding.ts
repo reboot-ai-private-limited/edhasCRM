@@ -51,7 +51,15 @@ export interface ExperienceRow {
   endDate: string;
 }
 
+export type OfficeRole = 'ADMIN' | 'HR' | 'ACCOUNTANT';
+
 export interface WizardForm {
+  /** An office account: a role and a job title instead of designation, HQ, manager and pay grade. */
+  office: boolean;
+  officeRole: OfficeRole | '';
+  jobTitle: string;
+  email: string;
+  onPayroll: boolean;
   name: string;
   mobileNumber: string;
   alternateMobile: string;
@@ -95,6 +103,11 @@ export interface WizardForm {
 const EMPTY_ADDRESS: AddressForm = { line1: '', line2: '', district: '', state: '', pincode: '' };
 
 export const EMPTY_FORM: WizardForm = {
+  office: false,
+  officeRole: '',
+  jobTitle: '',
+  email: '',
+  onPayroll: false,
   name: '',
   mobileNumber: '',
   alternateMobile: '',
@@ -189,6 +202,9 @@ export interface RuleContext {
 }
 
 type Errors = Record<string, string>;
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const bankStarted = (f: WizardForm): boolean => [f.bankName, f.accountNumber, f.accountHolderName, f.ifsc, f.branchName].some((v) => v.trim() !== '');
 const put = (errors: Errors, key: string, message: string | undefined) => {
   if (message) errors[key] = message;
 };
@@ -306,6 +322,8 @@ export function stepErrors(step: StepKey, form: WizardForm, ctx: RuleContext): E
       });
       break;
     case 'bank':
+      // An office account that is not paid needs no bank details, unless some were typed.
+      if (form.office && !form.onPayroll && !bankStarted(form)) break;
       put(e, 'bankName', squash(form.bankName) ? undefined : 'Enter the bank name.');
       put(
         e,
@@ -329,6 +347,11 @@ export function stepErrors(step: StepKey, form: WizardForm, ctx: RuleContext): E
       put(e, 'branchName', squash(form.branchName) ? undefined : 'Enter the branch name.');
       break;
     case 'work':
+      if (form.office) {
+        put(e, 'officeRole', form.officeRole ? undefined : 'Choose a role.');
+        put(e, 'email', !form.email.trim() || EMAIL.test(form.email.trim()) ? undefined : 'Enter a valid email address.');
+        break;
+      }
       put(e, 'designationId', form.designationId ? undefined : 'Choose a designation.');
       Object.assign(
         e,
@@ -336,7 +359,8 @@ export function stepErrors(step: StepKey, form: WizardForm, ctx: RuleContext): E
       );
       break;
     case 'compensation':
-      put(e, 'payBandId', form.payBandId ? undefined : 'Choose a pay grade.');
+      if (form.office && !form.onPayroll) break;
+      if (!form.office) put(e, 'payBandId', form.payBandId ? undefined : 'Choose a pay grade.');
       if (form.ctc.trim())
         put(e, 'ctc', parseCtc(form.ctc) === null ? 'Enter the yearly CTC in rupees.' : undefined);
       Object.assign(e, buildStructure(form.structure, ctx.orgCodes ?? []).errors);
@@ -466,6 +490,14 @@ export function toDraftData(
       ...(IFSC.test(ifsc) && { ifsc }),
       ...some('branchName', text(form.branchName)),
     },
+    ...(form.office && {
+      office: {
+        ...(form.officeRole && { role: form.officeRole }),
+        ...some('jobTitle', text(form.jobTitle)),
+        ...(EMAIL.test(form.email.trim()) && { email: form.email.trim() }),
+        onPayroll: form.onPayroll,
+      },
+    }),
     work: {
       ...(form.designationId && { designationId: form.designationId }),
       ...(form.hqIds[0] && { hqId: form.hqIds[0] }),
@@ -498,6 +530,11 @@ const addressForm = (
 export function fromDraftData(data: EmployeeDraftDataDto): WizardForm {
   return {
     ...EMPTY_FORM,
+    office: Boolean(data.office),
+    officeRole: data.office?.role ?? '',
+    jobTitle: data.office?.jobTitle ?? '',
+    email: data.office?.email ?? '',
+    onPayroll: data.office?.onPayroll ?? false,
     name: data.personal?.name ?? '',
     mobileNumber: data.personal?.mobileNumber ?? '',
     alternateMobile: data.personal?.alternateMobile ?? '',

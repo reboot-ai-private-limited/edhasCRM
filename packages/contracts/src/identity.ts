@@ -28,7 +28,11 @@ export interface UserListItemDto {
   zoneId: string | null;
   status: UserListStatus;
   photoUrl?: string | null;
+  /** Office accounts only: what their salary still lacks, or that they have none. */
+  payFlags?: PayFlag[];
 }
+
+export type PayFlag = 'NOT_ON_PAYROLL' | 'CTC_NOT_SET' | 'BANK_MISSING';
 
 export const DESIGNATION_NAMES = ['MR', 'ASM', 'RSM', 'ZSM', 'NSM'] as const;
 export type DesignationName = (typeof DESIGNATION_NAMES)[number];
@@ -107,7 +111,7 @@ export interface UserDocumentDto {
 
 /**
  * `GET /identity/users/:id` — the only place personal and bank details are returned.
- * `profile` is null for a non-FIELD user, or a FIELD user whose onboarding has not started.
+ * `profile` is null until someone has filled in any of the details.
  */
 export interface UserDetailDto {
   id: string;
@@ -161,6 +165,9 @@ export interface UserDetailDto {
     bankDetails: UserBankDetailsDto | null;
     documents: UserDocumentDto[];
     photoUrl?: string | null;
+    /** Office accounts only. */
+    onPayroll?: boolean;
+    jobTitle?: string | null;
   } | null;
 }
 
@@ -193,6 +200,9 @@ export interface UpdateUserDto {
   designationId?: string;
   payBandId?: string;
   managerId?: string;
+  /** Office accounts only. */
+  onPayroll?: boolean;
+  jobTitle?: string | null;
 }
 
 /** One address of the onboarding wizard; every field optional while a draft is half-filled. Pincode is 6 digits. */
@@ -223,6 +233,8 @@ export interface EmployeeDraftDataDto {
     onProbation?: boolean;
     probationMonths?: number;
   };
+  /** Present: the draft is for an office account. */
+  office?: { role?: 'ADMIN' | 'HR' | 'ACCOUNTANT'; jobTitle?: string; email?: string; onPayroll?: boolean };
   address?: { present?: DraftAddressDto; permanent?: DraftAddressDto; permanentSameAsPresent?: boolean };
   qualifications?: Array<{ degree?: string; institute?: string; yearOfPassing?: number }>;
   experience?: Array<{ companyName?: string; joiningDate?: string; endDate?: string }>;

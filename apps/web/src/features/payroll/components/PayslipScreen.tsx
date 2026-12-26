@@ -71,7 +71,7 @@ function Amounts({ title, lines, totalLabel, total, emptyText }: { title: string
 }
 
 /** A salary slip for one run, laid out like the company's own: print it, or save it as a PDF from the print dialog. A draft says it is not final. */
-export function PayslipScreen({ id }: { id: string }) {
+export function PayslipScreen({ id, back = { href: `/payroll/${id}`, label: 'The run' } }: { id: string; back?: { href: string; label: string } }) {
   const query = usePayrollRun(id);
   const run = query.data;
   const slip = run ? payslipOf(run) : null;
@@ -91,8 +91,8 @@ export function PayslipScreen({ id }: { id: string }) {
   return (
     <>
       <div data-print-hide className="mb-4 flex items-center justify-between">
-        <Link href={`/payroll/${id}`} className="text-sm text-text-muted hover:text-accent hover:underline">
-          ← The run
+        <Link href={back.href} className="text-sm text-text-muted hover:text-accent hover:underline">
+          ← {back.label}
         </Link>
         <Button onClick={() => window.print()} disabled={!run}>
           Print or save as PDF

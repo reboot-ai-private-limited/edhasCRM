@@ -148,7 +148,7 @@ GET    /api/marketing/visuals  ADMIN,FIELD
 GET    /api/marketing/visuals/:id/delete-impact  ADMIN
 GET    /api/payroll  ACCOUNTANT,ADMIN,HR
 GET    /api/payroll/:id  ACCOUNTANT,ADMIN,HR
-GET    /api/payroll/me  FIELD
+GET    /api/payroll/me  ACCOUNTANT,ADMIN,FIELD,HR
 GET    /api/payroll/overview  ACCOUNTANT,ADMIN,HR
 GET    /api/payroll/paid-totals  ACCOUNTANT,ADMIN
 GET    /api/payroll/warnings  ACCOUNTANT,ADMIN,HR

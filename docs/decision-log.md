@@ -3420,3 +3420,11 @@ Someone already over the limit keeps everyone; they only can't take more. The em
 
 - Approving an MR's month is the only step; every manager above sees it in the live team total.
 - Team submit is refused and `canSubmit` is false, so older apps hide the button. Secondary Sales team reports are unchanged.
+
+## 2026-12-08: Office staff have profiles, a CTC and payroll
+
+- Office accounts (Admin, HR, Accountant) have an "On payroll" switch, off for every existing account. They are added through the same steps as field staff, without HQ, manager or pay grade (Admin only).
+- Payroll pays them the full month: they file no daily reports, so nothing is deducted by rule. HR takes unpaid days off the draft by hand.
+- Pay rights: Admin changes anyone's. HR changes field staff and the Accountant, never their own, another HR's or an Admin's (CTC, On payroll, bank, draft adjustments).
+- Only an Admin changes an office account's email (reset codes go there). Field staff emails stay editable by HR.
+- `GET /payroll/me` is open to every role; the web has "My payslips" and "My messages". The field app is unchanged.

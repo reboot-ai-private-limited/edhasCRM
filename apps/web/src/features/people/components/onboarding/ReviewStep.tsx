@@ -7,6 +7,7 @@ import { useDesignations, usePayBands } from '../../hooks/useMasterData';
 import { useUser } from '../../hooks/useUsers';
 import { parseCtc } from '../../lib/ctc';
 import { DESIGNATION_LABEL } from '../../lib/masterData';
+import { ROLE_LABEL } from '../../lib/user';
 import { STEPS, effectivePermanent, isTopDesignation, type AddressForm, type StepKey } from '../../lib/onboarding';
 import { StepFrame, type StepProps } from './StepFrame';
 
@@ -117,6 +118,13 @@ export function ReviewStep({ form, problems, onEdit }: Pick<StepProps, 'form'> &
             ['IFSC', form.ifsc],
           ]}
         />
+        {form.office ? (
+          <>
+            <Section title="Role" step="work" onEdit={onEdit} rows={[['Role', form.officeRole ? ROLE_LABEL[form.officeRole] : undefined], ['Job title', form.jobTitle], ['Email', form.email]]} />
+            <Section title="Pay" step="compensation" onEdit={onEdit} rows={[['On payroll', form.onPayroll ? 'Yes' : 'No'], ['CTC per year', !form.onPayroll || ctc === null ? undefined : formatMoney(ctc)]]} />
+          </>
+        ) : (
+        <>
         <Section
           title="Work"
           step="work"
@@ -137,6 +145,8 @@ export function ReviewStep({ form, problems, onEdit }: Pick<StepProps, 'form'> &
             ['CTC per year', ctc === null ? undefined : formatMoney(ctc)],
           ]}
         />
+        </>
+        )}
       </div>
     </StepFrame>
   );

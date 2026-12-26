@@ -63,7 +63,7 @@ function kit() {
 async function seeded() {
   const k = kit();
   await new SeedDefaultPayComponentsUseCase(k.componentRepo as never).execute();
-  const useCase = new AssignCtcUseCase(k.users as never, k.roles as never, k.componentRepo as never, k.assignmentRepo as never, k.config as never, ctcContext);
+  const useCase = new AssignCtcUseCase(k.users as never, k.roles as never, k.componentRepo as never, k.assignmentRepo as never, k.config as never, ctcContext, { findByUserId: async () => null });
   const assign = { execute: async (...args: Parameters<typeof useCase.execute>) => (await useCase.execute(...args)).assignment };
   return { ...k, assign, useCase };
 }
@@ -136,44 +136,49 @@ describe('CTC preview', () => {
 describe('assigning a CTC', () => {
   it('saves a frozen breakdown for a field employee', async () => {
     const { assign, saved } = await seeded();
-    const a = await assign.execute('field1', { ctcAnnualPaise: CTC, effectiveFrom: '2026-10' }, 'hr1');
+    const a = await assign.execute('field1', { ctcAnnualPaise: CTC, effectiveFrom: '2026-10' }, { id: 'hr1', role: 'HR' });
     expect(earned(a.lines)).toBe(CTC);
     expect(saved).toHaveLength(1);
   });
 
-  it('is only for field employees and known users', async () => {
+  it('is for field employees, office accounts on payroll, and known users', async () => {
     const { assign } = await seeded();
-    await expect(assign.execute('admin1', { ctcAnnualPaise: CTC, effectiveFrom: '2026-10' }, 'hr1')).rejects.toMatchObject({ statusCode: 400 });
-    await expect(assign.execute('ghost', { ctcAnnualPaise: CTC, effectiveFrom: '2026-10' }, 'hr1')).rejects.toMatchObject({ statusCode: 404 });
+    await expect(assign.execute('admin1', { ctcAnnualPaise: CTC, effectiveFrom: '2026-10' }, { id: 'a1', role: 'ADMIN' })).rejects.toMatchObject({ statusCode: 400 });
+    await expect(assign.execute('ghost', { ctcAnnualPaise: CTC, effectiveFrom: '2026-10' }, { id: 'a1', role: 'ADMIN' })).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  it('keeps an Admin\u2019s pay out of HR\u2019s reach', async () => {
+    const { assign } = await seeded();
+    await expect(assign.execute('admin1', { ctcAnnualPaise: CTC, effectiveFrom: '2026-10' }, { id: 'hr1', role: 'HR' })).rejects.toMatchObject({ statusCode: 403 });
   });
 
   it('does not tie the CTC to a grade: any CTC from the lowest monthly salary up is saved, whatever the grade', async () => {
     const { assign, saved } = await seeded();
-    for (const [i, ctc] of [120_000 * RUPEE, 144_000 * RUPEE, 900_000 * RUPEE].entries()) await assign.execute('field2', { ctcAnnualPaise: ctc, effectiveFrom: `2026-0${i + 1}` }, 'hr1');
+    for (const [i, ctc] of [120_000 * RUPEE, 144_000 * RUPEE, 900_000 * RUPEE].entries()) await assign.execute('field2', { ctcAnnualPaise: ctc, effectiveFrom: `2026-0${i + 1}` }, { id: 'hr1', role: 'HR' });
     expect(saved).toHaveLength(3);
   });
 
   it('saves a CTC under the first professional tax slab, with no professional tax', async () => {
     const { assign, saved } = await seeded();
-    await assign.execute('field1', { ctcAnnualPaise: 119_999 * RUPEE, effectiveFrom: '2026-10' }, 'hr1');
+    await assign.execute('field1', { ctcAnnualPaise: 119_999 * RUPEE, effectiveFrom: '2026-10' }, { id: 'hr1', role: 'HR' });
     expect(saved).toHaveLength(1);
   });
 
   it('warns, never refuses, when the CTC is more than the set percent above the previous one', async () => {
     const { useCase, saved } = await seeded();
-    const first = await useCase.execute('field1', { ctcAnnualPaise: 150_000 * RUPEE, effectiveFrom: '2026-04' }, 'hr1');
+    const first = await useCase.execute('field1', { ctcAnnualPaise: 150_000 * RUPEE, effectiveFrom: '2026-04' }, { id: 'hr1', role: 'HR' });
     expect(first.warning).toBeNull();
-    expect((await useCase.execute('field1', { ctcAnnualPaise: 200_000 * RUPEE, effectiveFrom: '2026-07' }, 'hr1')).warning).toBeNull();
-    const jump = await useCase.execute('field1', { ctcAnnualPaise: 1_500_000 * RUPEE, effectiveFrom: '2026-10' }, 'hr1');
+    expect((await useCase.execute('field1', { ctcAnnualPaise: 200_000 * RUPEE, effectiveFrom: '2026-07' }, { id: 'hr1', role: 'HR' })).warning).toBeNull();
+    const jump = await useCase.execute('field1', { ctcAnnualPaise: 1_500_000 * RUPEE, effectiveFrom: '2026-10' }, { id: 'hr1', role: 'HR' });
     expect(jump.warning).toMatch(/more than 50%/);
     expect(saved).toHaveLength(3);
   });
 
   it('appends revisions; a month resolves to the latest one in force, and a later formula edit does not touch saved ones', async () => {
     const { assign, saved, components, componentRepo } = await seeded();
-    await assign.execute('field1', { ctcAnnualPaise: CTC, effectiveFrom: '2026-04' }, 'hr1');
-    await assign.execute('field1', { ctcAnnualPaise: 180_000 * RUPEE, effectiveFrom: '2026-10' }, 'hr1');
-    await assign.execute('field1', { ctcAnnualPaise: 200_000 * RUPEE, effectiveFrom: '2026-10', reason: 'correction' }, 'hr1');
+    await assign.execute('field1', { ctcAnnualPaise: CTC, effectiveFrom: '2026-04' }, { id: 'hr1', role: 'HR' });
+    await assign.execute('field1', { ctcAnnualPaise: 180_000 * RUPEE, effectiveFrom: '2026-10' }, { id: 'hr1', role: 'HR' });
+    await assign.execute('field1', { ctcAnnualPaise: 200_000 * RUPEE, effectiveFrom: '2026-10', reason: 'correction' }, { id: 'hr1', role: 'HR' });
     const get = new GetCtcForMonthUseCase(componentRepoAssignments(saved));
     expect(await get.execute('field1', '2026-03')).toBeNull();
     expect((await get.execute('field1', '2026-09'))!.ctcAnnualPaise).toBe(CTC);
@@ -197,7 +202,7 @@ function componentRepoAssignments(saved: CtcAssignment[]) {
 describe('re-applying the formula', () => {
   it('creates new revisions on the current formula, keeping each employee\'s overrides', async () => {
     const { assign, saved, components, componentRepo, assignmentRepo } = await seeded();
-    await assign.execute('field1', { ctcAnnualPaise: CTC, effectiveFrom: '2026-04', overrides: { MEDICAL: 6_000 * RUPEE } }, 'hr1');
+    await assign.execute('field1', { ctcAnnualPaise: CTC, effectiveFrom: '2026-04', overrides: { MEDICAL: 6_000 * RUPEE } }, { id: 'hr1', role: 'HR' });
     await new UpdatePayComponentUseCase(componentRepo as never).execute(components.find((c) => c.code === 'BASIC')!.id, { rule: { type: 'PERCENT_OF_CTC', basisPoints: 3500 } });
     const out = await new ReapplyCtcUseCase(componentRepo as never, assignmentRepo as never, ctcContext).execute({ effectiveFrom: '2026-11' }, 'hr1');
     expect(out).toEqual([expect.objectContaining({ userId: 'field1', outcome: 'revised' })]);
@@ -209,7 +214,7 @@ describe('re-applying the formula', () => {
 
   it('skips one employee without failing the rest', async () => {
     const { assign, saved, componentRepo, assignmentRepo } = await seeded();
-    await assign.execute('field1', { ctcAnnualPaise: CTC, effectiveFrom: '2026-04' }, 'hr1');
+    await assign.execute('field1', { ctcAnnualPaise: CTC, effectiveFrom: '2026-04' }, { id: 'hr1', role: 'HR' });
     saved.push({ ...saved[0]!, id: 'x', userId: 'field2', overrides: { GONE: 1 } });
     const out = await new ReapplyCtcUseCase(componentRepo as never, assignmentRepo as never, ctcContext).execute({ effectiveFrom: '2026-11' }, 'hr1');
     expect(out.map((o) => o.outcome).sort()).toEqual(['revised', 'skipped']);
@@ -258,7 +263,7 @@ describe("an employee's own structure", () => {
     await assign.execute(
       'field1',
       { ctcAnnualPaise: CTC, effectiveFrom: '2026-04', structure: own },
-      'hr1',
+      { id: 'hr1', role: 'HR' },
     );
     expect(saved[0]!.structure).toEqual(own);
 
@@ -282,7 +287,7 @@ describe("an employee's own structure", () => {
     const a = await assign.execute(
       'field1',
       { ctcAnnualPaise: CTC, effectiveFrom: '2026-10' },
-      'hr1',
+      { id: 'hr1', role: 'HR' },
     );
     expect(a.structure).toEqual({ ruleOverrides: {}, removed: [], extras: [] });
   });

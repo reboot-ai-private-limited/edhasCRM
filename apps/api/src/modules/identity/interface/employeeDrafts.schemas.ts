@@ -41,6 +41,14 @@ export const draftDataSchema = z
         permanentSameAsPresent: z.boolean().optional(),
       })
       .optional(),
+    office: z
+      .object({
+        role: z.enum(['ADMIN', 'HR', 'ACCOUNTANT']).optional(),
+        jobTitle: z.string().trim().min(1).max(100).optional(),
+        email: z.string().trim().toLowerCase().email('Enter a valid email address.').optional(),
+        onPayroll: z.boolean().optional(),
+      })
+      .optional(),
     qualifications: z
       .array(
         z.object({

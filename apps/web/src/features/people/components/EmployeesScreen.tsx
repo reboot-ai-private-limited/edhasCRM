@@ -3,6 +3,7 @@
 import type { UserListItemDto, UserListStatus } from '@edhas/contracts';
 import { Plus } from 'lucide-react';
 import Link from 'next/link';
+import { PAY_FLAG_LABEL, PAY_FLAG_TONE } from '../lib/payFlags';
 import { useRouter } from 'next/navigation';
 import { useSession } from '@/lib/auth/SessionProvider';
 import { Badge } from '@/components/ui/Badge';
@@ -143,7 +144,14 @@ export function EmployeesScreen() {
     {
       key: 'status',
       header: 'Status',
-      render: (u) => <Badge tone={STATUS_TONE[u.status]}>{STATUS_LABEL[u.status]}</Badge>,
+      render: (u) => (
+        <div className="flex flex-wrap items-center gap-1">
+          <Badge tone={STATUS_TONE[u.status]}>{STATUS_LABEL[u.status]}</Badge>
+          {(u.payFlags ?? []).map((f) => (
+            <Badge key={f} tone={PAY_FLAG_TONE[f]}>{PAY_FLAG_LABEL[f]}</Badge>
+          ))}
+        </div>
+      ),
     },
   ];
 
@@ -156,7 +164,7 @@ export function EmployeesScreen() {
             {me?.role === 'ADMIN' ? (
               <Button
                 variant="secondary"
-                onClick={() => router.push('/employees/new/staff')}
+                onClick={() => router.push('/employees/new?kind=office')}
                 disabled={readOnly}
               >
                 Add office staff

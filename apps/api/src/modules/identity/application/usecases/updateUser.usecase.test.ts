@@ -45,7 +45,7 @@ const profile = (userId: string, managerId: string | null, extra: Partial<Employ
 });
 
 /** `chain` maps a user to their manager: `{ a: 'b', b: 'c' }` is a → b → c. */
-function build(chain: Record<string, string | null>, extra: Record<string, Partial<EmployeeProfile>> = {}) {
+function build(chain: Record<string, string | null>, extra: Record<string, Partial<EmployeeProfile>> = {}, roleName: RoleName = 'FIELD') {
   const ids = new Set([...Object.keys(chain), ...Object.values(chain).filter((v): v is string => v !== null)]);
   const profiles = new Map(Object.entries(chain).map(([id, mgr]) => [id, profile(id, mgr, extra[id])]));
   const writes: Array<{ userId: string; input: Partial<EmployeeProfile> }> = [];
@@ -61,7 +61,7 @@ function build(chain: Record<string, string | null>, extra: Record<string, Parti
         return next;
       },
     } as never,
-    { findById: async () => ({ id: 'role-field', name: 'FIELD' as RoleName }) } as never,
+    { findById: async () => ({ id: 'role-field', name: roleName }) } as never,
     {
       findById: async (id: string) => {
         const level = { 'des-1': 1, 'des-2': 2, 'des-3': 3, 'des-top': 5 }[id];
@@ -317,5 +317,21 @@ describe('UpdateUserUseCase — the email (where password reset codes go)', () =
     await useCase.execute('a', { email: 'asha@example.com' });
     await useCase.execute('a', { basicDetails: { name: 'Asha' } });
     expect(users.get('a')!.email).toBe('asha@example.com');
+  });
+});
+
+describe('an office account\u2019s email', () => {
+  it.each(['ADMIN', 'HR', 'ACCOUNTANT'] as const)('of an %s is changed by an Admin only', async (role) => {
+    const { useCase, users } = build({ a: null }, {}, role);
+    await expect(useCase.execute('a', { email: 'new@example.com' }, { role: 'HR' })).rejects.toMatchObject({ statusCode: 403 });
+    expect(users.get('a')!.email).toBeNull();
+    await useCase.execute('a', { email: 'new@example.com' }, { role: 'ADMIN' });
+    expect(users.get('a')!.email).toBe('new@example.com');
+  });
+
+  it('leaves a field employee\u2019s email editable by HR', async () => {
+    const { useCase, users } = build({ a: null });
+    await useCase.execute('a', { email: 'mr@example.com' }, { role: 'HR' });
+    expect(users.get('a')!.email).toBe('mr@example.com');
   });
 });

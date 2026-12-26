@@ -1,3 +1,4 @@
+import { PAY_RIGHTS_MESSAGE } from '@/shared/auth/payRights.js';
 import { computeStructuredBreakdown } from '../../domain/ctcBreakdown.js';
 import type { CtcAssignmentRepositoryPort } from '../../domain/ctcAssignment.repository.port.js';
 import type { PayComponentRepositoryPort } from '../../domain/payComponent.repository.port.js';
@@ -19,14 +20,20 @@ export class ReapplyCtcUseCase {
     private readonly components: PayComponentRepositoryPort,
     private readonly assignments: CtcAssignmentRepositoryPort,
     private readonly context: CtcContextPort,
+    /** Whether a caller of this role may change this employee's pay. */
+    private readonly mayChange: (userId: string, actorRole: string) => Promise<boolean> = async () => true,
   ) {}
 
-  async execute(input: { effectiveFrom: string; reason?: string | null; userIds?: string[] }, createdBy: string): Promise<ReapplyOutcome[]> {
+  async execute(input: { effectiveFrom: string; reason?: string | null; userIds?: string[] }, createdBy: string, actorRole?: string): Promise<ReapplyOutcome[]> {
     const formula = await this.components.list();
     const ctx = await this.context.read();
     const userIds = input.userIds ?? (await this.assignments.listUserIds());
     const outcomes: ReapplyOutcome[] = [];
     for (const userId of userIds) {
+      if (actorRole !== undefined && !(await this.mayChange(userId, actorRole))) {
+        outcomes.push({ userId, outcome: 'skipped', message: PAY_RIGHTS_MESSAGE });
+        continue;
+      }
       const latest = await this.assignments.findEffective(userId, FAR_FUTURE);
       if (!latest) {
         outcomes.push({ userId, outcome: 'skipped', message: 'No CTC assigned yet.' });
