@@ -141,7 +141,7 @@ import {
 } from './interface/users.controller.js';
 import { buildUsersRouter } from './interface/users.route.js';
 import { ReassignManagerUseCase } from './application/usecases/reassignManager.usecase.js';
-import { revokeAccessTokens } from '@/shared/http/accessRevocations.js';
+import { revokeAccessTokens, revokeDeviceAccess } from '@/shared/http/accessRevocations.js';
 import { DeactivateEmployeeUseCase } from './application/usecases/deactivateEmployee.usecase.js';
 import type { OffboardingPort } from './domain/offboarding.port.js';
 import { ConfirmPasswordResetUseCase, RequestPasswordResetUseCase } from './application/usecases/passwordReset.usecase.js';
@@ -543,7 +543,9 @@ export function buildIdentityContainer(configProvider: ConfigProviderPort): Iden
       const since = new Date(Date.now() - env.JWT_ACCESS_TOKEN_TTL_SECONDS * 1000);
       const recent = await userRepository.listDeactivatedSince(since);
       for (const u of recent) revokeAccessTokens(u.id, u.deactivatedAt);
-      return recent.length;
+      const forced = (await userSessionRepository.listForcedOutSince?.(since)) ?? [];
+      for (const s of forced) revokeDeviceAccess(s.userId, s.deviceId, s.revokedAt);
+      return recent.length + forced.length;
     },
     bindHqAssigner: (assign) => {
       hqAssigner = assign;

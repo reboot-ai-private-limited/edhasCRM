@@ -1,3 +1,4 @@
+import { revokeDeviceAccess } from '@/shared/http/accessRevocations.js';
 import type { TransactionRunnerPort } from '@/shared/db/transaction.port.js';
 import type { UserDeviceRepositoryPort } from '../../domain/userDevice.repository.port.js';
 import type { UserSessionRepositoryPort } from '../../domain/userSession.repository.port.js';
@@ -17,5 +18,6 @@ export class RemoveDeviceUseCase {
       await this.userDeviceRepository.setStatus(device.id, { status: 'REMOVED', decidedBy: adminId }, ctx);
       await this.userSessionRepository.revokeActiveForDevice(userId, device.deviceId, 'ADMIN', ctx);
     });
+    revokeDeviceAccess(userId, device.deviceId);
   }
 }

@@ -1,3 +1,4 @@
+import { revokeAccessTokens } from '@/shared/http/accessRevocations.js';
 import { AppError } from '@/shared/errors/AppError.js';
 import type { PasswordHasherPort } from '../../domain/passwordHasher.port.js';
 import type { UserRepositoryPort } from '../../domain/user.repository.port.js';
@@ -16,5 +17,6 @@ export class ResetPasswordUseCase {
     const passwordHash = await this.passwordHasher.hash(newPassword);
     await this.userRepository.update(userId, { passwordHash });
     await this.userSessionRepository.revokeAllForUser(userId, 'PASSWORD_RESET');
+    revokeAccessTokens(userId);
   }
 }

@@ -76,6 +76,7 @@ export class RefreshSessionUseCase {
       sub: user.id,
       role: role.name,
       employeeCode: user.employeeCode,
+      did: session.deviceId,
     });
 
     return { accessToken, refreshToken: newRefreshToken, expiresIn: this.opts.accessTokenTtlSeconds };

@@ -3337,3 +3337,9 @@ Someone already over the limit keeps everyone; they only can't take more. The em
 - The fixed 50 is now the setting `MR_PLAN_DOCTORS_MAX` (default 0 = no limit). Re-run the config seed so it shows in System settings.
 - Dr/Chemist Call, follow-ups and the Daily Plan doctor picker pull the lists when opened, so a just-approved chemist or doctor is there.
 - Follow-up rows show the same location badge as calls (the location rule itself is unchanged).
+
+## 2026-12-08: signed-out phones are refused at once; refused records all show in Summary
+
+- Access tokens carry the device id (`did`). Logging out or removing a device, ending all sessions, a password reset or account deletion refuses the old token on its next request (kept in memory, re-filled on restart). The phone also checks when it returns to the front.
+- Summary lists every refused record (any day or kind) under "Not accepted", matching Home's count.
+- Home's visuals banner has square corners and light motion; motion is off with "Reduce motion".

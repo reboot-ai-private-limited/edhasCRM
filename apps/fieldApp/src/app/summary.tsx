@@ -18,7 +18,7 @@ import { isFieldDay, needsDayNote, workingTypeLabel } from '@/lib/planning';
 import { useCallDoctors } from '@/hooks/use-call-doctors';
 import { useDayGate } from '@/hooks/use-day-gate';
 import { useReportSent } from '@/hooks/use-report-sent';
-import { DAY_KINDS, finalSubmit, NOT_ASSIGNED_REFUSALS, prettyDay, REMOVABLE_REFUSALS, useOnline, useRecords, type OutboxRecord, type SyncKind } from '@/offline';
+import { DAY_KINDS, finalSubmit, NOT_ASSIGNED_REFUSALS, prettyDay, REMOVABLE_REFUSALS, removeRecord, useOnline, useRecords, type OutboxRecord, type SyncKind } from '@/offline';
 import { useCachedSource } from '@/offline/cache';
 import { addDays, businessToday, monthOf } from '@/offline/day';
 import type { ConfigSnapshot, DoctorServiceType, FieldActivitySnapshot, FieldMasterDataSnapshot, PlanningSnapshot } from '@/types/sync';
@@ -28,6 +28,27 @@ const STATUS_TEXT: Record<OutboxRecord['status'], string> = {
   QUEUED: 'Waiting to send',
   SYNCED: 'Sent',
   FAILED: 'Not accepted',
+};
+
+const KIND_LABEL: Record<SyncKind, string> = {
+  NEW_DOCTOR: 'New doctor',
+  NEW_CHEMIST: 'New chemist',
+  DCR_SUBMIT: 'Daily report',
+  DOCTOR_CALL: 'Doctor call',
+  CHEMIST_CALL: 'Chemist call',
+  DOCTOR_FOLLOWUP: 'Doctor follow-up',
+  CHEMIST_FOLLOWUP: 'Chemist follow-up',
+  EXPENSE: 'Expense',
+  DOCTOR_SERVICE: 'Doctor service',
+  GIFT_DONE: 'Gift given',
+  MONTHLY_STOCK: 'Monthly stock',
+  ORDER: 'Order',
+};
+const ALL_KINDS = Object.keys(KIND_LABEL) as SyncKind[];
+/** The day a record is about, or when it was made. */
+const dayOfRecord = (r: OutboxRecord) => {
+  const p = r.payload as { reportDate?: string; orderDate?: string };
+  return p.reportDate ?? p.orderDate ?? r.clientCreatedAt.slice(0, 10);
 };
 
 const EXPENSE_LABEL: Record<string, string> = { TRAVEL: 'Travel', MEAL: 'Meal', MISC: 'Other' };
@@ -126,6 +147,11 @@ export default function SummaryScreen() {
   const showSent = dcr !== null && dcr.status !== 'DRAFT' && dcr.status !== 'REJECTED';
 
   const failed = dayRecords.filter((r) => r.status === 'FAILED');
+  // Home counts every refused record, of any day and kind, so the ones that aren't today's report are listed here too (2026-12-08).
+  const { records: everything } = useRecords(ALL_KINDS);
+  const shownToday = new Set([...dayRecords, ...orders, ...services, ...gifts].map((r) => r.clientId));
+  const earlier = everything.filter((r) => !r.deleted && r.status === 'FAILED' && (showSent && online ? true : !shownToday.has(r.clientId)));
+  const toFix = everything.filter((r) => !r.deleted && r.status === 'FAILED').length;
 
   const plan = planning.data?.dailyPlans.find((p) => p.planDate === today) ?? null;
   const noteRequired = plan ? needsDayNote(plan.workingType) : false;
@@ -209,6 +235,22 @@ export default function SummaryScreen() {
       {!online ? <Notice tone="info">You’re offline. Your report is kept on this phone; Final Submission needs the internet.</Notice> : null}
       {msg ? <Notice tone={msg.tone}>{msg.text}</Notice> : null}
 
+      {earlier.length > 0 ? (
+        <CollapsibleSection icon={sym('exclamationmark.triangle', 'warning')} accent="red" title="Not accepted" count={earlier.length} alert={`${earlier.length} to fix`}>
+          {earlier.map((r) => (
+            <ThemedView key={r.clientId} style={[styles.row, { borderColor: Accents.red.border }]}>
+              <ThemedText type="smallBold">{`${KIND_LABEL[r.kind]} · ${prettyDay(dayOfRecord(r))}`}</ThemedText>
+              {r.errorMessage ? <ThemedText type="small" themeColor="danger">{r.errorMessage}</ThemedText> : null}
+              <PrimaryButton
+                label="Remove"
+                variant="text"
+                onPress={() => confirmRemove('record', () => void removeRecord(r.clientId).catch((err) => setMsg({ tone: 'danger', text: err instanceof Error ? err.message : 'Could not remove it.' })))}
+              />
+            </ThemedView>
+          ))}
+        </CollapsibleSection>
+      ) : null}
+
       {/* Once the day is sent (waiting or approved), show what the server holds — the same read-only detail the manager sees — not this
           phone's copy, which is empty after a reinstall or on another phone (2026-11-28). Sent back: the phone's records, to fix and resend. */}
       {showSent && online ? (
@@ -220,7 +262,7 @@ export default function SummaryScreen() {
             items={[
               { label: 'Calls', value: count(['DOCTOR_CALL', 'CHEMIST_CALL']), accent: 'blue' },
               { label: 'Follow-ups', value: count(['DOCTOR_FOLLOWUP', 'CHEMIST_FOLLOWUP']), accent: 'teal' },
-              { label: 'To fix', value: failed.length, accent: failed.length > 0 ? 'red' : 'slate' },
+              { label: 'To fix', value: toFix, accent: toFix > 0 ? 'red' : 'slate' },
             ]}
           />
 

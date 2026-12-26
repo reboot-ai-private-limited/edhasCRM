@@ -1,6 +1,6 @@
 import type { RequestHandler } from 'express';
 import { AppError } from '@/shared/errors/AppError.js';
-import { isAccessRevoked } from './accessRevocations.js';
+import { isTokenRevoked } from './accessRevocations.js';
 import { verifyAccessToken } from './jwt.util.js';
 
 /**
@@ -21,7 +21,7 @@ export function authenticate(): RequestHandler {
     }
 
     const payload = verifyAccessToken(token);
-    if (isAccessRevoked(payload.sub, payload.iat)) {
+    if (isTokenRevoked(payload)) {
       next(AppError.unauthenticated());
       return;
     }

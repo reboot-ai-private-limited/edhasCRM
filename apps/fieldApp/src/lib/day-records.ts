@@ -35,7 +35,7 @@ export async function removeDayRecord(record: OutboxRecord): Promise<void> {
 }
 
 /** The soft confirmation the docs ask for before a removal; `onRemove` runs only on Yes. */
-export function confirmRemove(what: 'call' | 'follow-up', onRemove: () => void) {
+export function confirmRemove(what: 'call' | 'follow-up' | 'record', onRemove: () => void) {
   Alert.alert(`Remove this ${what}?`, 'This cannot be undone.', [
     { text: 'Cancel', style: 'cancel' },
     { text: 'Remove', style: 'destructive', onPress: onRemove },
