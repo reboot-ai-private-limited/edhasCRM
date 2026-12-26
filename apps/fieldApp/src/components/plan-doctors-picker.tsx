@@ -49,7 +49,7 @@ export function PlanDoctorsPicker({ routeIds, toPlaceId, limitToRoutes, onlyIds,
   const { isManager, doctors: callDoctors, byId: callDoctorById } = useCallDoctors();
 
   const { pickRows, options } = useMemo(() => {
-    // Where the day goes decides its doctors: its To place, or for an older day its routes.
+    // Where the day works decides its doctors: its working place (To, or From on a day that ends back home), or for an older day its routes.
     const onDay = (d: { routeId: string; placeId?: string | undefined }) => (toPlaceId ? d.placeId === toPlaceId : routeIds.includes(d.routeId));
     const routeName = new Map((territory.data?.routes ?? []).map((r) => [r.id, r.name]));
     const doctors = master.data?.doctors ?? [];
@@ -127,7 +127,7 @@ export function PlanDoctorsPicker({ routeIds, toPlaceId, limitToRoutes, onlyIds,
       ) : null}
       {!isManager && (routeIds.length > 0 || toPlaceId) && pickRows.length === 0 && !readOnly ? (
         <ThemedText type="small" themeColor="textSecondary">
-          {master.loaded ? (toPlaceId ? 'No doctors are assigned to you at this place.' : 'No doctors are assigned to you on these routes.') : 'Loading your doctors…'}
+          {master.loaded ? (toPlaceId ? 'No doctors are assigned to you at the place this day works at.' : 'No doctors are assigned to you on these routes.') : 'Loading your doctors…'}
         </ThemedText>
       ) : null}
 

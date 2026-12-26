@@ -62,7 +62,7 @@ describe('editing a month', () => {
     const ctx = { routes: [out], edited: { '2026-10-02': day() }, offDates: ['2026-10-04'] };
     expect(dayProblem(day({ routeIds: [] }), '2026-10-01', ctx)).toMatch(/where the day starts/);
     // A From → To day (2026-11-26) needs both ends, and no trip.
-    expect(dayProblem(day({ routeIds: [], fromPlaceId: 'p1' }), '2026-10-01', ctx)).toMatch(/where the day goes/);
+    expect(dayProblem(day({ routeIds: [], fromPlaceId: 'p1' }), '2026-10-01', ctx)).toMatch(/where you work/);
     expect(dayProblem(day({ routeIds: [], fromPlaceId: 'p1', toPlaceId: 'p1' }), '2026-10-01', ctx)).toBeNull();
     expect(dayProblem(day({ routeIds: ['o1'], returnDate: '2026-10-03' }), '2026-10-01', ctx)).toMatch(/already planned/);
     // a trip may run over a weekly off or holiday
@@ -109,7 +109,14 @@ describe('a From → To day (2026-11-26)', () => {
   it('is sent as its two places, with no routes and no trip; the server finds the route', () => {
     const edited = { '2026-10-01': day({ routeIds: ['old'], fromPlaceId: 'p1', toPlaceId: 'p2', returnDate: '2026-10-03' }) };
     expect(amendEntries(edited)).toEqual([
-      { planDate: '2026-10-01', workingType: 'FIELD_WORK', workWith: [], routeIds: [], fromPlaceId: 'p1', toPlaceId: 'p2', remarks: null },
+      { planDate: '2026-10-01', workingType: 'FIELD_WORK', workWith: [], routeIds: [], fromPlaceId: 'p1', toPlaceId: 'p2', workAt: null, remarks: null },
     ]);
+  });
+
+  it('keeps which end the day works at (2026-12-04): sent with the places, and a change to it counts as a change to the day', () => {
+    const back = day({ routeIds: [], fromPlaceId: 'gtk', toPlaceId: 'slg', workAt: 'FROM' });
+    expect(amendEntries({ '2026-10-01': back })[0]).toMatchObject({ fromPlaceId: 'gtk', toPlaceId: 'slg', workAt: 'FROM' });
+    expect(changedDates({ '2026-10-01': back }, { '2026-10-01': { ...back, workAt: 'TO' } })).toEqual(['2026-10-01']);
+    expect(changedDates({ '2026-10-01': back }, { '2026-10-01': { ...back } })).toEqual([]);
   });
 });

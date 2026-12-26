@@ -6,61 +6,84 @@ import { usePlanDestinations, usePlanPlaces } from '../hooks/usePreviews';
 
 const TYPE = { HQ: 'HQ', EX_STATION: 'Ex', OUT_STATION: 'Out' } as const;
 
+/** The Travel choices are `stay`, `from:<place>` (came from it) and `to:<place>` (going to it). */
+const travelValue = (from: string | null | undefined, to: string | null | undefined, workAt: 'FROM' | 'TO' | null | undefined): string => {
+  if (!from || !to) return '';
+  if (from === to) return 'stay';
+  return workAt === 'FROM' ? `to:${to}` : `from:${from}`;
+};
+
 /**
- * A Tour Plan day's From → To (decision-log 2026-11-26). From is any place the owner's plan can go to (their HQ, a manager's also the
- * team's); To lists only the places a typed route reaches from there, with its km, and staying at From. No route means it isn't
- * offered: Admin adds the route under Territory → Routes.
+ * A Tour Plan day's place and travel (decision 2026-12-04): **Working at** one place, then **Travel** — no travel, came from a place, or
+ * going to one, among the places a typed route reaches from where they work. Saved as From → To plus which end is worked at (`workAt`), so
+ * pay reads it as before; doctors, chemists and colleagues follow the place worked at.
  */
 export function FromToFields({
   ownerId,
   fromPlaceId,
   toPlaceId,
+  workAt,
   onChange,
 }: {
   ownerId: string;
   fromPlaceId: string | null | undefined;
   toPlaceId: string | null | undefined;
-  onChange: (next: { fromPlaceId: string | null; toPlaceId: string | null; routeIds: string[] }) => void;
+  workAt?: 'FROM' | 'TO' | null | undefined;
+  onChange: (next: { fromPlaceId: string | null; toPlaceId: string | null; workAt: 'FROM' | 'TO' | null; routeIds: string[] }) => void;
 }) {
+  // The place worked at: To, or From on a day that ends back home.
+  const workPlaceId = fromPlaceId && toPlaceId ? (workAt === 'FROM' && fromPlaceId !== toPlaceId ? fromPlaceId : toPlaceId) : null;
   const places = usePlanPlaces(ownerId);
-  const destinations = usePlanDestinations(ownerId, fromPlaceId);
+  const destinations = usePlanDestinations(ownerId, workPlaceId);
   const placeOptions = (places.data ?? []).map((p) => ({
     value: p.id,
     label: `${p.name}${p.isHqTown ? ' (HQ town)' : ''} — ${p.hqName ?? ''} · ${TYPE[p.type]}`,
   }));
-  const toOptions = (destinations.data ?? []).map((d) => ({
-    value: d.place.id,
-    label: d.stay ? `Stay at ${d.place.name}` : `${d.place.name} — ${d.distanceKm ?? '?'} km · ${TYPE[d.place.type]}`,
-  }));
-  const noRoute = Boolean(fromPlaceId) && !destinations.isLoading && toOptions.length <= 1;
+  const travelOptions = [
+    ...(destinations.data ?? []).filter((d) => d.stay).map((d) => ({ value: 'stay', label: `No travel — ${d.place.name}` })),
+    ...(destinations.data ?? [])
+      .filter((d) => !d.stay)
+      .flatMap((d) => [
+        { value: `from:${d.place.id}`, label: `Came from ${d.place.name} — ${d.distanceKm ?? '?'} km · ${TYPE[d.place.type]}` },
+        { value: `to:${d.place.id}`, label: `Going to ${d.place.name} — ${d.distanceKm ?? '?'} km · ${TYPE[d.place.type]}` },
+      ]),
+  ];
+  const noRoute = Boolean(workPlaceId) && !destinations.isLoading && travelOptions.length <= 1;
 
   return (
     <div className="grid gap-3 sm:grid-cols-2">
-      <FormField label="From" htmlFor="plan-from">
+      <FormField label="Working at" htmlFor="plan-work-at">
         <SearchableSelect
-          id="plan-from"
-          value={fromPlaceId ?? ''}
-          onValueChange={(id) => onChange({ fromPlaceId: id || null, toPlaceId: null, routeIds: [] })}
+          id="plan-work-at"
+          value={workPlaceId ?? ''}
+          // A new place starts as a day with no travel; Travel changes that.
+          onValueChange={(id) => onChange({ fromPlaceId: id || null, toPlaceId: id || null, workAt: null, routeIds: [] })}
           options={placeOptions}
-          placeholder={places.isLoading ? 'Loading places…' : 'Where the day starts'}
+          placeholder={places.isLoading ? 'Loading places…' : 'Where they work that day'}
           searchPlaceholder="Search places"
         />
       </FormField>
       <FormField
-        label="To"
-        htmlFor="plan-to"
-        {...(noRoute ? { hint: 'No route from here yet. Ask Admin to add one under Territory → Routes, or stay at this place.' } : {})}
+        label="Travel"
+        htmlFor="plan-travel"
+        {...(noRoute ? { hint: 'No route from here yet. Ask Admin to add one under Territory → Routes, or choose No travel.' } : {})}
       >
         <SearchableSelect
-          id="plan-to"
-          value={toPlaceId ?? ''}
-          disabled={!fromPlaceId}
+          id="plan-travel"
+          value={travelValue(fromPlaceId, toPlaceId, workAt)}
+          disabled={!workPlaceId}
           onValueChange={(id) => {
-            const d = destinations.data?.find((x) => x.place.id === id);
-            onChange({ fromPlaceId: fromPlaceId ?? null, toPlaceId: id || null, routeIds: d?.routeId ? [d.routeId] : [] });
+            if (!workPlaceId || !id) return;
+            if (id === 'stay') return onChange({ fromPlaceId: workPlaceId, toPlaceId: workPlaceId, workAt: null, routeIds: [] });
+            const other = id.slice(id.indexOf(':') + 1);
+            const routeId = destinations.data?.find((x) => x.place.id === other)?.routeId;
+            const routeIds = routeId ? [routeId] : [];
+            // Came from `other`: the day ends where they work. Going to `other`: it starts where they work, and they work there.
+            if (id.startsWith('from:')) onChange({ fromPlaceId: other, toPlaceId: workPlaceId, workAt: 'TO', routeIds });
+            else onChange({ fromPlaceId: workPlaceId, toPlaceId: other, workAt: 'FROM', routeIds });
           }}
-          options={toOptions}
-          placeholder={!fromPlaceId ? 'Choose From first' : destinations.isLoading ? 'Loading…' : 'Where the day goes'}
+          options={travelOptions}
+          placeholder={!workPlaceId ? 'Choose where they work first' : destinations.isLoading ? 'Loading…' : 'No travel, came from, or going to'}
           searchPlaceholder="Search places"
         />
       </FormField>

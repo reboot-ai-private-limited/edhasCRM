@@ -3,7 +3,7 @@ import type { DailyPlan } from '../domain/dailyPlan.entity.js';
 import type { DailyPlanRepositoryPort } from '../domain/dailyPlan.repository.port.js';
 import type { ApprovalsPort } from '../domain/approvals.port.js';
 import type { DoctorDirectoryPort } from '../domain/doctorDirectory.port.js';
-import type { PlannedDoctor } from '../domain/plan.js';
+import { workPlaceOf, type PlannedDoctor, type WorkAt } from '../domain/plan.js';
 import { planStatus } from './planViews.js';
 
 /** Most doctors one day's plan may list. */
@@ -57,11 +57,11 @@ export class PlanDoctorPolicy {
   /**
    * The list a plan should carry: the doctors the MR picked (`pickedIds`), each once. Picked doctors must be assigned to the
    * owner — or, for a manager, to anyone in their downline (`scope.people`) — and, unless `scope.anyRoute` (managers), be
-   * where the day goes: at its To place (2026-11-26), or for a day from before places, on one of its routes. `scope.max` is the
+   * where the day works: at its working place (`workPlaceOf`), or for a day from before places, on one of its routes. `scope.max` is the
    * most doctors the day may list.
    */
   async validate(
-    plan: Pick<DailyPlan, 'userId' | 'planDate' | 'routeIds'> & { toPlaceId?: string | null | undefined },
+    plan: Pick<DailyPlan, 'userId' | 'planDate' | 'routeIds'> & { toPlaceId?: string | null | undefined; fromPlaceId?: string | null | undefined; workAt?: WorkAt | null | undefined },
     pickedIds: string[],
     scope: { people: string[]; max: number; anyRoute?: boolean } = { people: [plan.userId], max: MAX_PLAN_DOCTORS },
   ): Promise<PlannedDoctor[]> {
@@ -69,14 +69,15 @@ export class PlanDoctorPolicy {
     const mine = new Map<string, { routeId: string; placeId?: string | undefined }>();
     for (const d of await this.assignedTo(scope.people)) mine.set(d.id, d);
     const routes = new Set(plan.routeIds);
-    const where = (id: string) => (plan.toPlaceId ? mine.get(id)!.placeId === plan.toPlaceId : routes.has(mine.get(id)!.routeId));
+    const place = workPlaceOf(plan);
+    const where = (id: string) => (place ? mine.get(id)!.placeId === place : routes.has(mine.get(id)!.routeId));
     const notYours = picked.filter((id) => !mine.has(id));
     if (notYours.length > 0) {
       throw AppError.badRequest('A doctor in this plan isn’t one of your doctors.', { field: 'doctorIds', doctorIds: notYours });
     }
     const offRoute = scope.anyRoute ? [] : picked.filter((id) => !where(id));
     if (offRoute.length > 0) {
-      throw AppError.badRequest(plan.toPlaceId ? 'A doctor in this plan is not at the place the day goes to.' : 'A doctor in this plan is not on the routes planned for the day.', {
+      throw AppError.badRequest(place ? 'A doctor in this plan is not at the place the day works at.' : 'A doctor in this plan is not on the routes planned for the day.', {
         field: 'doctorIds',
         doctorIds: offRoute,
       });

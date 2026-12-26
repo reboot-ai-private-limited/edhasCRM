@@ -14,6 +14,8 @@ export interface PlanningPort {
     /** Where the day starts and ends (2026-11-26); absent or null on older days, which use the route rules. */
     fromPlaceId?: string | null;
     toPlaceId?: string | null;
+    /** Which end the person works at (2026-12-04): `FROM` on a day that ends back home. Absent or null: the To place. */
+    workAt?: 'FROM' | 'TO' | null;
     doctorIds?: string[];
   } | null>;
 }

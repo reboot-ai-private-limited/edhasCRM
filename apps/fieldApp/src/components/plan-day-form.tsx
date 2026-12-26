@@ -132,13 +132,14 @@ export function PlanDayForm({ value, onChange, disabled, date, errors, lockedDat
       {needsRoute ? (
         <>
           <ThemedText type="small" themeColor="textSecondary">
-            {`Where the day starts and where it goes. Only ${forOther ? 'their' : teamPick ? 'your team’s' : 'your'} doctors at the To place can be planned that day.${
+            {`Where ${forOther ? 'they' : 'you'} work that day, and any travel to or from it. Only ${forOther ? 'their' : teamPick ? 'your team’s' : 'your'} doctors at the place worked at can be planned that day.${
               value.workingType === 'DOCTOR_CAMPAIGN' ? ' A campaign day pays DA and no TA.' : ''
             }`}
           </ThemedText>
           <FromToField
             fromPlaceId={value.fromPlaceId}
             toPlaceId={value.toPlaceId}
+            workAt={value.workAt}
             disabled={disabled}
             source={forOther ? { kind: 'server', ...(forOther.userId ? { userId: forOther.userId } : {}) } : teamPick ? { kind: 'server' } : { kind: 'own' }}
             error={errors?.places}

@@ -6,7 +6,7 @@ import type { RouteDirectoryPort } from '../domain/routeDirectory.port.js';
 import type { ApprovalsPort } from '../domain/approvals.port.js';
 import type { DailyPlan } from '../domain/dailyPlan.entity.js';
 import type { DailyPlanRepositoryPort } from '../domain/dailyPlan.repository.port.js';
-import { isFieldDay, type PlannedDoctor } from '../domain/plan.js';
+import { isFieldDay, workPlaceOf, type PlannedDoctor } from '../domain/plan.js';
 import { MAX_PLAN_DOCTORS } from './planDoctorPolicy.js';
 import { planStatus } from './planViews.js';
 
@@ -73,15 +73,15 @@ export class ManagerScope {
   }
 
   /**
-   * A manager's day (2026-11-27): the people below them whose daily plan for that date is **approved** and goes to the **same To place**
+   * A manager's day (2026-11-27): the people below them whose daily plan for that date is **approved** and works at the **same place** (the To place, or From on a day that ends back home)
    * (a field day). These are the only people the manager may work with that day, and their planned doctors are the manager's.
    */
-  async teamAtPlace(ownerId: string, planDate: string, toPlaceId: string | null): Promise<DailyPlan[]> {
-    if (!this.day || !toPlaceId) return [];
+  async teamAtPlace(ownerId: string, planDate: string, workPlaceId: string | null): Promise<DailyPlan[]> {
+    if (!this.day || !workPlaceId) return [];
     const below = (await this.users.getDownline(ownerId)).map((u) => u.id);
     const out: DailyPlan[] = [];
     for (const plan of await this.day.plans.listForUsersOnDate(below, planDate)) {
-      if (plan.toPlaceId !== toPlaceId || !isFieldDay(plan.workingType)) continue;
+      if (workPlaceOf(plan) !== workPlaceId || !isFieldDay(plan.workingType)) continue;
       const status = planStatus(await this.day.approvals.getForRecord('DAILY_PLAN', plan.id));
       if (status === 'MANAGER_APPROVED' || status === 'APPROVED') out.push(plan);
     }
@@ -89,12 +89,12 @@ export class ManagerScope {
   }
 
   /** The doctors a manager calls that day: every doctor on the approved plans of the people they work with, each once. No picking. */
-  async teamDoctors(ownerId: string, planDate: string, toPlaceId: string | null, workWith: string[]): Promise<PlannedDoctor[]> {
+  async teamDoctors(ownerId: string, planDate: string, workPlaceId: string | null, workWith: string[]): Promise<PlannedDoctor[]> {
     if (workWith.length === 0) return [];
     const chosen = new Set(workWith);
     const seen = new Set<string>();
     const out: PlannedDoctor[] = [];
-    for (const plan of await this.teamAtPlace(ownerId, planDate, toPlaceId)) {
+    for (const plan of await this.teamAtPlace(ownerId, planDate, workPlaceId)) {
       if (!chosen.has(plan.userId)) continue;
       for (const d of plan.doctors) {
         if (seen.has(d.doctorId)) continue;

@@ -480,7 +480,7 @@ export function planningKit(clock: Clock) {
   const monthlyApproved: MonthlyApprovedCheck = async (u, m) => !monthlyBlocked.has(`${u}:${m}`);
   const amend = new AmendDailyPlanUseCase(dailyPlans, users, submitter, deadlines, views, () => async (u, d) => reported.has(`${u}:${d}`), scope, approvals, undefined, monthlyPlans);
   /** Each user's visible doctors, and the calls they made (`userId` → `{ doctorId, date }`), as the test sets them. */
-  const doctors = new Map<string, Array<{ id: string; routeId: string }>>();
+  const doctors = new Map<string, Array<{ id: string; routeId: string; placeId?: string }>>();
   const calls: Array<{ userId: string; doctorId: string; date: string }> = [];
   const planDoctors = new PlanDoctorPolicy(dailyPlans, approvals);
   planDoctors.bind({ listAssignedDoctors: async (userId) => doctors.get(userId) ?? [], getDoctorNames: async (ids) => ids.map((id) => ({ id, name: `Dr ${id}` })) });

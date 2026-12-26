@@ -1,6 +1,6 @@
 import { Schema, Types } from 'mongoose';
-import { DAY_KINDS, WORKING_TYPES } from '../domain/plan.js';
-import type { DayKind, PlanDay, WorkingType } from '../domain/plan.js';
+import { DAY_KINDS, WORKING_TYPES, WORK_AT } from '../domain/plan.js';
+import type { DayKind, PlanDay, WorkAt, WorkingType } from '../domain/plan.js';
 
 /** A planned day as stored — shared by `DailyPlan` and embedded `MonthlyPlan` entries. */
 export interface PlanDayDoc {
@@ -10,6 +10,7 @@ export interface PlanDayDoc {
   routeIds: Types.ObjectId[];
   fromPlaceId?: Types.ObjectId | null;
   toPlaceId?: Types.ObjectId | null;
+  workAt?: WorkAt | null;
   remarks: string | null;
 }
 
@@ -21,6 +22,7 @@ export const planDaySchemaFields = {
   routeIds: { type: [Schema.Types.ObjectId], default: [], ref: 'Route' },
   fromPlaceId: { type: Schema.Types.ObjectId, default: null, ref: 'Place' },
   toPlaceId: { type: Schema.Types.ObjectId, default: null, ref: 'Place' },
+  workAt: { type: String, enum: [...WORK_AT], default: null },
   remarks: { type: String, default: null },
 };
 
@@ -31,6 +33,7 @@ export const toPlanDay = (doc: PlanDayDoc): PlanDay => ({
   routeIds: doc.routeIds.map(String),
   fromPlaceId: doc.fromPlaceId ? String(doc.fromPlaceId) : null,
   toPlaceId: doc.toPlaceId ? String(doc.toPlaceId) : null,
+  workAt: doc.workAt ?? null,
   remarks: doc.remarks,
 });
 
@@ -41,6 +44,7 @@ export const toDayDoc = (day: PlanDay): PlanDayDoc => ({
   routeIds: day.routeIds.map((id) => new Types.ObjectId(id)),
   fromPlaceId: day.fromPlaceId ? new Types.ObjectId(day.fromPlaceId) : null,
   toPlaceId: day.toPlaceId ? new Types.ObjectId(day.toPlaceId) : null,
+  workAt: day.workAt ?? null,
   remarks: day.remarks,
 });
 

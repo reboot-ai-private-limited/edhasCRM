@@ -73,7 +73,7 @@ export function monthRows<T extends Pick<MonthlyPlanEntryDto, 'planDate'>>(
 }
 
 /** A day while it is being edited: a plan entry whose `returnDate` may be unset. */
-export type DraftDay = Pick<MonthlyPlanEntryDto, 'workingType' | 'workWith' | 'routeIds' | 'remarks' | 'dayKind' | 'fromPlaceId' | 'toPlaceId'> & { returnDate: string | null };
+export type DraftDay = Pick<MonthlyPlanEntryDto, 'workingType' | 'workWith' | 'routeIds' | 'remarks' | 'dayKind' | 'fromPlaceId' | 'toPlaceId' | 'workAt'> & { returnDate: string | null };
 
 /** A day planned From → To (2026-11-26), rather than by a list of routes (older days). */
 export const hasPlaces = (day: Pick<DraftDay, 'fromPlaceId' | 'toPlaceId'>) => Boolean(day.fromPlaceId || day.toPlaceId);
@@ -84,7 +84,7 @@ export const isFieldDay = (t: DraftDay['workingType']) => t === 'FIELD_WORK' || 
 
 /** A day after its working type changed: a type that isn't a field day drops its routes, colleagues and trip, as the phone does. */
 export const clearedForType = (day: DraftDay): DraftDay =>
-  isFieldDay(day.workingType) ? day : { ...day, routeIds: [], workWith: [], returnDate: null, fromPlaceId: null, toPlaceId: null };
+  isFieldDay(day.workingType) ? day : { ...day, routeIds: [], workWith: [], returnDate: null, fromPlaceId: null, toPlaceId: null, workAt: null };
 
 export const draftsOf = (entries: readonly MonthlyPlanEntryDto[]): Record<string, DraftDay> =>
   Object.fromEntries(entries.map(({ planDate, ...day }) => [planDate, { ...day, returnDate: day.returnDate ?? null }]));
@@ -98,6 +98,7 @@ const sameDay = (a: DraftDay | undefined, b: DraftDay | undefined) =>
   a.returnDate === b.returnDate &&
   (a.fromPlaceId ?? null) === (b.fromPlaceId ?? null) &&
   (a.toPlaceId ?? null) === (b.toPlaceId ?? null) &&
+  (a.workAt ?? null) === (b.workAt ?? null) &&
   sameSet(a.routeIds, b.routeIds) &&
   sameSet(a.workWith, b.workWith);
 
@@ -126,6 +127,7 @@ export function amendEntries(edited: Record<string, DraftDay>): AmendMonthlyPlan
         routeIds: field && !placed ? routeIds : [],
         fromPlaceId: placed ? (day.fromPlaceId ?? null) : null,
         toPlaceId: placed ? (day.toPlaceId ?? null) : null,
+        workAt: placed ? (day.workAt ?? null) : null,
         remarks: remarks?.trim() ? remarks.trim() : null,
         ...(field && !placed && returnDate ? { returnDate } : {}),
       };
@@ -139,7 +141,7 @@ export function dayProblem(
   ctx: { routes: readonly PlanRouteDto[]; edited: Record<string, DraftDay>; offDates: readonly string[] },
 ): string | null {
   if (!isFieldDay(day.workingType)) return day.routeIds.length > 0 || day.returnDate || hasPlaces(day) ? 'Only a field work or doctor campaign day has places, routes or a trip.' : null;
-  if (hasPlaces(day)) return !day.fromPlaceId ? 'Choose where the day starts.' : !day.toPlaceId ? 'Choose where the day goes.' : null;
+  if (hasPlaces(day)) return !day.fromPlaceId ? 'Choose where you work that day.' : !day.toPlaceId ? 'Choose where you work that day.' : null;
   if (day.routeIds.length === 0) return 'Choose where the day starts and where it goes.';
   if (!day.returnDate) return null;
   if (!ctx.routes.some((r) => r.routeType === 'OUT_STATION' && day.routeIds.includes(r.id))) return 'A trip needs an out-station route. Add one, or clear the return date.';

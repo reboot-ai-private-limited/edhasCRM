@@ -35,10 +35,11 @@ import {
   saveDailyPlan,
   submitDailyPlan,
   withdrawPlan,
+  workPlaceOf,
   type DailyPlanDetail,
   type PlannedDoctor,
 } from '@/lib/planning';
-import { dayWhere } from '@/lib/places';
+import { dayWhere, placeName } from '@/lib/places';
 import { getTeamToday, type TeamDayRow } from '@/lib/team-section';
 import { WorkWithPicker } from '@/components/work-with-picker';
 import { refreshNow, useColleagues, useOnline, useRecords, type CallPayload } from '@/offline';
@@ -290,7 +291,7 @@ export default function DailyPlanScreen() {
     if (isManager) return { ids: [], changed: false };
     if (!master.data) return { ids: serverPicks, changed: false };
     // The day's doctors are those at its To place (2026-11-27, as the picker and the server); an older day without places goes by its routes.
-    const toPlaceId = existing.toPlaceId ?? null;
+    const toPlaceId = workPlaceOf(existing);
     const onRoutes = new Set(master.data.doctors.filter((d) => (toPlaceId ? d.placeId === toPlaceId : existing.routeIds.includes(d.routeId))).map((d) => d.id));
     const ids = doctorIds.filter((id) => onRoutes.has(id));
     const samePicks = ids.length === serverPicks.length && ids.every((id) => serverPicks.includes(id));
@@ -576,12 +577,17 @@ export default function DailyPlanScreen() {
       {existing && fieldDay && !isManager ? (
         editable ? (
           <CardSection icon={sym('stethoscope', 'medical_services')} accent="blue" title="Doctors to call">
+            {!managerDay && existing.fromPlaceId && existing.toPlaceId && existing.fromPlaceId !== existing.toPlaceId && placeName(workPlaceOf(existing), territory.data) ? (
+              <ThemedText type="small" themeColor="textSecondary">
+                {`Working at ${placeName(workPlaceOf(existing), territory.data)}. To change it, update this day in your Tour Plan.`}
+              </ThemedText>
+            ) : null}
             {managerDay ? (
               // A manager's doctors are the ones the people they work with planned (2026-11-27): shown, not picked.
               <PlanDoctorsPicker readOnly routeIds={existing.routeIds} picked={teamDoctorIds} onChange={setDoctorIds} calledIds={calledIds} />
             ) : (
               <FormField form={fe} name="doctorIds">
-                <PlanDoctorsPicker routeIds={existing.routeIds} toPlaceId={existing.toPlaceId ?? null} picked={doctorIds} onChange={(ids) => { fe.clear('doctorIds'); setDoctorIds(ids); }} disabled={busy || blocked} tooSoon={visitGap} calledIds={calledIds} />
+                <PlanDoctorsPicker routeIds={existing.routeIds} toPlaceId={workPlaceOf(existing)} picked={doctorIds} onChange={(ids) => { fe.clear('doctorIds'); setDoctorIds(ids); }} disabled={busy || blocked} tooSoon={visitGap} calledIds={calledIds} />
               </FormField>
             )}
             {tooSoonPicked.length > 0 ? (

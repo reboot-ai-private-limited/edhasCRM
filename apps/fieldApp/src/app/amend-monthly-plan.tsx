@@ -59,7 +59,7 @@ const toEntries = (list: MonthlyPlanEntry[]): Entries =>
   );
 const sameDay = (a: PlanDay | undefined, b: PlanDay | undefined) =>
   !!a && !!b && a.workingType === b.workingType && a.remarks === b.remarks && (a.returnDate ?? null) === (b.returnDate ?? null) &&
-  (a.fromPlaceId ?? null) === (b.fromPlaceId ?? null) && (a.toPlaceId ?? null) === (b.toPlaceId ?? null) &&
+  (a.fromPlaceId ?? null) === (b.fromPlaceId ?? null) && (a.toPlaceId ?? null) === (b.toPlaceId ?? null) && (a.workAt ?? null) === (b.workAt ?? null) &&
   [...a.routeIds].sort().join() === [...b.routeIds].sort().join() && [...a.workWith].sort().join() === [...b.workWith].sort().join();
 
 /**
@@ -192,8 +192,8 @@ export default function AmendMonthlyPlanScreen() {
   function validDay(day: PlanDay, date: string): { field: 'routes' | 'returnDate' | 'start' | 'places'; text: string } | null {
     // A field day goes From → To (2026-11-26); an older day may still list its routes.
     if (isFieldDay(day.workingType) && hasPlaces(day)) {
-      if (!day.fromPlaceId) return { field: 'places', text: 'Choose where the day starts.' };
-      if (!day.toPlaceId) return { field: 'places', text: 'Choose where the day goes.' };
+      if (!day.fromPlaceId) return { field: 'places', text: 'Choose where you work that day.' };
+      if (!day.toPlaceId) return { field: 'places', text: 'Choose where you work that day.' };
       return null;
     }
     if (isFieldDay(day.workingType) && day.routeIds.length === 0) return { field: 'places', text: `Choose where the ${workingTypeLabel(day.workingType)} day starts and where it goes.` };

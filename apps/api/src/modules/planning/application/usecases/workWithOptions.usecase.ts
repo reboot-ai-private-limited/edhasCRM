@@ -1,4 +1,5 @@
 import type { DailyPlanRepositoryPort } from '../../domain/dailyPlan.repository.port.js';
+import { workPlaceOf } from '../../domain/plan.js';
 import type { PlanPerson, UserDirectoryPort } from '../../domain/userDirectory.port.js';
 import type { ManagerScope } from '../managerScope.js';
 
@@ -22,7 +23,7 @@ export class WorkWithOptionsUseCase {
     const own = await this.plans.findByUserAndDate(ownerId, planDate);
     const toPlaceId = own?.toPlaceId ?? null;
     if (!(await this.scope.isManager(ownerId))) return { toPlaceId, people: [] };
-    const team = await this.scope.teamAtPlace(ownerId, planDate, toPlaceId);
+    const team = await this.scope.teamAtPlace(ownerId, planDate, own ? workPlaceOf(own) : null);
     const named = new Map((await this.users.namePeople(team.map((p) => p.userId))).map((p) => [p.id, p]));
     const people = team.flatMap((p) => {
       const person = named.get(p.userId);

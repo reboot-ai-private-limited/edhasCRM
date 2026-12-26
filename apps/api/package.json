@@ -60,6 +60,7 @@
         "migrate:places": "tsx src/scripts/migrate-places.ts",
         "migrate:outlet-places": "tsx src/scripts/migrate-outlet-places.ts",
         "migrate:drop-town-routes": "tsx src/scripts/migrate-drop-town-routes.ts",
+        "migrate:work-at": "tsx src/scripts/migrate-work-at.ts",
         "migrate:manager-outlets": "tsx src/scripts/migrate-manager-outlets.ts",
         "migrate:doctor-gaps": "tsx src/scripts/migrate-doctor-gaps.ts",
         "report:phone-gaps": "tsx src/scripts/report-phone-gaps.ts",

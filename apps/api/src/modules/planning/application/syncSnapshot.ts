@@ -62,6 +62,7 @@ export function makePlanningSource(deps: { deadlines: PlanDeadlines; daily: List
           routeIds: p.routeIds,
           fromPlaceId: p.fromPlaceId ?? null,
           toPlaceId: p.toPlaceId ?? null,
+          workAt: p.workAt ?? null,
           ...placeNames(p),
           doctors: p.doctors,
           remarks: p.remarks,

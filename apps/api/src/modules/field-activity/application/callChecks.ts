@@ -18,7 +18,7 @@ export interface DayContext {
   workingType: WorkingType;
   routeIds: string[];
   doctorIds: string[];
-  /** Where the day is spent (2026-11-26); null on older days and meetings. */
+  /** The place the day works at (2026-11-26; From on a day that ends back home, 2026-12-04); null on older days and meetings. */
   toPlaceId: string | null;
 }
 
@@ -90,7 +90,7 @@ export class CallChecks {
   }
 
   /**
-   * A chemist is called at the day's To place (2026-11-27); a chemist elsewhere gets a follow-up instead. An older day without places is not
+   * A chemist is called at the day's working place (2026-11-27; the To place, or From on a day that ends back home, 2026-12-04); a chemist elsewhere gets a follow-up instead. An older day without places is not
    * checked.
    */
   chemistAtPlace(day: DayContext, chemist: Pick<Chemist, 'placeId'>): void {
@@ -110,7 +110,8 @@ export class CallChecks {
     if (!isFieldDay(workingType)) {
       throw new LogRefusal(LOG_CODES.callNotAllowedForWorkType, 'Today’s plan is not a field day, so there are no calls or follow-ups to record. Submit the report with your remarks.');
     }
-    return { workingType, routeIds: day?.routeIds ?? [], doctorIds: day?.doctorIds ?? [], toPlaceId: day?.toPlaceId ?? null };
+    const workPlace = day?.workAt === 'FROM' && day.fromPlaceId && day.fromPlaceId !== day.toPlaceId ? day.fromPlaceId : (day?.toPlaceId ?? null);
+    return { workingType, routeIds: day?.routeIds ?? [], doctorIds: day?.doctorIds ?? [], toPlaceId: workPlace };
   }
 
   /**

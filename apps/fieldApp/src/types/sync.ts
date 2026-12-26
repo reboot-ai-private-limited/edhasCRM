@@ -59,6 +59,8 @@ export type PlanningSnapshot = {
     /** Where the day starts and ends (2026-11-26); absent on older days. */
     fromPlaceId?: string | null;
     toPlaceId?: string | null;
+    /** Which end the person works at (2026-12-04); null or absent: the To place. */
+    workAt?: 'FROM' | 'TO' | null;
     /** The doctors to call: the MR's picks. Absent from older servers. */
     doctors?: { doctorId: string }[];
     /** A trip day the server wrote from the Tour Plan's `returnDate`. Absent from older servers. */
@@ -85,6 +87,7 @@ export type PlanningSnapshot = {
       /** Where the day starts and ends (2026-11-26); absent on older days. */
       fromPlaceId?: string | null;
       toPlaceId?: string | null;
+      workAt?: 'FROM' | 'TO' | null;
       remarks: string | null;
       /** On a trip's first day: the day the employee comes back. Absent from older servers. */
       returnDate?: string | null;

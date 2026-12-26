@@ -13,9 +13,9 @@ export class PlanPlaces {
   constructor(private readonly routes: Pick<RouteDirectoryPort, 'findRouteBetween' | 'getRoute'>) {}
 
   async normalize<T extends PlanDay>(day: T, field = ''): Promise<T> {
-    if (!isFieldDay(day.workingType)) return day;
+    if (!isFieldDay(day.workingType)) return day.workAt ? { ...day, workAt: null } : day;
     if (day.fromPlaceId && day.toPlaceId) {
-      if (day.fromPlaceId === day.toPlaceId) return { ...day, routeIds: [] };
+      if (day.fromPlaceId === day.toPlaceId) return { ...day, routeIds: [], workAt: null };
       const route = await this.routes.findRouteBetween(day.fromPlaceId, day.toPlaceId);
       if (!route) {
         throw AppError.badRequest('There is no route between these two places. Ask Admin to add one under Territory → Routes.', { field: `${field}toPlaceId` });

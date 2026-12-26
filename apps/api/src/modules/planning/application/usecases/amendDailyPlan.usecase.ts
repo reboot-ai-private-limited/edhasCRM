@@ -78,12 +78,12 @@ export class AmendDailyPlanUseCase {
     // The routes are the Tour Plan's (decision-log 2026-11-19): a different route is a change to the Tour Plan, not to the day.
     if (this.monthly && day.dayKind === 'NORMAL') await assertRoutesMatchTourPlan(this.monthly, plan.userId, plan.planDate, day.routeIds, day.workingType);
     await this.submitter.validateDays(plan.userId, [{ day, field: '' }], await this.scope.routePeople(plan.userId));
-    const { workingType, dayKind, workWith, routeIds, fromPlaceId, toPlaceId, remarks } = plan;
+    const { workingType, dayKind, workWith, routeIds, fromPlaceId, toPlaceId, workAt, remarks } = plan;
     const saved = await this.plans.amend(plan.id, plan.revision, day, {
       by: actor.id,
       at: this.deadlines.now(),
       reason,
-      previous: { workingType, dayKind, workWith, routeIds, fromPlaceId, toPlaceId, remarks },
+      previous: { workingType, dayKind, workWith, routeIds, fromPlaceId, toPlaceId, workAt, remarks },
     });
     if (!saved) throw AppError.conflict('This plan changed while you were amending it. Reload it and try again.');
     const status = (await this.approvals.getForRecord('DAILY_PLAN', saved.id))?.status;

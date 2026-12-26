@@ -50,3 +50,19 @@ describe('a manager calls only the doctors on that day’s team plans (2026-11-2
     await expect(withUsers.managerCallOnPlan('asm', planned, 'd9')).rejects.toMatchObject({ code: 'DOCTOR_NOT_ON_TEAM_PLAN' });
   });
 });
+
+describe('a day that ends back home is worked at the place it left (2026-12-04)', () => {
+  const planning = (d: object) => ({ getDailyPlanDay: async () => ({ workingType: 'FIELD_WORK', routeIds: [], ...d }) });
+  const dayOf = (d: object) => new CallChecks({} as never, {} as never, {} as never, planning(d) as never).day('mr', '2026-12-05');
+
+  it('works at From when the plan says so, and at To otherwise', async () => {
+    await expect(dayOf({ fromPlaceId: 'gtk', toPlaceId: 'slg', workAt: 'FROM' })).resolves.toMatchObject({ toPlaceId: 'gtk' });
+    await expect(dayOf({ fromPlaceId: 'slg', toPlaceId: 'gtk', workAt: 'TO' })).resolves.toMatchObject({ toPlaceId: 'gtk' });
+    await expect(dayOf({ fromPlaceId: 'gtk', toPlaceId: 'slg' })).resolves.toMatchObject({ toPlaceId: 'slg' });
+  });
+  it('accepts a chemist at From and refuses one at the home To on such a day', async () => {
+    const d = await dayOf({ fromPlaceId: 'gtk', toPlaceId: 'slg', workAt: 'FROM' });
+    expect(() => checks.chemistAtPlace(d, { placeId: 'gtk' })).not.toThrow();
+    expect(() => checks.chemistAtPlace(d, { placeId: 'slg' })).toThrow(expect.objectContaining({ code: 'CHEMIST_NOT_AT_PLACE' }));
+  });
+});

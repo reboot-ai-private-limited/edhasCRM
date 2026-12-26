@@ -317,8 +317,8 @@ export default function MonthlyPlanScreen() {
   function validDay(day: PlanDay, date?: string, from?: string): { field: 'routes' | 'returnDate' | 'start' | 'places'; text: string } | null {
     // A field day goes From → To (2026-11-26); an older day may still list its routes.
     if (isFieldDay(day.workingType) && hasPlaces(day)) {
-      if (!day.fromPlaceId) return { field: 'places', text: 'Choose where the day starts.' };
-      if (!day.toPlaceId) return { field: 'places', text: 'Choose where the day goes.' };
+      if (!day.fromPlaceId) return { field: 'places', text: 'Choose where you work that day.' };
+      if (!day.toPlaceId) return { field: 'places', text: 'Choose where you work that day.' };
       return null;
     }
     if (isFieldDay(day.workingType) && day.routeIds.length === 0) return { field: 'places', text: `Choose where the ${workingTypeLabel(day.workingType)} day starts and where it goes.` };
@@ -354,7 +354,8 @@ export default function MonthlyPlanScreen() {
         (was.workingType !== sheet.workingType ||
           [...was.routeIds].sort().join() !== [...sheet.routeIds].sort().join() ||
           (was.fromPlaceId ?? null) !== (sheet.fromPlaceId ?? null) ||
-          (was.toPlaceId ?? null) !== (sheet.toPlaceId ?? null))
+          (was.toPlaceId ?? null) !== (sheet.toPlaceId ?? null) ||
+          (was.workAt ?? null) !== (sheet.workAt ?? null))
       ) {
         setSheetErrors({ routes: editing.date < today ? `${prettyDay(editing.date)} is over, so its routes can’t change. Only the return date can.` : `${prettyDay(editing.date)}’s daily plan is already approved, so its routes can’t change. Only the return date can; change the routes from tomorrow.` });
         return;

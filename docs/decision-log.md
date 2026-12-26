@@ -3309,3 +3309,17 @@ Someone already over the limit keeps everyone; they only can't take more. The em
 - Leave can't be asked over a day with a sent Daily Plan or a daily report.
 
 **Phone:** needs an update to show leave and to offer it on a day. An older app gets the server's refusal if it plans a leave day.
+
+## 2026-12-04: Working at, for return days
+
+**Decision.**
+- A field day on the Tour Plan now says **where the person works**, then how they travel to or from it. On a day that ends back home (Gangtok → Siliguri), the person works at Gangtok, so the day offers Gangtok doctors, chemists and colleagues, not the home HQ's.
+- The screen asks **Working at** (one place) and **Travel** (No travel, Came from Y, Going to Y, among the places a typed route reaches). It is saved as From, To and a new `workAt` (`FROM` / `TO`); there is no "return" switch.
+- Only the Tour Plan sets it. The Daily Plan shows it and says to change the day in the Tour Plan.
+- TA/DA is unchanged. A return is still worked out from From, To and the person's HQ (From away, To not: one-way TA, Ex-station DA), so the choice can never raise anyone's DA.
+- A manager picks no doctors; the people they work with are those whose working place is the same.
+
+**Data.** `pnpm --filter @edhas/api migrate:work-at` gives every existing day between two places a `workAt` (`FROM` on a return, else `TO`). It dry-runs by default, writes a backup file before `--apply`, only adds the field, skips days that already have one, and `--restore <file>` removes exactly what it added. Take a `mongodump` first and try it on a copy.
+
+**Phone:** needs an update for the two fields. An older app keeps working at To.
+

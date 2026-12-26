@@ -24,7 +24,7 @@ import { useFinancialYear } from '@/lib/financial-year';
 import { confirmRemove, removeDayRecord } from '@/lib/day-records';
 import { LocationCard } from '@/components/location-card';
 import { callLocationProblem, useLocationReading } from '@/hooks/use-location-reading';
-import { isFieldDay, routeTypeLabel, workingTypeLabel } from '@/lib/planning';
+import { isFieldDay, routeTypeLabel, workingTypeLabel, workPlaceOf } from '@/lib/planning';
 import { createRecord, notAtLocationReason, refreshNow, saveCall, serverGeofence, useOnline, useRecords, type CallPayload, type OutboxRecord } from '@/offline';
 import { useCachedSource } from '@/offline/cache';
 import { useCachedFetch } from '@/offline/cached-fetch';
@@ -119,7 +119,7 @@ export function CallScreen({ subject }: { subject: Subject }) {
   const outlets = useMemo(() => {
     const list: { id: string; routeId: string; name: string }[] = isDoctor
       ? callDoctors.filter((d) => plannedDoctorIds.has(d.id) || d.id === outletId)
-      : (master.data?.chemists ?? []).filter((c) => !plan?.toPlaceId || !c.placeId || c.placeId === plan.toPlaceId || c.id === outletId);
+      : (master.data?.chemists ?? []).filter((c) => !plan || !workPlaceOf(plan) || !c.placeId || c.placeId === workPlaceOf(plan) || c.id === outletId);
     return [...list].sort((a, b) => a.name.localeCompare(b.name));
   }, [master.data, callDoctors, isDoctor, plannedDoctorIds, outletId, plan]);
   const loc = useLocationReading();

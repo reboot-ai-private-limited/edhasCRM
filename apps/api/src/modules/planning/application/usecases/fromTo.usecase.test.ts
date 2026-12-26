@@ -89,3 +89,17 @@ describe('a Tour Plan day is one From → To along a typed route (2026-11-26)', 
     await expect(useCase.places({ id: 'mr', role: 'FIELD' }, 'zsm')).rejects.toMatchObject({ statusCode: 403 });
   });
 });
+
+describe('working at, for a day that ends back home (2026-12-04)', () => {
+  it('offers the doctors of the place worked at, not the home place', async () => {
+    const { planDoctors, doctors } = setup();
+    doctors.set('mr', [
+      { id: 'd-jal', routeId: 'r-main', placeId: 'jal' },
+      { id: 'd-main', routeId: 'r-main', placeId: 'main' },
+    ]);
+    const plan = { userId: 'mr', planDate: '2026-12-10', routeIds: ['r-main'], fromPlaceId: 'jal', toPlaceId: 'main' };
+    await expect(planDoctors.validate({ ...plan, workAt: 'FROM' }, ['d-jal'])).resolves.toEqual([{ doctorId: 'd-jal' }]);
+    await expect(planDoctors.validate({ ...plan, workAt: 'FROM' }, ['d-main'])).rejects.toMatchObject({ statusCode: 400 });
+    await expect(planDoctors.validate(plan, ['d-main'])).resolves.toEqual([{ doctorId: 'd-main' }]);
+  });
+});
