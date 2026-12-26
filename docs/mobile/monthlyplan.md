@@ -186,3 +186,7 @@ Replaces the route ticks on a Field Work or Doctor Campaign day. Decision-log 20
 
 - **Return day (2026-12-07):** the day's second field is **Route** (replaces Travel): No travel, or `A → B` in either direction with the place worked at on one end. On an Out-station route a **Return day** switch is sent as `returnDay` (boolean; null elsewhere, and the server drops it on other routes). `/planning/destinations` adds `routeType`, `home`, `fromHome`.
 - **Update:** the Route list is now **From** and **To** (one is always the working place). `returnDay` is a switch only when config `RETURN_DAY_CAN_BE_CHANGED` is `true` (`config` pull; `canChangeReturnDay` on `/planning/destinations`); otherwise show "Return day: Yes/No". The server recalculates it while the setting is off.
+
+## Onward routes (2026-12-08)
+
+The `territory` pull may include routes and places outside the person's own HQ that start from an out-station town (Y → Z). Same shapes as other routes and places; no change in the app.

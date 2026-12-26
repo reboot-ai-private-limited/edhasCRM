@@ -92,6 +92,7 @@ export { asSeenFromHome, placeDayKind, type DayPlace, type PlaceDayKind };
  *
  * - km: min(km, `maxKm`) first, then × 2 on a day trip. Rate: the route's own rate per km, else the grade's. Half a paisa rounds up, once.
  * - A route with a fixed TA pays that amount as typed: never doubled or capped.
+ * - `onwardSideTrip` (2026-12-08): an Ex-station side trip from an out-station town (there and back) — km × 2 like a day trip; DA unchanged.
  * - `route` is the route between From and To (null when From = To). A day trip at one place (From = To, not away) is paid on `homeRoute`,
  *   the route between their HQ town and the place, there and back.
  * - A route with no km yet is a zero row flagged `distanceFlag`, never a made-up figure.
@@ -109,6 +110,7 @@ export function calculatePlaceTaDa(input: {
   maxKm: number;
   /** The day's "Return day" switch (2026-12-07); null or absent: From and To decide, as before. */
   returnDay?: boolean | null | undefined;
+  onwardSideTrip?: boolean | undefined;
 }): AutoExpense[] {
   const { workingType, from, to, ownHqId, rates, maxKm } = input;
   if (workingType === 'STRIKE') return [];
@@ -125,7 +127,7 @@ export function calculatePlaceTaDa(input: {
       out.push({ type: 'TA', routeId: route.id, amountPaise: 0, distanceFlag: true });
     } else {
       const capped = Math.min(Math.round(Number(route.distanceKm) * 100), Math.round(maxKm * 100));
-      const paid = kind === 'DAY_TRIP' ? capped * 2 : capped;
+      const paid = kind === 'DAY_TRIP' || (kind === 'AWAY' && input.onwardSideTrip) ? capped * 2 : capped;
       const amountPaise = multiplyPaise(route.taPerKmRateOverridePaise ?? rates.taPerKmRatePaise, (paid / 100).toFixed(2));
       if (amountPaise > 0) out.push({ type: 'TA', routeId: route.id, amountPaise, distanceFlag: false });
     }

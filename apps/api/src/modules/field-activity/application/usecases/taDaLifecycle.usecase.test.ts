@@ -94,7 +94,7 @@ describe('TA/DA over a DCR’s life', () => {
 
 describe('TA/DA of a day planned From → To (2026-11-26)', () => {
   /** One report for `DAY` on Jalpaiguri town → Mainaguri (route-1, 10.67 km, Ex), for an employee based in `hq` (none: `null`). */
-  const day = async (hq: string | null) => {
+  const day = async (hq: string | null, ticked = hq === 'J') => {
     const kit = faKit();
     kit.users.rates.exStationDaPaise = 20000;
     kit.users.rates.outStationDaPaise = 50000;
@@ -102,6 +102,8 @@ describe('TA/DA of a day planned From → To (2026-11-26)', () => {
     kit.territory.places.set('main', { id: 'main', hqId: 'J', type: 'EX_STATION', isHqTown: false });
     kit.territory.ends.set('route-1', ['town', 'main']);
     if (hq) kit.territory.userHq.set('mr1', hq);
+    // Outside their HQ, a route is a person's own only as an onward route; a manager reaches it through the team.
+    if (!ticked) kit.territory.routesByUser.set('mr1', []);
     kit.planning.approve('mr1', DAY);
     kit.planning.days.set(`mr1:${DAY}`, { workingType: 'FIELD_WORK', routeIds: ['route-1'], fromPlaceId: 'town', toPlaceId: 'main' });
     const id = (await kit.submit.execute('mr1', DAY, REC.recordedAt, new Tx())).dcrId;
@@ -115,6 +117,10 @@ describe('TA/DA of a day planned From → To (2026-11-26)', () => {
 
   it('based in another HQ (a manager with the team): out-station, paid one way', async () => {
     expect(await day('S')).toEqual([['TA', 8003], ['DA', 50000]]);
+  });
+
+  it('based in another HQ with the route ticked as an onward route: there and back, out-station DA (2026-12-08)', async () => {
+    expect(await day('S', true)).toEqual([['TA', 16005], ['DA', 50000]]);
   });
 
   it("no HQ found: the older route rule (the route's own type)", async () => {

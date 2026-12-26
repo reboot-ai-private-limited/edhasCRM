@@ -696,4 +696,36 @@ describe('routes between two HQs and routes ticked per person (2026-11-29)', () 
     await expect(ticks.set('mr-1', [outside.id], 'admin-1')).rejects.toMatchObject({ statusCode: 400 });
     await expect(ticks.set('hr-1', [], 'admin-1')).rejects.toMatchObject({ statusCode: 400 });
   });
+
+  it('onward routes (2026-12-08): from a town reached by a ticked Out-station route, one hop, only with that route', async () => {
+    const { home, durg } = await twoHqs();
+    const ukhra = await rawPlace('hq-2', 'Ukhra', 'EX_STATION');
+    const further = await rawPlace('hq-2', 'Pandabeswar', 'EX_STATION');
+    const base = await newRoute().execute({ fromPlaceId: home.id, toPlaceId: durg.id, distanceKm: '40' });
+    const onward = await newRoute().execute({ fromPlaceId: durg.id, toPlaceId: ukhra.id, distanceKm: '30' });
+    const secondHop = await newRoute().execute({ fromPlaceId: ukhra.id, toPlaceId: further.id, distanceKm: '5' });
+    const userHqs = {
+      findActive: async () => ({ userId: 'mr-1', hqId: 'hq-1' }),
+      findActiveForUsers: async () => [{ userId: 'mr-1', hqId: 'hq-1' }],
+      listActiveInHqs: async () => [{ userId: 'mr-1', hqId: 'hq-1' }],
+    } as never;
+    const ticks = new RouteTicksUseCase(hqs, places, routes, userHqs, assignments, users);
+    const mine = new ListRoutesForUsersUseCase(userHqs, routes, places, hqs, assignments);
+    const usable = async () => (await mine.byUser(['mr-1'])).get('mr-1')!.map((r) => r.id);
+
+    const grid = await ticks.forHq('hq-1');
+    expect(grid.routes.map((r) => [r.id, r.onwardFrom, r.needsRouteIds])).toEqual([[base.id, undefined, undefined], [onward.id, 'Durgapore', [base.id]]]);
+    await expect(ticks.set('mr-1', [onward.id], 'admin-1')).rejects.toMatchObject({ statusCode: 400 });
+    await expect(ticks.set('mr-1', [base.id, secondHop.id], 'admin-1')).rejects.toMatchObject({ statusCode: 400 });
+    await ticks.set('mr-1', [base.id, onward.id], 'admin-1');
+    expect(await usable()).toEqual([base.id, onward.id]);
+    expect((await mine.placesByUser(['mr-1'])).get('mr-1')!.map((p) => p.name)).toContain('Ukhra');
+
+    // Without a way there the onward tick stops counting: base made Ex-station, then unticked.
+    await updateRoute().execute(base.id, { type: 'EX_STATION' });
+    expect(await usable()).toEqual([base.id]);
+    await updateRoute().execute(base.id, { type: 'OUT_STATION' });
+    await assignments.deactivate((await assignments.findActive(base.id, 'mr-1'))!.id, 'admin-1');
+    expect(await usable()).toEqual([]);
+  });
 });

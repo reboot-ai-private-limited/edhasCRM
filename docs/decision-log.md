@@ -3357,3 +3357,11 @@ Someone already over the limit keeps everyone; they only can't take more. The em
 - Cost beside sales: approved doctor services (month asked) + accepted gifts (month allotted).
 - Does not count toward targets or achievement.
 - 2026-12-08: `DOCTOR_SALES_PROOF_REQUIRED` (default on) says whether a proof file is needed to send doctor-wise sales.
+
+## 2026-12-08: onward routes from an out-station town
+
+- A person with an Out-station route ticked into another HQ's town (X → Y) can also be ticked for routes that start at Y (Y → Z). One hop only; nothing changes until Admin ticks one. Without the X → Y tick, Y → Z stops counting.
+- TA/DA of Y ↔ Z on an Ex-station onward route: km one way (capped by `TA_MAX_KM`) × 2, Out-station DA. An Out-station onward route pays as before; a fixed TA is paid as typed.
+- A manager on a team member's route they are not ticked for is paid as before.
+- Route ticks reads add optional `onwardFrom` and `needsRouteIds` on onward routes.
+- No migration, no phone update.

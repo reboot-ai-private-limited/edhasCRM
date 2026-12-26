@@ -10,6 +10,7 @@ import { toErrorState } from '@/lib/api/toErrorState';
 import { useIsReadOnly } from '@/lib/useFinancialYear';
 import { useHqRouteTicks, useSetRouteTicks } from '../hooks/useRouteTicks';
 import { ROUTE_TYPE_LABEL } from '../lib/draft';
+import { allTicked, canTick, tickAll, toggleTick } from '../lib/routeTicks';
 
 type Draft = Record<string, string[]>;
 const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
@@ -31,11 +32,8 @@ export function RouteTicksCard({ hqId }: { hqId: string }) {
   const routes = grid.data?.routes ?? [];
   const changed = people.filter((p) => !sameSet(draft[p.userId] ?? [], saved[p.userId] ?? []));
   const toggle = (userId: string, routeId: string) =>
-    setDraft((d) => {
-      const mine = d[userId] ?? [];
-      return { ...d, [userId]: mine.includes(routeId) ? mine.filter((x) => x !== routeId) : [...mine, routeId] };
-    });
-  const setAll = (userId: string, on: boolean) => setDraft((d) => ({ ...d, [userId]: on ? routes.map((r) => r.id) : [] }));
+    setDraft((d) => ({ ...d, [userId]: toggleTick(routes, d[userId] ?? [], routeId) }));
+  const setAll = (userId: string, on: boolean) => setDraft((d) => ({ ...d, [userId]: on ? tickAll(routes, d[userId] ?? []) : [] }));
 
   const onSave = async () => {
     setSaving(true);
@@ -79,7 +77,7 @@ export function RouteTicksCard({ hqId }: { hqId: string }) {
                 <th className="sticky left-0 z-10 bg-surface px-5 py-2 text-left font-medium text-text-muted">Route</th>
                 {people.map((p) => {
                   const mine = draft[p.userId] ?? [];
-                  const all = mine.length === routes.length;
+                  const all = allTicked(routes, mine);
                   return (
                     <th key={p.userId} className="px-2 py-2 text-center align-bottom font-medium text-text" title={`${p.name} (${p.employeeCode})`}>
                       <div className="leading-tight">{firstName(p.name)}</div>
@@ -104,7 +102,7 @@ export function RouteTicksCard({ hqId }: { hqId: string }) {
                   <td className="sticky left-0 z-10 bg-surface px-5 py-2">
                     <div className="font-medium text-text">{r.name}</div>
                     <div className="text-xs text-text-subtle">
-                      {[ROUTE_TYPE_LABEL[r.type], r.distanceKm ? `${r.distanceKm} km` : 'km not set', r.otherHqName ? `into ${r.otherHqName} HQ` : null].filter(Boolean).join(' · ')}
+                      {[ROUTE_TYPE_LABEL[r.type], r.distanceKm ? `${r.distanceKm} km` : 'km not set', r.onwardFrom ? `onward from ${r.onwardFrom}` : r.otherHqName ? `into ${r.otherHqName} HQ` : null].filter(Boolean).join(' · ')}
                     </div>
                   </td>
                   {people.map((p) => {
@@ -116,7 +114,7 @@ export function RouteTicksCard({ hqId }: { hqId: string }) {
                           type="checkbox"
                           aria-label={`${p.name} works ${r.name}`}
                           checked={on}
-                          disabled={readOnly || saving}
+                          disabled={readOnly || saving || !canTick(r, draft[p.userId] ?? [])}
                           onChange={() => toggle(p.userId, r.id)}
                           className="size-4 rounded border-border-strong accent-[var(--color-accent)]"
                         />

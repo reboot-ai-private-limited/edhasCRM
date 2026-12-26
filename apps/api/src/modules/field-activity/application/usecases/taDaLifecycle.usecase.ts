@@ -97,6 +97,9 @@ export class TaDaLifecycle {
     const nearTown = day.fromPlaceId === day.toPlaceId && to !== rawTo ? toRoute : null;
     const anchor = day.fromPlaceId === day.toPlaceId && !nearTown ? await this.territory.anchorRouteForPlace(day.toPlaceId) : null;
     const homeRoute = nearTown ?? (anchor ? await this.territory.getRoute(anchor) : null);
-    return calculatePlaceTaDa({ workingType: day.workingType as WorkingType, from, to, ownHqId: home.hqId, route, homeRoute, rates, maxKm, returnDay: day.returnDay });
+    // A route outside the home HQ is theirs only as an onward route (2026-12-08); a manager on a team member's route is paid as before.
+    const onwardSideTrip =
+      route !== null && route.routeType !== 'OUT_STATION' && rawFrom.hqId !== home.hqId && rawTo.hqId !== home.hqId && (await this.territory.listRoutesForUser(userId)).some((r) => r.id === route.id);
+    return calculatePlaceTaDa({ workingType: day.workingType as WorkingType, from, to, ownHqId: home.hqId, route, homeRoute, rates, maxKm, returnDay: day.returnDay, onwardSideTrip });
   }
 }

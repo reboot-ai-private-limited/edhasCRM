@@ -1,4 +1,5 @@
 import type { HqRepositoryPort } from '../../domain/hq.repository.port.js';
+import { outStationBases } from '../../domain/onwardRoutes.js';
 import type { Place } from '../../domain/place.entity.js';
 import type { PlaceRepositoryPort } from '../../domain/place.repository.port.js';
 import type { Route } from '../../domain/route.entity.js';
@@ -39,12 +40,15 @@ export class ListRoutesForUsersUseCase {
     const [homes, ticks] = await Promise.all([this.userHqs.findActiveForUsers(ids), this.assignments.listActiveForUsers(ids)]);
     const homeOf = new Map(homes.map((a) => [a.userId, a.hqId]));
     const routes = new Map((await this.routes.findByIds([...new Set(ticks.map((t) => t.routeId))])).filter((r) => r.status === 'active').map((r) => [r.id, r]));
-    const hqsOf = await this.endHqs([...routes.values()]);
-    for (const t of ticks) {
-      const route = routes.get(t.routeId);
-      const home = homeOf.get(t.userId);
-      if (!route || !home || !hqsOf.get(route.id)?.has(home)) continue;
-      out.get(t.userId)?.push(route);
+    const placeIds = [...new Set([...routes.values()].flatMap((r) => [r.fromPlaceId, r.toPlaceId]).filter((id): id is string => id !== null))];
+    const placeHq = new Map((await this.places.findByIds(placeIds)).map((p) => [p.id, p.hqId]));
+    const touches = (r: Route, hqId: string) => (r.fromPlaceId ? [r.fromPlaceId, r.toPlaceId].some((p) => placeHq.get(p ?? '') === hqId) : r.hqId === hqId);
+    for (const id of ids) {
+      const home = homeOf.get(id);
+      if (!home) continue;
+      const mine = ticks.filter((t) => t.userId === id).map((t) => routes.get(t.routeId)).filter((r): r is Route => r !== undefined);
+      const bases = outStationBases(mine.filter((r) => touches(r, home)), home, placeHq);
+      out.set(id, mine.filter((r) => touches(r, home) || bases.has(r.fromPlaceId ?? '') || bases.has(r.toPlaceId ?? '')));
     }
     return out;
   }
@@ -77,18 +81,6 @@ export class ListRoutesForUsersUseCase {
     const ticks = await this.assignments.listActiveForRoutes(routeIds);
     const usable = await this.byUser([...new Set(ticks.map((t) => t.userId))]);
     return ticks.filter((t) => usable.get(t.userId)?.some((r) => r.id === t.routeId)).map((t) => ({ routeId: t.routeId, userId: t.userId }));
-  }
-
-  /** The HQs at each route's two ends (a route not yet on places: its own HQ). */
-  private async endHqs(routes: Route[]): Promise<Map<string, Set<string>>> {
-    const placeIds = [...new Set(routes.flatMap((r) => [r.fromPlaceId, r.toPlaceId]).filter((id): id is string => id !== null))];
-    const placeHq = new Map((await this.places.findByIds(placeIds)).map((p) => [p.id, p.hqId]));
-    return new Map(
-      routes.map((r) => [
-        r.id,
-        new Set(r.fromPlaceId ? [placeHq.get(r.fromPlaceId), placeHq.get(r.toPlaceId ?? '')].filter((h): h is string => !!h) : [r.hqId]),
-      ]),
-    );
   }
 }
 
