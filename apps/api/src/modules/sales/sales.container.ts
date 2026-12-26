@@ -1,10 +1,12 @@
 import { approvalRoutableAs } from '@edhas/contracts';
+import { deliveredOf } from './domain/order.entity.js';
+import { businessDate } from '@/shared/time/businessTime.js';
 import type { Router } from 'express';
 import type { ConfigReader } from '@/shared/config/readConfig.js';
 import type { SyncPublicContract } from '@/modules/sync/sync.public.js';
 import { makeOrderSyncHandler } from './application/orderSync.js';
 import { EditOrderUseCase, FinishOrderUseCase, GetOrderUseCase, ListOrdersUseCase, PlaceOrderUseCase, SetInvoiceNumberUseCase } from './application/usecases/orders.usecase.js';
-import { GetInvoiceUseCase, ListInvoicesUseCase } from './application/usecases/invoices.usecase.js';
+import { CorrectBatchesUseCase, GetInvoiceUseCase, ListInvoicesUseCase } from './application/usecases/invoices.usecase.js';
 import { makeMonthlyStockSyncHandler } from './application/monthlyStockSync.js';
 import { OutletAccess } from './application/outletAccess.js';
 import type { SalesLateGate } from './domain/salesLateGate.port.js';
@@ -138,6 +140,18 @@ export function buildSalesContainer(users: UserDirectoryPort, master: FieldMaste
   return {
     contract: {
       sumOrderAmount: (filter) => orders.sumAmount(filter),
+      listDeliveredLines: async () => {
+        const [done, timeZone, dayStart] = await Promise.all([orders.list({ status: 'DONE' }, 100_000), clock.timeZone(), clock.dayStart()]);
+        return done
+          .filter((o) => o.outlet.type === 'DISTRIBUTOR')
+          .flatMap((o) =>
+            o.items.flatMap((item) => {
+              const d = deliveredOf(item);
+              if (d.unitsQty === 0) return [];
+              return [{ orderId: o.id, invoiceNumber: o.invoiceNumber ?? null, date: businessDate(o.completedAt ?? o.createdAt, timeZone, dayStart), distributorId: o.outlet.id, userId: o.userId, productId: item.productId, batchNo: item.batchNo ?? null, expiry: item.expiry ?? null, units: d.unitsQty, salesPaise: d.amountPaise }];
+            }),
+          );
+      },
       listOrders: (f) => orders.list({ from: f.from, to: f.to, status: f.status, outlet: f.outlet, userIds: f.userId ? [f.userId] : undefined }, f.limit ?? 2000),
       sumDistributorOrders: async (f) => orders.sumDistributorOrders({ ...f, timeZone: await clock.timeZone(), dayStart: await clock.dayStart() }),
       listStockRange: (f) => stock.listRange(f, f.limit ?? 20000),
@@ -167,6 +181,6 @@ export function buildSalesContainer(users: UserDirectoryPort, master: FieldMaste
       const m = month ?? (await clock.previousMonth());
       return { month: m, missing: await missing.execute({ id: 'system', role: 'ADMIN' }, m) };
     },
-    buildRouter: () => buildSalesRouter(makeSalesControllers({ record, list, unlock, missing, place, listOrders: new ListOrdersUseCase(orders, users), getOrder, finish: new FinishOrderUseCase(getOrder, master, orders, clock), setInvoice: new SetInvoiceNumberUseCase(getOrder, master, orders), listInvoices: new ListInvoicesUseCase(orders, payments, master, clock), getInvoice: new GetInvoiceUseCase(orders, payments, master, clock), edit: new EditOrderUseCase(getOrder, master, orders, clock, users), recordPayment: new RecordPaymentUseCase(master, payments, orders, clock, config, users), listPayments: new ListPaymentsUseCase(payments, orders, users, master), cancelPayment: new CancelPaymentUseCase(payments, orders, clock, config, users), paymentTotals: new PaymentTotalsUseCase(payments), balances: new DistributorBalancesUseCase(payments, orders), outstanding: new OutstandingDuesUseCase(master, payments, orders), readStatement: new ReadStatementUseCase(master, statements, stock, orders, users, clock), saveStatement: new SaveStatementUseCase(master, statements, clock, config), secondaryReport: new ReadSecondaryReportUseCase(users, master, secondaryLines), saveSecondaryStock: new SaveSecondaryStockUseCase({ users, master, lines: secondaryLines, stock, clock, config, late }), editSecondaryStock: new EditSecondaryStockUseCase(users, secondaryLines, new MongooseTransactionRunner(), clock, config), submitSecondaryRollup: new SubmitSecondaryRollupUseCase(users, secondaryLines, secondaryRollups, approvals, new MongooseTransactionRunner(), clock, config), readSecondaryRollup: new ReadSecondaryRollupUseCase(users, master, secondaryLines, secondaryRollups, approvals), submitSecondaryStock: new SubmitSecondaryStockUseCase(users, secondaryLines, approvals, new MongooseTransactionRunner(), clock, config, secondaryFiles), readSecondaryStock: new ReadSecondaryStockUseCase(users, master, secondaryLines, orders, clock, secondaryFiles), deleteStockCounts: new DeleteSecondaryMonthUseCase(stock, approvals, new MongooseTransactionRunner(), clock, config, secondaryLines, secondaryRollups, secondaryFiles, attachmentDeps.storage), addSecondaryAttachment: new AddSecondaryAttachmentUseCase(attachmentDeps), removeSecondaryAttachment: new RemoveSecondaryAttachmentUseCase(attachmentDeps), readDoctorSales: new ReadDoctorSalesUseCase(doctorDeps), saveDoctorSales: new SaveDoctorSalesUseCase(doctorDeps), editDoctorSales: new EditDoctorSalesUseCase(doctorDeps), submitDoctorSales: new SubmitDoctorSalesUseCase(doctorDeps), readDoctorTeam: new ReadDoctorTeamUseCase(doctorDeps), submitDoctorTeam: new SubmitDoctorTeamUseCase(doctorDeps) })),
+    buildRouter: () => buildSalesRouter(makeSalesControllers({ record, list, unlock, missing, place, listOrders: new ListOrdersUseCase(orders, users), getOrder, finish: new FinishOrderUseCase(getOrder, master, orders, clock), setInvoice: new SetInvoiceNumberUseCase(getOrder, master, orders), listInvoices: new ListInvoicesUseCase(orders, payments, master, clock), getInvoice: new GetInvoiceUseCase(orders, payments, master, clock), correctBatches: new CorrectBatchesUseCase(orders, users), edit: new EditOrderUseCase(getOrder, master, orders, clock, users), recordPayment: new RecordPaymentUseCase(master, payments, orders, clock, config, users), listPayments: new ListPaymentsUseCase(payments, orders, users, master), cancelPayment: new CancelPaymentUseCase(payments, orders, clock, config, users), paymentTotals: new PaymentTotalsUseCase(payments), balances: new DistributorBalancesUseCase(payments, orders), outstanding: new OutstandingDuesUseCase(master, payments, orders), readStatement: new ReadStatementUseCase(master, statements, stock, orders, users, clock), saveStatement: new SaveStatementUseCase(master, statements, clock, config), secondaryReport: new ReadSecondaryReportUseCase(users, master, secondaryLines), saveSecondaryStock: new SaveSecondaryStockUseCase({ users, master, lines: secondaryLines, stock, clock, config, late }), editSecondaryStock: new EditSecondaryStockUseCase(users, secondaryLines, new MongooseTransactionRunner(), clock, config), submitSecondaryRollup: new SubmitSecondaryRollupUseCase(users, secondaryLines, secondaryRollups, approvals, new MongooseTransactionRunner(), clock, config), readSecondaryRollup: new ReadSecondaryRollupUseCase(users, master, secondaryLines, secondaryRollups, approvals), submitSecondaryStock: new SubmitSecondaryStockUseCase(users, secondaryLines, approvals, new MongooseTransactionRunner(), clock, config, secondaryFiles), readSecondaryStock: new ReadSecondaryStockUseCase(users, master, secondaryLines, orders, clock, secondaryFiles), deleteStockCounts: new DeleteSecondaryMonthUseCase(stock, approvals, new MongooseTransactionRunner(), clock, config, secondaryLines, secondaryRollups, secondaryFiles, attachmentDeps.storage), addSecondaryAttachment: new AddSecondaryAttachmentUseCase(attachmentDeps), removeSecondaryAttachment: new RemoveSecondaryAttachmentUseCase(attachmentDeps), readDoctorSales: new ReadDoctorSalesUseCase(doctorDeps), saveDoctorSales: new SaveDoctorSalesUseCase(doctorDeps), editDoctorSales: new EditDoctorSalesUseCase(doctorDeps), submitDoctorSales: new SubmitDoctorSalesUseCase(doctorDeps), readDoctorTeam: new ReadDoctorTeamUseCase(doctorDeps), submitDoctorTeam: new SubmitDoctorTeamUseCase(doctorDeps) })),
   };
 }

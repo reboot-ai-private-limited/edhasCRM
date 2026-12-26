@@ -33,6 +33,7 @@ import {
   MapPinned,
   ShoppingCart,
   ShoppingBag,
+  IndianRupee,
   TrendingUp,
   type LucideIcon,
 } from 'lucide-react';
@@ -94,6 +95,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { label: 'Payroll', href: '/payroll', icon: Banknote, group: 'Payouts', roles: ['ADMIN', 'HR'] },
   { label: 'Expense claims', href: '/expense-claims', icon: CalendarRange, group: 'Payouts', roles: ['ADMIN', 'ACCOUNTANT'] },
 
+  { label: 'Finance (P&L)', href: '/finance', icon: IndianRupee, group: 'Reports', roles: ['ADMIN'] },
   { label: 'Sales report', href: '/reports/sales', icon: BarChart3, group: 'Reports', roles: ['ADMIN', 'ACCOUNTANT', 'HR'] },
   { label: 'Distributor sales', href: '/reports/secondary', icon: Boxes, group: 'Reports', roles: ['ADMIN'] },
   { label: 'Secondary sales', href: '/reports/secondary-sales', icon: Boxes, group: 'Reports', roles: ['ADMIN', 'HR'] },

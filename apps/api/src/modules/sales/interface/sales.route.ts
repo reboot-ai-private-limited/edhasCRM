@@ -9,7 +9,7 @@ import { openApiRegistry } from '@/shared/http/swagger.util.js';
 import { validate } from '@/shared/http/validate.middleware.js';
 import type { SalesHandlers } from './sales.controller.js';
 import { MAX_SECONDARY_ATTACHMENT_BYTES } from '../domain/secondaryAttachment.entity.js';
-import { editSecondaryStockBodySchema, secondaryReportQuerySchema, saveSecondaryStockBodySchema, submitStockCountsBodySchema, stockCountsQuerySchema, secondaryAttachmentBodySchema, cancelPaymentBodySchema, listMonthlyStockQuerySchema, listPaymentsQuerySchema, paymentTotalsQuerySchema, recordPaymentBodySchema, saveStatementBodySchema, statementQuerySchema, listOrdersQuerySchema, missingQuerySchema, monthlyStockBodySchema, orderIdParamsSchema, placeOrderBodySchema, placeOrderForBodySchema, editOrderBodySchema, completeOrderBodySchema, listInvoicesQuerySchema, setInvoiceNumberBodySchema, unlockBodySchema, saveDoctorSalesBodySchema, editDoctorSalesBodySchema } from './sales.schemas.js';
+import { editSecondaryStockBodySchema, secondaryReportQuerySchema, saveSecondaryStockBodySchema, submitStockCountsBodySchema, stockCountsQuerySchema, secondaryAttachmentBodySchema, cancelPaymentBodySchema, listMonthlyStockQuerySchema, listPaymentsQuerySchema, paymentTotalsQuerySchema, recordPaymentBodySchema, saveStatementBodySchema, statementQuerySchema, listOrdersQuerySchema, missingQuerySchema, monthlyStockBodySchema, orderIdParamsSchema, placeOrderBodySchema, placeOrderForBodySchema, editOrderBodySchema, completeOrderBodySchema, listInvoicesQuerySchema, setInvoiceNumberBodySchema, correctBatchesBodySchema, unlockBodySchema, saveDoctorSalesBodySchema, editDoctorSalesBodySchema } from './sales.schemas.js';
 
 const TAG = 'Sales';
 
@@ -128,6 +128,7 @@ export function buildSalesRouter(c: SalesHandlers): Router {
   router.get('/orders', requireRole('FIELD', 'ADMIN', 'ACCOUNTANT'), scopeToFinancialYear({ kind: 'date', from: 'from', to: 'to', fill: true }), validate({ query: listOrdersQuerySchema }), c.listOrders);
   router.get('/invoices', requireRole('ADMIN', 'ACCOUNTANT'), scopeToFinancialYear({ kind: 'date', from: 'from', to: 'to', fill: false }), validate({ query: listInvoicesQuerySchema }), c.listInvoices);
   router.get('/invoices/:id', requireRole('ADMIN', 'ACCOUNTANT'), validate({ params: orderIdParamsSchema }), c.getInvoice);
+  router.patch('/invoices/:id/batches', requireRole('ADMIN', 'ACCOUNTANT'), validate({ params: orderIdParamsSchema, body: correctBatchesBodySchema }), c.correctBatches);
   router.get('/orders/:id', requireRole('FIELD', 'ADMIN', 'ACCOUNTANT'), validate({ params: orderIdParamsSchema }), c.getOrder);
   router.post('/orders/:id/complete', requireRole('ADMIN', 'ACCOUNTANT'), validate({ params: orderIdParamsSchema, body: completeOrderBodySchema }), c.completeOrder);
   router.patch('/orders/:id/invoice-number', requireRole('ADMIN', 'ACCOUNTANT'), validate({ params: orderIdParamsSchema, body: setInvoiceNumberBodySchema }), c.setInvoiceNumber);

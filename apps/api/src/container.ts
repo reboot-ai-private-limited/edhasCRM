@@ -157,8 +157,13 @@ export function buildContainers(): AppContainers {
   });
 
   // Tier 5 — Attendance: each day of a field employee's month as holiday, off, leave, strike, present or absent. Reads Identity, HR, Planning, Field Activity and Config; owns no data.
-  // Purchase invoices and suppliers (2026-12-08).
-  const finance = buildFinanceContainer(fieldMasterData.contract, async (userId) => (await identity.contract.findUserSummary(userId))?.name ?? 'Unknown', config.contract);
+  // Purchase invoices, suppliers and product-sales profit (2026-12-08).
+  const userName = async (userId: string) => (await identity.contract.findUserSummary(userId))?.name ?? null;
+  const finance = buildFinanceContainer(fieldMasterData.contract, async (userId) => (await userName(userId)) ?? 'Unknown', config.contract, () => sales.contract.listDeliveredLines(), {
+    product: async (id) => (await fieldMasterData.contract.getProduct(id))?.name ?? null,
+    distributor: async (id) => (await fieldMasterData.contract.getDistributor(id))?.name ?? null,
+    user: userName,
+  });
   fieldActivity.bindDayOrders((userId, date) => sales.contract.listOrders({ userId, from: date, to: date, limit: 200 }));
   const attendance = buildAttendanceContainer(identity.contract, hr.contract, planning.contract, fieldActivity.contract, config.contract);
 

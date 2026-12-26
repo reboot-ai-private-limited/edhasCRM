@@ -9,7 +9,7 @@ import type { ListMissingStockUseCase, ListMonthlyStockUseCase } from '../applic
 import type { Actor } from '../application/outletAccess.js';
 import type { RecordMonthlyStockUseCase } from '../application/usecases/recordMonthlyStock.usecase.js';
 import type { EditOrderUseCase, FinishOrderUseCase, GetOrderUseCase, ListOrdersUseCase, PlaceOrderUseCase, SetInvoiceNumberUseCase } from '../application/usecases/orders.usecase.js';
-import type { GetInvoiceUseCase, ListInvoicesUseCase } from '../application/usecases/invoices.usecase.js';
+import type { GetInvoiceUseCase, ListInvoicesUseCase, CorrectBatchesUseCase } from '../application/usecases/invoices.usecase.js';
 import type { CancelPaymentUseCase, DistributorBalancesUseCase, ListPaymentsUseCase, OutstandingDuesUseCase, PaymentTotalsUseCase, RecordPaymentUseCase } from '../application/usecases/payments.usecase.js';
 import type { ReadSecondaryReportUseCase } from '../application/usecases/secondaryReport.usecase.js';
 import type { ReadSecondaryRollupUseCase, SubmitSecondaryRollupUseCase } from '../application/usecases/secondaryRollup.usecase.js';
@@ -19,7 +19,7 @@ import type { DeleteSecondaryMonthUseCase } from '../application/usecases/delete
 import type { AddSecondaryAttachmentUseCase, RemoveSecondaryAttachmentUseCase } from '../application/usecases/secondaryAttachments.usecase.js';
 import type { ReadStatementUseCase, SaveStatementUseCase } from '../application/usecases/stockStatement.usecase.js';
 import type { UnlockMonthUseCase } from '../application/usecases/unlockMonth.usecase.js';
-import type { secondaryReportQuerySchema, editSecondaryStockBodySchema, saveSecondaryStockBodySchema, submitStockCountsBodySchema, stockCountsQuerySchema, secondaryAttachmentBodySchema, saveDoctorSalesBodySchema, editDoctorSalesBodySchema, cancelPaymentBodySchema, listMonthlyStockQuerySchema, listPaymentsQuerySchema, paymentTotalsQuerySchema, recordPaymentBodySchema, saveStatementBodySchema, statementQuerySchema, listOrdersQuerySchema, missingQuerySchema, monthlyStockBodySchema, placeOrderBodySchema, placeOrderForBodySchema, editOrderBodySchema, completeOrderBodySchema, listInvoicesQuerySchema, setInvoiceNumberBodySchema, unlockBodySchema } from './sales.schemas.js';
+import type { secondaryReportQuerySchema, editSecondaryStockBodySchema, saveSecondaryStockBodySchema, submitStockCountsBodySchema, stockCountsQuerySchema, secondaryAttachmentBodySchema, saveDoctorSalesBodySchema, editDoctorSalesBodySchema, cancelPaymentBodySchema, listMonthlyStockQuerySchema, listPaymentsQuerySchema, paymentTotalsQuerySchema, recordPaymentBodySchema, saveStatementBodySchema, statementQuerySchema, listOrdersQuerySchema, missingQuerySchema, monthlyStockBodySchema, placeOrderBodySchema, placeOrderForBodySchema, editOrderBodySchema, completeOrderBodySchema, listInvoicesQuerySchema, setInvoiceNumberBodySchema, correctBatchesBodySchema, unlockBodySchema } from './sales.schemas.js';
 
 function actorOf(req: Request): Actor {
   if (!req.user) throw AppError.unauthenticated();
@@ -40,7 +40,7 @@ async function refusing<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
-export type SalesHandlers = Record<'recordStock' | 'listStock' | 'unlockMonth' | 'missingStock' | 'placeOrder' | 'placeOrderFor' | 'editOrder' | 'listOrders' | 'getOrder' | 'completeOrder' | 'setInvoiceNumber' | 'listInvoices' | 'getInvoice' | 'cancelOrder' | 'recordPayment' | 'listPayments' | 'paymentTotals' | 'distributorBalances' | 'distributorOutstanding' | 'cancelPayment' | 'readStatement' | 'saveStatement' | 'addSecondaryAttachment' | 'removeSecondaryAttachment' | 'secondaryReport' | 'saveSecondaryStock' | 'editSecondaryStock' | 'submitSecondaryRollup' | 'readSecondaryRollup' | 'submitSecondaryStock' | 'readSecondaryStock' | 'stockCountsImpact' | 'deleteStockCounts' | 'readDoctorSales' | 'saveDoctorSales' | 'editDoctorSales' | 'submitDoctorSales' | 'readDoctorTeam' | 'submitDoctorTeam', RequestHandler>;
+export type SalesHandlers = Record<'recordStock' | 'listStock' | 'unlockMonth' | 'missingStock' | 'placeOrder' | 'placeOrderFor' | 'editOrder' | 'listOrders' | 'getOrder' | 'completeOrder' | 'setInvoiceNumber' | 'listInvoices' | 'getInvoice' | 'correctBatches' | 'cancelOrder' | 'recordPayment' | 'listPayments' | 'paymentTotals' | 'distributorBalances' | 'distributorOutstanding' | 'cancelPayment' | 'readStatement' | 'saveStatement' | 'addSecondaryAttachment' | 'removeSecondaryAttachment' | 'secondaryReport' | 'saveSecondaryStock' | 'editSecondaryStock' | 'submitSecondaryRollup' | 'readSecondaryRollup' | 'submitSecondaryStock' | 'readSecondaryStock' | 'stockCountsImpact' | 'deleteStockCounts' | 'readDoctorSales' | 'saveDoctorSales' | 'editDoctorSales' | 'submitDoctorSales' | 'readDoctorTeam' | 'submitDoctorTeam', RequestHandler>;
 
 export function makeSalesControllers(u: {
   record: RecordMonthlyStockUseCase;
@@ -53,6 +53,7 @@ export function makeSalesControllers(u: {
   finish: FinishOrderUseCase;
   setInvoice: SetInvoiceNumberUseCase;
   listInvoices: ListInvoicesUseCase;
+  correctBatches: CorrectBatchesUseCase;
   getInvoice: GetInvoiceUseCase;
   edit: EditOrderUseCase;
   recordPayment: RecordPaymentUseCase;
@@ -196,6 +197,10 @@ export function makeSalesControllers(u: {
     completeOrder: asyncHandler(async (req, res) => {
       const body = req.body as z.output<typeof completeOrderBodySchema>;
       return sendSuccess(req, res, await refusing(() => u.finish.execute(actorOf(req), requiredParam(req.params, 'id'), 'DONE', body.supply, body.invoiceNumber)), 'The order is done.', 200);
+    }),
+    correctBatches: asyncHandler(async (req, res) => {
+      await refusing(() => u.correctBatches.execute(actorOf(req).id, requiredParam(req.params, 'id'), (req.body as z.output<typeof correctBatchesBodySchema>).lines));
+      return sendSuccess(req, res, null, 'The batch was corrected.', 200);
     }),
     listInvoices: asyncHandler(async (req, res) => sendSuccess(req, res, await refusing(() => u.listInvoices.execute(req.query as unknown as z.output<typeof listInvoicesQuerySchema>)), 'Invoices.', 200)),
     getInvoice: asyncHandler(async (req, res) => sendSuccess(req, res, await refusing(() => u.getInvoice.execute(requiredParam(req.params, 'id'))), 'The invoice.', 200)),

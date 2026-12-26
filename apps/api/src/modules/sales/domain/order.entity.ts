@@ -99,4 +99,14 @@ export interface Order {
   editedAt?: Date | null;
   /** Every change the office made while it was `PLACED`, oldest first; `null`/absent if never changed (or changed before this was kept: then only `editedBy`/`editedAt` tell). */
   editHistory?: OrderEdit[] | null;
+  /** Batches corrected after the invoice was issued, oldest first. */
+  batchChanges?: BatchChange[] | null;
+}
+
+export interface BatchChange {
+  itemIndex: number;
+  byName: string;
+  at: Date;
+  from: string;
+  to: string;
 }

@@ -3371,3 +3371,12 @@ Someone already over the limit keeps everyone; they only can't take more. The em
 - Admin and the Accountant record suppliers' invoices (`/api/finance/purchases`, Purchases page) with batch, mfg month, expiry, free quantity and GST per line; one attached PDF/JPG/PNG. Amounts and totals are worked out by the server (`computePurchaseTotals`).
 - Supplier master (`/api/finance/suppliers`); a supplier's name or GSTIN can't repeat, nor an invoice number for one supplier. Deleting an invoice keeps it with who and when.
 - Settings (Purchases): default GST % (5) and the buyer block. A new `TEXT` setting type. Run `seed` after deploying so they show on System settings.
+- Settings (Purchases): default GST % (5) and the buyer block. A new `TEXT` setting type. The server adds the new settings at start.
+
+## 2026-12-08: batch picker, batch correction and product profit
+
+- Mark Done offers the batches bought of each product (expiry, units left); any other batch can still be typed. Batch stays required.
+- Admin and the Accountant can correct batch and expiry on an issued invoice (`PATCH /sales/invoices/:id/batches`); amounts never change, and who changed what is kept.
+- Finance page (Admin only): gross profit = sales without GST after discounts − (supplied + free units) × the batch's unit cost (purchase amount + freight share, over bought + free units; a batch bought twice is averaged). Batches match ignoring case, spaces and marks.
+- A line with no batch, or a batch in no purchase invoice, is "cost pending": shown, never estimated. Profit is worked out when read, never stored.
+- Assumes GST on purchases is claimed as input credit (to confirm with the accountant). Not counted: salaries, expenses, samples, gifts, services, expiry/damage, returns.

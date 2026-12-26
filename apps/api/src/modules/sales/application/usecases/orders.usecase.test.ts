@@ -9,6 +9,7 @@ import { FakeMaster, FakeUsers, config } from './salesTestKit.js';
 
 class FakeOrders implements OrderRepositoryPort {
   rows: Order[] = [];
+  async correctBatches() {}
   async sumDistributorOrders() {
     return [];
   }

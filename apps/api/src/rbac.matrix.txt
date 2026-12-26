@@ -88,9 +88,12 @@ GET    /api/field-master-data/products  ACCOUNTANT,ADMIN
 GET    /api/field-master-data/products/:id  ACCOUNTANT,ADMIN
 GET    /api/field-master-data/specialties  ADMIN
 GET    /api/field-master-data/specialties/:id  ADMIN
+GET    /api/finance/batches  ACCOUNTANT,ADMIN
+GET    /api/finance/invoice-profit/:id  ADMIN
 GET    /api/finance/purchase-defaults  ACCOUNTANT,ADMIN
 GET    /api/finance/purchases  ACCOUNTANT,ADMIN
 GET    /api/finance/purchases/:id  ACCOUNTANT,ADMIN
+GET    /api/finance/report  ADMIN
 GET    /api/finance/suppliers  ACCOUNTANT,ADMIN
 GET    /api/health  PUBLIC
 GET    /api/hr/holidays  ANY
@@ -263,6 +266,7 @@ PATCH  /api/marketing/visuals/:id  ADMIN
 PATCH  /api/planning/daily/:id/amend  ADMIN,FIELD,HR
 PATCH  /api/planning/monthly/:id/amend  ADMIN,FIELD,HR
 PATCH  /api/sales/doctor-sales  ADMIN,FIELD
+PATCH  /api/sales/invoices/:id/batches  ACCOUNTANT,ADMIN
 PATCH  /api/sales/orders/:id  ACCOUNTANT,ADMIN
 PATCH  /api/sales/orders/:id/invoice-number  ACCOUNTANT,ADMIN
 PATCH  /api/sales/secondary-stock  ADMIN,FIELD

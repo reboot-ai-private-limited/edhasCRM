@@ -17,6 +17,9 @@ export const keys = {
     detail: (id: string) => [...keys.purchases.all(), 'detail', id] as const,
     suppliers: () => [...keys.purchases.all(), 'suppliers'] as const,
     defaults: () => [...keys.purchases.all(), 'defaults'] as const,
+    batches: () => [...keys.purchases.all(), 'batches'] as const,
+    report: (query: object) => [...keys.purchases.all(), 'report', query] as const,
+    invoiceProfit: (orderId: string) => [...keys.purchases.all(), 'invoiceProfit', orderId] as const,
   },
   approvals: {
     all: () => ['approvals', fy()] as const,

@@ -10,6 +10,7 @@ import { downloadCsv, toCsv } from '@/lib/csv';
 import { formatDate, formatMoney } from '@/lib/format';
 import { downloadXlsx } from '@/lib/xlsx';
 import { useInvoice } from '../hooks/useInvoices';
+import { InvoiceExtras } from './InvoiceExtras';
 import { COMPANY } from '../lib/company';
 import { expiryLabel, invoiceFilename, invoiceLinesTable, rupeesInWords, taxBreakup } from '../lib/invoices';
 
@@ -68,6 +69,7 @@ export function InvoiceScreen({ id }: { id: string }) {
           </Button>
         </div>
       </div>
+      {inv ? <InvoiceExtras invoice={inv} /> : null}
       <DataState
         isLoading={query.isLoading}
         error={query.error ? toErrorState(query.error, () => void query.refetch()) : null}

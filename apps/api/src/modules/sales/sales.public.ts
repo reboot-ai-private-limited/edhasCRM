@@ -19,6 +19,19 @@ export type { DistributorHistory } from './domain/distributorHistory.port.js';
 export type { StockStatement } from './domain/stockStatement.entity.js';
 export type { MissingStockRow } from './application/usecases/readMonthlyStock.usecase.js';
 
+export interface DeliveredLine {
+  orderId: string;
+  invoiceNumber: string | null;
+  date: string;
+  distributorId: string;
+  userId: string;
+  productId: string;
+  batchNo: string | null;
+  expiry: string | null;
+  units: number;
+  salesPaise: number;
+}
+
 /** The only thing another module may import from `sales/`. Months are `YYYY-MM`. Grows on demand (Orders, reports). */
 export interface SalesPublicContract {
   /**
@@ -56,6 +69,8 @@ export interface SalesPublicContract {
   listEmployeeSales(filter: { fromMonth: string; toMonth: string; userIds?: string[]; productId?: string; limit?: number }): Promise<EmployeeSale[]>;
   /** One order by id, anyone's; `null` when there is none. */
   getOrder(orderId: string): Promise<Order | null>;
+  /** Every delivered line of every Done distributor order, dated as its invoice is: what profit is worked out on. */
+  listDeliveredLines(): Promise<DeliveredLine[]>;
   /** Outlets with no stock count for the month, by MR — for everyone (Admin's view), or only the active field employees among `userIds`. */
   listMissingStock(month: string, userIds?: string[]): Promise<MissingStockRow[]>;
   /** Where each of these employees' secondary for the month stands (`NOT_ENTERED` when they entered none); every id asked for is answered, in the order given. */

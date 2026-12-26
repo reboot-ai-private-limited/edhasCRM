@@ -8,6 +8,7 @@ import { requireRole } from '@/shared/http/authorize.middleware.js';
 import { scopeToFinancialYear } from '@/shared/http/financialYear.middleware.js';
 import { sendSuccess } from '@/shared/http/response.util.js';
 import { validate } from '@/shared/http/validate.middleware.js';
+import type { ProfitUseCase } from '../application/profit.usecase.js';
 import type { PurchasesUseCase } from '../application/purchases.usecase.js';
 import type { SuppliersUseCase } from '../application/suppliers.usecase.js';
 import { MAX_INVOICE_FILE_BYTES } from '../domain/invoiceFile.js';
@@ -73,7 +74,7 @@ function fileUpload(req: Request, res: Response, next: NextFunction): void {
   });
 }
 
-export function buildFinanceRouter(suppliers: SuppliersUseCase, purchases: PurchasesUseCase): Router {
+export function buildFinanceRouter(suppliers: SuppliersUseCase, purchases: PurchasesUseCase, profit: ProfitUseCase): Router {
   const router = Router();
   router.use(authenticate());
   const office = requireRole('ADMIN', 'ACCOUNTANT');
@@ -97,5 +98,10 @@ export function buildFinanceRouter(suppliers: SuppliersUseCase, purchases: Purch
     if (!req.file) throw AppError.badRequest('A file is required.', { field: 'file' });
     return sendSuccess(req, res, await purchases.attach(id(req), { buffer: req.file.buffer, name: req.file.originalname }), 'The file was attached.', 201);
   }));
+  router.get('/batches', office, asyncHandler(async (req, res) => sendSuccess(req, res, await profit.batches(), 'Batches bought.', 200)));
+  // Profit is Admin's alone.
+  const admin = requireRole('ADMIN');
+  router.get('/report', admin, scopeToFinancialYear({ kind: 'date', from: 'from', to: 'to', fill: true }), validate({ query: listQuery }), asyncHandler(async (req, res) => sendSuccess(req, res, await profit.report(req.query as z.output<typeof listQuery>), 'Profit and loss on product sales.', 200)));
+  router.get('/invoice-profit/:id', admin, validate({ params: idParams }), asyncHandler(async (req, res) => sendSuccess(req, res, await profit.invoice(id(req)), 'Profit on this invoice.', 200)));
   return router;
 }

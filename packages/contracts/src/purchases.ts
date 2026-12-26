@@ -134,3 +134,56 @@ export function computePurchaseTotals(input: {
     totalPaise: exact + roundOffPaise,
   };
 }
+
+// ── Batches and profit (2026-12-08) ─────────────────────────────────────────
+
+/** Batches match ignoring case, spaces, hyphens and other marks: `AC 734C` is `ac-734c`. */
+export const batchKey = (batchNo: string): string => batchNo.toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+/** A batch that has been bought, for the batch picker on a sales line. */
+export interface PurchaseBatchDto {
+  productId: string;
+  batchNo: string;
+  /** `YYYY-MM`, as a sales line keeps it. */
+  expiry: string;
+  bought: number;
+  /** Bought less delivered on Done orders; for information only, since history may be incomplete. */
+  left: number;
+}
+
+/** Why a sold line has no cost: no batch on it, or the batch is in no purchase invoice. */
+export type CostStatus = 'MATCHED' | 'NO_BATCH' | 'NOT_PURCHASED';
+
+export interface ProfitFigures {
+  /** All sales without GST, after discounts. */
+  salesPaise: number;
+  /** The part of sales whose cost is known; profit is worked out on this only. */
+  matchedSalesPaise: number;
+  costPaise: number;
+  profitPaise: number;
+  pendingSalesPaise: number;
+  /** Delivered units, free ones included. */
+  units: number;
+}
+
+export interface ProfitRow extends ProfitFigures {
+  id: string;
+  name: string;
+}
+
+export interface FinanceReportDto {
+  totals: ProfitFigures;
+  months: ProfitRow[];
+  products: ProfitRow[];
+  distributors: ProfitRow[];
+  invoices: Array<ProfitRow & { invoiceNumber: string | null; date: string; distributorName: string }>;
+  /** Profit on each supplier's batches, and what was bought from them in the range (without GST). */
+  suppliers: Array<ProfitRow & { boughtPaise: number }>;
+  employees: ProfitRow[];
+  pending: Array<{ orderId: string; invoiceNumber: string | null; date: string; distributorName: string; productName: string; batchNo: string | null; units: number; salesPaise: number; status: Exclude<CostStatus, 'MATCHED'> }>;
+}
+
+export interface InvoiceProfitDto {
+  totals: ProfitFigures;
+  lines: Array<{ productName: string; batchNo: string | null; units: number; salesPaise: number; costPaise: number | null; profitPaise: number | null; status: CostStatus }>;
+}

@@ -1,7 +1,7 @@
 import type { Paise } from '@/shared/money/paise.js';
 import type { TransactionContext } from '@/shared/db/transaction.port.js';
 import type { Outlet } from './monthlyStock.entity.js';
-import type { Order, OrderInvoice, OrderStatus } from './order.entity.js';
+import type { Order, OrderInvoice, OrderStatus, BatchChange } from './order.entity.js';
 
 export interface OrderFilter {
   /** Restrict to orders placed by these users; `undefined` = anyone. */
@@ -74,6 +74,8 @@ export interface OrderRepositoryPort {
   create(input: Omit<Order, 'id'>, ctx?: TransactionContext): Promise<Order>;
   findById(id: string): Promise<Order | null>;
   list(filter: OrderFilter, limit: number): Promise<Order[]>;
+  /** Sets batch and expiry on these lines of a Done order and records each change. */
+  correctBatches(orderId: string, changes: Array<{ itemIndex: number; batchNo: string; expiry: string; log: BatchChange }>): Promise<void>;
   /** Replace a `PLACED` order's lines, total and remarks in one conditional update, keeping `original` (what the employee ordered) the first time; `false` if it is no longer `PLACED` or was changed since it was read (`ifEditedAt`). */
   update(id: string, change: { items: Order['items']; totalAmountPaise: Paise; discount: Order['discount']; orderDiscountPaise: Paise; remarks: string | null; byName: string; original?: { items: Order['items']; totalAmountPaise: Paise } }, by: string, at: Date, ifEditedAt: Date | null): Promise<boolean>;
   /** Everything delivered by these distributors (all of them when omitted) in Done orders, in whole paise (supplied × price, free units left out), all time. */

@@ -112,10 +112,17 @@ export interface InvoiceRowDto {
 /** `GET /sales/invoices/:orderId`: everything the printed Tax Invoice shows. */
 export interface InvoiceDetailDto extends InvoiceRowDto {
   distributor: { id: string; name: string; address: string | null; gstNumber: string | null; mobile: string | null };
-  lines: Array<{ productName: string; sku: string; /** HSN/SAC, batch and expiry (`YYYY-MM`) as supplied; `null` on an invoice from before they were kept. */ hsn: string | null; batchNo: string | null; expiry: string | null; mrpPaise: number | null; suppliedQty: number; freeQty: number; unitPricePaise: number; gstPercent: number; amountPaise: number; gstPaise: number }>;
+  lines: Array<{ /** The order line's position, for correcting its batch. */ itemIndex: number; productId: string; productName: string; sku: string; /** HSN/SAC, batch and expiry (`YYYY-MM`) as supplied; `null` on an invoice from before they were kept. */ hsn: string | null; batchNo: string | null; expiry: string | null; mrpPaise: number | null; suppliedQty: number; freeQty: number; unitPricePaise: number; gstPercent: number; amountPaise: number; gstPaise: number }>;
   taxablePaise: number;
   gstPaise: number;
   roundOffPaise: number;
+  /** Batches corrected after the invoice was issued, oldest first. */
+  batchChanges: Array<{ byName: string; at: string; productName: string; from: string; to: string }>;
+}
+
+/** `PATCH /sales/invoices/:id/batches`: only batch and expiry (`YYYY-MM`) change, never a quantity or an amount. */
+export interface CorrectBatchesDto {
+  lines: Array<{ itemIndex: number; batchNo: string; expiry: string }>;
 }
 
 /** `PATCH /sales/orders/:id/invoice-number`: gives a Done order from before invoices its number. */

@@ -82,6 +82,13 @@ export const editOrderBodySchema = z
 const invoiceNumberSchema = z.string().trim().min(1, 'Enter the invoice number.').max(30);
 
 /** Body of `PATCH /sales/orders/:id/invoice-number` (Admin or the Accountant): the number for a Done order from before invoices. */
+export const correctBatchesBodySchema = z.object({
+  lines: z
+    .array(z.object({ itemIndex: z.number().int().min(0), batchNo: z.string().trim().min(1, 'Enter the batch number.').max(30), expiry: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Expiry must be YYYY-MM.') }))
+    .min(1)
+    .max(200),
+});
+
 export const setInvoiceNumberBodySchema = z.object({ invoiceNumber: invoiceNumberSchema });
 
 /** Body of `POST /sales/orders/:id/complete` (Admin or the Accountant): the invoice number, and optionally what was supplied and given free, per line. A product left out is supplied in full. */

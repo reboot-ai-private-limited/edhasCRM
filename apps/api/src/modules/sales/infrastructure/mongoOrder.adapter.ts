@@ -44,6 +44,7 @@ const toOrder = (d: OrderDoc & { _id: unknown }): Order => ({
   completedBy: d.completedBy ? String(d.completedBy) : null,
   completedAt: d.completedAt,
   invoiceNumber: d.invoiceNumber ?? null,
+  batchChanges: d.batchChanges?.map((c) => ({ itemIndex: c.itemIndex, byName: c.byName, at: c.at, from: c.from, to: c.to })) ?? null,
   invoice: d.invoice ? { taxablePaise: d.invoice.taxablePaise, lines: d.invoice.lines.map((l) => ({ gstPercent: l.gstPercent, gstPaise: l.gstPaise })), gstPaise: d.invoice.gstPaise, roundOffPaise: d.invoice.roundOffPaise, totalPaise: d.invoice.totalPaise } : null,
   clientId: d.clientId,
   createdAt: d.createdAt,
@@ -128,6 +129,11 @@ export class MongoOrderAdapter implements OrderRepositoryPort {
   async findById(id: string): Promise<Order | null> {
     const doc = await OrderModel.findById(id).lean();
     return doc ? toOrder(doc) : null;
+  }
+
+  async correctBatches(orderId: string, changes: Parameters<OrderRepositoryPort['correctBatches']>[1]): Promise<void> {
+    const set = Object.fromEntries(changes.flatMap((c) => [[`items.${c.itemIndex}.batchNo`, c.batchNo], [`items.${c.itemIndex}.expiry`, c.expiry]]));
+    await OrderModel.updateOne({ _id: oid(orderId), status: 'DONE' }, { $set: set, $push: { batchChanges: { $each: changes.map((c) => c.log) } } });
   }
 
   async list(filter: OrderFilter, limit: number): Promise<Order[]> {
