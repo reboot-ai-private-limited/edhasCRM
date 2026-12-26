@@ -15,7 +15,6 @@ import { CardSection, InfoCard, Pill, sym } from '@/components/ui-cards';
 import { Spacing } from '@/constants/theme';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import { useDebounced } from '@/hooks/use-debounced';
-import { useOnEndReached } from '@/hooks/use-end-reached';
 import { useFormErrors } from '@/hooks/use-form-errors';
 import { ADDED_DELETABLE, ADDED_EDITABLE } from '@/lib/added-doctors';
 import { Alert } from '@/lib/alert';
@@ -365,9 +364,9 @@ function MyChemistsScreen() {
   const pendingCount = rows.filter((r) => r.pending).length;
 
   // Infinite scroll over what is already on the phone: 20 more at a time.
-  useOnEndReached(() => {
+  const loadMore = () => {
     if (visible.length < rows.length) setShown({ term, count: count + PAGE });
-  });
+  };
 
   if (target) {
     return (
@@ -458,7 +457,7 @@ function MyChemistsScreen() {
   }
 
   return (
-    <ScreenShell title="Chemists" subtitle="Chemists you add go to approval" onRefresh={() => {
+    <ScreenShell title="Chemists" subtitle="Chemists you add go to approval" onEndReached={loadMore} onRefresh={() => {
       reload();
       void refreshNow();
     }}>

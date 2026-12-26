@@ -121,7 +121,7 @@ export default function OrdersScreen() {
     .filter((o) => (filter === 'ALL' || o.status === filter) && (filter === 'ALL' || filter === 'PLACED' || o.outlet.type === 'DISTRIBUTOR') && hits(outletName(o.outlet.type, o.outlet.id), ownerName(o.userId)))
     .sort((a, b) => b.orderDate.localeCompare(a.orderDate) || b.id.localeCompare(a.id));
   const waitingShown = filter === 'ALL' || filter === 'PLACED' ? waiting.filter((r) => hits(outletName((r.payload as OrderPayload).outletType, (r.payload as OrderPayload).outletId), '')) : [];
-  const { visible } = useWindowed(all, `${filter}|${term}`);
+  const { visible, loadMore } = useWindowed(all, `${filter}|${term}`);
   const isMine = (o: OrderView) => !me || o.userId === me.id;
 
   /** The price a line starts with: PTS for a distributor, PTR for a chemist, else the MRP. */
@@ -455,7 +455,7 @@ export default function OrdersScreen() {
   const shownValue = all.reduce((sum, o) => sum + orderValue(o), 0);
   const shownProducts = all.reduce((sum, o) => sum + o.items.length, 0);
   return (
-    <ScreenShell title="Orders" subtitle="Manage your chemist orders and fulfilment status" onRefresh={server.reload} refreshing={server.refreshing}>
+    <ScreenShell title="Orders" subtitle="Manage your chemist orders and fulfilment status" onRefresh={server.reload} refreshing={server.refreshing} onEndReached={loadMore}>
       {msg ? <Notice tone={msg.tone}>{msg.text}</Notice> : null}
       <FyBanner />
       <SummaryStrip
