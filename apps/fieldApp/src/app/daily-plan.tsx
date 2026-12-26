@@ -12,7 +12,7 @@ import { PrimaryButton } from '@/components/primary-button';
 import { ScreenShell } from '@/components/screen-shell';
 import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
-import { CardSection, sym } from '@/components/ui-cards';
+import { CardSection, CollapsibleSection, sym } from '@/components/ui-cards';
 import { useTheme } from '@/hooks/use-theme';
 import { useCallDoctors } from '@/hooks/use-call-doctors';
 import { useCurrentUser } from '@/hooks/use-current-user';
@@ -402,7 +402,21 @@ export default function DailyPlanScreen() {
     });
 
   return (
-    <ScreenShell title="Daily Plan">
+    <ScreenShell
+      title="Daily Plan"
+      footer={
+        editable || status === 'SUBMITTED' ? (
+          <View style={{ gap: 8 }}>
+            {editable ? (
+              <>
+                <PrimaryButton label="Submit for approval" loading={busy} disabled={blocked || lateAndRefused} onPress={submit} />
+                {fieldDay ? <PrimaryButton label="Save changes" variant="text" disabled={busy || blocked} onPress={saveDay} /> : null}
+              </>
+            ) : null}
+            {status === 'SUBMITTED' ? <PrimaryButton label="Withdraw to change it" variant="text" loading={busy} onPress={withdraw} /> : null}
+          </View>
+        ) : null
+      }>
       {existing ? (
         <Notice tone={status === 'REJECTED' ? 'danger' : approved ? 'success' : 'info'} title={`${prettyDay(date)}: ${STATUS_TEXT[existing.status] ?? existing.status}`}>
           {rejection ? `Reason: ${rejection}` : approved ? 'Need a change? Ask your manager.' : undefined}
@@ -569,10 +583,12 @@ export default function DailyPlanScreen() {
                     : 'Every doctor on the plan is called.'}
             </ThemedText>
           )}
-          {calledTeamNames.length > 0 ? (
-            <ThemedText type="small" themeColor="textSecondary">{`Already called: ${calledTeamNames.length}`}</ThemedText>
-          ) : null}
         </CardSection>
+      ) : null}
+      {existing && fieldDay && isManager && existing.workWith.length > 0 && calledTeamNames.length > 0 ? (
+        <CollapsibleSection icon={sym('checkmark.circle', 'check_circle')} accent="green" title="Called today" count={calledTeamNames.length} summary={calledTeamNames.join(', ')}>
+          {calledTeamNames.map((n, i) => <ThemedText key={`${n}-${i}`} type="small">{n}</ThemedText>)}
+        </CollapsibleSection>
       ) : null}
       {existing && fieldDay && !isManager ? (
         editable ? (
@@ -606,23 +622,12 @@ export default function DailyPlanScreen() {
             </ThemedText>
           </CardSection>
         ) : (
-          <CardSection icon={sym('stethoscope', 'medical_services')} accent="blue" title="Doctors to call">
-            <PlanDoctorsPicker readOnly routeIds={existing.routeIds} picked={plannedPicks(existing)} onChange={setDoctorIds} calledIds={calledIds} />
-          </CardSection>
+          <PlanDoctorsPicker readOnly routeIds={existing.routeIds} toPlaceId={workPlaceOf(existing)} picked={plannedPicks(existing)} onChange={setDoctorIds} calledIds={calledIds} />
         )
       ) : null}
 
       {msg ? <Notice tone={msg.tone}>{msg.text}</Notice> : null}
 
-      <View style={{ gap: 12 }}>
-        {editable ? (
-          <>
-            <PrimaryButton label="Submit for approval" loading={busy} disabled={blocked || lateAndRefused} onPress={submit} />
-            {fieldDay ? <PrimaryButton label="Save changes" variant="text" disabled={busy || blocked} onPress={saveDay} /> : null}
-          </>
-        ) : null}
-        {status === 'SUBMITTED' ? <PrimaryButton label="Withdraw to change it" variant="text" loading={busy} onPress={withdraw} /> : null}
-      </View>
     </ScreenShell>
   );
 }
