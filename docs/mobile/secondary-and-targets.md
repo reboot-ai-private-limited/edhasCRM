@@ -33,6 +33,8 @@ One row per distributor assigned to the MR and product. Each row holds **four nu
 
 **Attachment File button (phone).** Label it exactly **Attachment File** (not "Add files"), as a **primary, highlighted** button (the app's accent colour, with the paperclip), not a secondary one, because the secondary style was not noticed. Under it show the thumbnails, and while there are none show a warning-coloured line **"Required before submitting: attach at least one file."** Put it above the sticky Submit.
 
+**Layout, as built (2026-12-10).** The phone shows a month stepper, a chip per distributor, then one table for the chosen distributor: every product is a row (fixed left column), with Opening, Primary and Secondary typed in one box above the keyboard (◀ ▶ move between cells) and Closing and the rupee value shown. Search filters the products; a totals row closes the table. Same endpoints and rules as below. The older description follows.
+
 **Layout.** Phone: month picker, then a distributor list with a status chip, then one distributor at a time as a list of **compact product cards**: name on top, then three numeric steppers (Opening, Primary, Secondary) and a read-only Closing, with the value in rupees under the card (`= ₹ units × PTS`, updating as the MR types). Keep a **sticky footer** with the distributor's totals (units and ₹), **Save draft** and **Submit**. Tablet: two panes, distributors on the left and the product table on the right with all four columns and a totals row. Mark rows that differ from their defaults, and rows where closing would go below zero. Online only.
 
 ### Manager view

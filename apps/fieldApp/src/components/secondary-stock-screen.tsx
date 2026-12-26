@@ -1,16 +1,18 @@
-import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useNavigation } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, Keyboard, StyleSheet, TextInput, View } from 'react-native';
 
 import { FyBanner } from '@/components/fy-banner';
 import { MonthStepper } from '@/components/month-stepper';
 import { Notice } from '@/components/notice';
-import { OutletPicker } from '@/components/outlet-picker';
+import { ChoiceChips } from '@/components/choice-chips';
 import { PrimaryButton } from '@/components/primary-button';
 import { ScreenShell } from '@/components/screen-shell';
 import { SecondaryFiles } from '@/components/secondary-files';
-import { TextField } from '@/components/text-field';
+import { SheetEditor } from '@/components/sheet-editor';
+import { SheetTable, type SheetCell, type SheetPick, type SheetRow } from '@/components/sheet-table';
 import { ThemedText } from '@/components/themed-text';
-import { CollapsibleSection, InfoCard, Pill, StatusBanner, SummaryStrip, sym } from '@/components/ui-cards';
+import { InfoCard, Pill, StatusBanner, SummaryStrip, sym } from '@/components/ui-cards';
 import { Spacing } from '@/constants/theme';
 
 import { useTheme } from '@/hooks/use-theme';
@@ -40,10 +42,21 @@ import { useCachedFetch } from '@/offline/cached-fetch';
 import { monthOf } from '@/offline/day';
 
 /** What the MR has typed for one product of one distributor; strings so a half-typed number is not lost. */
-type Edit = { o: string; p: string; i: string; /** Removed from the screen: sent as zeros. */ gone?: boolean };
+type Edit = { o: string; p: string; i: string };
+type Field = 'o' | 'p' | 'i';
+const FIELDS: Field[] = ['o', 'p', 'i'];
+const FIELD_LABEL: Record<Field, string> = { o: 'Opening', p: 'Primary', i: 'Secondary' };
 const keyOf = (distributorId: string, productId: string) => `${distributorId}:${productId}`;
 
 const toQty = (s: string) => (s.trim() === '' ? 0 : /^\d+$/.test(s.trim()) ? Number(s.trim()) : NaN);
+
+const COLUMNS = [
+  { id: 'o', label: 'Opening' },
+  { id: 'p', label: 'Primary' },
+  { id: 'i', label: 'Secondary', sub: 'units' },
+  { id: 'c', label: 'Closing' },
+  { id: 'v', label: '₹', sub: 'secondary' },
+];
 
 /** The server's reasons in the phone's words; anything else shows the server's own message. */
 const errorText = (err: unknown) => {
@@ -71,59 +84,36 @@ const errorText = (err: unknown) => {
 };
 
 /**
- * Secondary Sales for an MR (docs/mobile/secondary-and-targets.md, 2026-11-05): per assigned distributor and product, Opening and
- * Primary (both prefilled by the server and editable), Secondary (typed) and Closing (shown). Save draft, attach at least one proof
- * file, then Submit the month to the manager. Only approved rows count. Online only.
+ * Secondary Sales for an MR (docs/mobile/secondary-and-targets.md, 2026-11-05; as a table 2026-12-10): pick a distributor, then every product is
+ * a row with Opening and Primary (prefilled by the server, editable), Secondary (typed), Closing and the value (shown). Figures are typed in one
+ * box above the keyboard. Save draft, attach at least one proof file, then Submit the month. Only approved rows count. Online only.
  */
 export function SecondaryStockScreen() {
   const online = useOnline();
   const fy = useFinancialYear();
   const me = useSessionUser();
   const theme = useTheme();
+  const navigation = useNavigation();
   const userId = me?.id ?? '';
 
   const lastMonth = fy.isPast ? fy.lastMonth : monthOf(fy.today);
   const clamp = (m: string) => (m < fy.firstMonth ? fy.firstMonth : m > lastMonth ? lastMonth : m);
-  const [picked, setMonth] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
   const month = clamp(picked ?? lastMonth);
 
   const counts = useCachedFetch<StockCountsMonth>(`secondary-stock:${fy.year}:${userId}:${month}`, () => getStockCounts(userId, month));
   const data = counts.data?.month === month ? counts.data : null;
 
-  // Distributors put on screen this session with "+ Add distributor" (the ones with figures always show); the last one opens.
-  const [opened, setOpened] = useState<{ month: string; ids: string[] }>({ month, ids: [] });
-  const openedIds = opened.month === month ? opened.ids : [];
   const [edits, setEdits] = useState<{ month: string; rows: Record<string, Edit> }>({ month, rows: {} });
   const [busy, setBusy] = useState<'save' | 'submit' | 'withdraw' | null>(null);
   const [msg, setMsg] = useState<{ tone: 'danger' | 'success' | 'info'; text: string } | null>(null);
-  const rows = edits.month === month ? edits.rows : {};
+  const [distributorId, setDistributorId] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [selected, setSelected] = useState<{ productId: string; column: number } | null>(null);
+  const rows = edits.month === month ? edits.rows : NO_ROWS;
 
-  const distributors = data?.distributors ?? [];
-
-  // Which products are on screen for each distributor: the ones already saved with figures, plus the ones added from the dropdown.
-  const [added, setAdded] = useState<{ month: string; ids: Record<string, string[]> }>({ month, ids: {} });
-  const addedIds = added.month === month ? added.ids : {};
-  const isVisible = (d: StockCountDistributor, l: SecondaryStockLine) =>
-    (addedIds[d.distributorId] ?? []).includes(l.product.id) || (l.saved && (l.openingQty > 0 || l.primaryQty > 0 || l.issuedQty > 0) && !rows[keyOf(d.distributorId, l.product.id)]?.gone);
-  const addProduct = (d: StockCountDistributor, productId: string) => {
-    const k = keyOf(d.distributorId, productId);
-    if (rows[k]?.gone) {
-      const { [k]: _gone, ...rest } = rows;
-      setEdits({ month, rows: rest });
-    }
-    setAdded({ month, ids: { ...addedIds, [d.distributorId]: [...(addedIds[d.distributorId] ?? []), productId] } });
-  };
-  const removeProduct = (d: StockCountDistributor, l: SecondaryStockLine) => {
-    const k = keyOf(d.distributorId, l.product.id);
-    setAdded({ month, ids: { ...addedIds, [d.distributorId]: (addedIds[d.distributorId] ?? []).filter((id) => id !== l.product.id) } });
-    // A row that was saved is sent back as zeros (the server keeps no "deleted" row); one never saved is just dropped.
-    if (l.saved) setEdits({ month, rows: { ...rows, [k]: { o: '0', p: '0', i: '0', gone: true } } });
-    else {
-      const { [k]: _drop, ...rest } = rows;
-      setEdits({ month, rows: rest });
-    }
-    setMsg(null);
-  };
+  const distributors = useMemo(() => data?.distributors ?? [], [data]);
+  const current = distributors.find((d) => d.distributorId === distributorId) ?? distributors[0];
   const held = data ? isHeld(data.status) || distributors.some((d) => isHeld(d.status)) : false;
   const rejected = data?.status === 'REJECTED';
   const readOnly = held || fy.isPast;
@@ -142,18 +132,24 @@ export function SecondaryStockScreen() {
     const i = e ? toQty(e.i) : l.issuedQty;
     return { o, p, i, closing: closingOf(o, p, i), bad: [o, p, i].some(Number.isNaN) };
   };
-  const setField = (d: StockCountDistributor, l: SecondaryStockLine, field: 'o' | 'p' | 'i', text: string) => {
+  const typedOf = (d: StockCountDistributor, l: SecondaryStockLine, field: Field) => {
+    const e = rows[keyOf(d.distributorId, l.product.id)];
+    return e ? e[field] : String({ o: l.openingQty, p: l.primaryQty, i: l.issuedQty }[field]);
+  };
+  const setField = (d: StockCountDistributor, l: SecondaryStockLine, field: Field, text: string) => {
     const k = keyOf(d.distributorId, l.product.id);
-    const base: Edit = rows[k] ?? { o: String(l.openingQty), p: String(l.primaryQty), i: String(l.issuedQty) };
-    setEdits({ month, rows: { ...rows, [k]: { ...base, [field]: text.replace(/[^0-9]/g, '') } } });
+    setEdits((e) => {
+      const base = e.month === month ? e.rows : NO_ROWS;
+      const start: Edit = base[k] ?? { o: String(l.openingQty), p: String(l.primaryQty), i: String(l.issuedQty) };
+      return { month, rows: { ...base, [k]: { ...start, [field]: text.replace(/[^0-9]/g, '') } } };
+    });
     setMsg(null);
   };
 
   const editedInputs = (): SecondaryStockInput[] =>
     distributors.flatMap((d) =>
       d.lines.flatMap((l) => {
-        const e = rows[keyOf(d.distributorId, l.product.id)];
-        if (!e) return [];
+        if (!rows[keyOf(d.distributorId, l.product.id)]) return [];
         const v = valuesOf(d, l);
         return [{ distributorId: d.distributorId, productId: l.product.id, openingQty: v.o, primaryQty: v.p, issuedQty: v.i }];
       }),
@@ -178,7 +174,6 @@ export function SecondaryStockScreen() {
     try {
       await saveStockCounts(month, list);
       setEdits({ month, rows: {} });
-      setAdded({ month, ids: {} });
       counts.reload();
       setMsg({ tone: 'success', text: 'Draft saved.' });
       return true;
@@ -198,6 +193,7 @@ export function SecondaryStockScreen() {
     try {
       const r = await submitStockCounts(month);
       setMsg({ tone: 'success', text: `Sent to your manager (${r.sent} row${r.sent === 1 ? '' : 's'}).` });
+      setSelected(null);
       counts.reload();
     } catch (err) {
       setMsg({ tone: 'danger', text: errorText(err) });
@@ -222,114 +218,118 @@ export function SecondaryStockScreen() {
     }
   };
 
-  /** One product: its name and ✕, the three figures side by side, then closing and the value in one line. */
-  const productRow = (d: StockCountDistributor, l: SecondaryStockLine) => {
-    const v = valuesOf(d, l);
-    const k = keyOf(d.distributorId, l.product.id);
-    const e = rows[k];
-    const typed = (field: 'o' | 'p' | 'i', fallback: number) => (e ? e[field] : String(fallback));
-    const worth = l.ptsPaise === null ? 'no PTS' : v.bad ? '—' : formatRupees(v.i * l.ptsPaise);
-    return (
-      <View key={k} style={[styles.product, { borderColor: v.closing < 0 ? theme.danger : theme.border }]}>
-        <View style={styles.between}>
-          <ThemedText type="smallBold" style={styles.grow} numberOfLines={1}>{l.product.name}</ThemedText>
-          {!readOnly ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${l.product.name}`} hitSlop={8} disabled={busy !== null} onPress={() => removeProduct(d, l)}>
-              <ThemedText type="smallBold" themeColor="textSecondary">✕</ThemedText>
-            </Pressable>
-          ) : null}
-        </View>
-        <View style={styles.fields}>
-          <View style={styles.field}>
-            <TextField label="Opening" keyboardType="number-pad" editable={!readOnly} value={typed('o', l.openingQty)} onChangeText={(t) => setField(d, l, 'o', t)} />
-          </View>
-          <View style={styles.field}>
-            <TextField label="Primary" keyboardType="number-pad" editable={!readOnly} value={typed('p', l.primaryQty)} onChangeText={(t) => setField(d, l, 'p', t)} />
-          </View>
-          <View style={styles.field}>
-            <TextField label="Secondary" keyboardType="number-pad" editable={!readOnly} value={typed('i', l.issuedQty)} onChangeText={(t) => setField(d, l, 'i', t)} error={v.closing < 0 ? ' ' : undefined} />
-          </View>
-        </View>
-        <ThemedText type="small" style={{ color: v.closing < 0 ? theme.danger : theme.textSecondary }}>
-          {v.bad ? 'Closing — · enter whole numbers' : `Closing ${v.closing}${v.closing < 0 ? ' (below zero)' : ''} · ${worth}`}
-        </ThemedText>
-        {adjustedNote(l) ? <ThemedText type="small" themeColor="warning">{adjustedNote(l)}</ThemedText> : null}
-      </View>
-    );
-  };
+  const rupees = (qty: number, pts: number | null) => (pts === null ? 'no PTS' : formatRupees(qty * pts));
+  const needle = search.trim().toLowerCase();
+  const lines = useMemo(() => (current ? current.lines.filter((l) => !needle || `${l.product.name} ${l.product.sku}`.toLowerCase().includes(needle)) : []), [current, needle]);
 
+  // Each product as a row of five cells; the table redraws only the rows whose text changed.
+  const sheetRows = (): SheetRow[] =>
+    !current
+      ? []
+      : lines.map((l): SheetRow => {
+          const v = valuesOf(current, l);
+          const num = (n: number, field?: Field): SheetCell => ({ text: Number.isNaN(n) ? '?' : String(n), tone: l.managerEdit && field ? 'warning' : Number.isNaN(n) ? 'danger' : n === 0 ? 'muted' : undefined, bold: field === 'i' && n > 0 });
+          return {
+            id: l.product.id,
+            title: l.product.name,
+            subtitle: l.product.sku,
+            alert: v.closing < 0,
+            cells: [num(v.o, 'o'), num(v.p, 'p'), num(v.i, 'i'), { text: v.bad ? '—' : String(v.closing), tone: v.closing < 0 ? 'danger' : undefined, bold: true }, { text: v.bad ? '—' : rupees(v.i, l.ptsPaise), tone: l.ptsPaise === null ? 'muted' : undefined }],
+          };
+        });
+  const sheet = sheetRows();
   const totalsFor = (d: StockCountDistributor) => {
-    let units = 0;
-    let paise = 0;
-    for (const l of d.lines.filter((x) => isVisible(d, x))) {
+    const t = { o: 0, p: 0, i: 0, closing: 0, paise: 0 };
+    for (const l of d.lines) {
       const v = valuesOf(d, l);
       if (v.bad) continue;
-      units += v.i;
-      if (l.ptsPaise !== null) paise += v.i * l.ptsPaise;
+      t.o += v.o;
+      t.p += v.p;
+      t.i += v.i;
+      t.closing += v.closing;
+      if (l.ptsPaise !== null) t.paise += v.i * l.ptsPaise;
     }
-    return { units, paise };
+    return t;
+  };
+  const monthTotals = distributors.reduce((t, d) => ({ units: t.units + totalsFor(d).i, paise: t.paise + totalsFor(d).paise }), { units: 0, paise: 0 });
+  const hasBelowZero = (d: StockCountDistributor) => d.lines.some((l) => valuesOf(d, l).closing < 0);
+  const here = current ? totalsFor(current) : null;
+
+  // The table's rows are memoised, so the touch handler keeps one identity while reading the newest data.
+  const pick = (rowId: string, column: number) => {
+    const l = lines.find((x) => x.product.id === rowId);
+    if (!l || column < 0 || column > 4) return;
+    if (readOnly) {
+      const note = adjustedNote(l);
+      if (note && column < 3) Alert.alert('Adjusted by your manager', note);
+    } else if (column < 3) setSelected({ productId: rowId, column });
+  };
+  const handlers = useRef({ pick });
+  useEffect(() => {
+    handlers.current = { pick };
+  });
+  const onPick = useCallback((rowId: string, column: number) => handlers.current.pick(rowId, column), []);
+  // Step to the neighbouring cell: Opening, Primary, Secondary, then the next product.
+  const move = (step: -1 | 1) => {
+    if (!selected || lines.length === 0) return;
+    let r = Math.max(lines.findIndex((l) => l.product.id === selected.productId), 0);
+    let c = selected.column + step;
+    if (c > 2) [r, c] = [r + 1, 0];
+    if (c < 0) [r, c] = [r - 1, 2];
+    if (r < 0 || r >= lines.length) return;
+    setSelected({ productId: lines[r]!.product.id, column: c });
   };
 
-  // A distributor is on screen when it has products shown, or was just added; the rest wait in "+ Add distributor".
-  const shown = distributors.filter((d) => d.lines.some((l) => isVisible(d, l)) || openedIds.includes(d.distributorId));
-  const notShown = distributors.filter((d) => !shown.includes(d));
-  const monthTotals = shown.reduce((t, d) => ({ units: t.units + totalsFor(d).units, paise: t.paise + totalsFor(d).paise }), { units: 0, paise: 0 });
-  const hasBelowZero = (d: StockCountDistributor) => d.lines.some((l) => isVisible(d, l) && valuesOf(d, l).closing < 0);
-
-  const distributorCard = (d: StockCountDistributor) => {
-    const visible = d.lines.filter((l) => isVisible(d, l));
-    const t = totalsFor(d);
-    return (
-      <CollapsibleSection
-        key={d.distributorId}
-        icon={sym('building.2', 'store')}
-        accent="blue"
-        title={d.name}
-        count={visible.length}
-        summary={`${visible.length} product${visible.length === 1 ? '' : 's'} · ${t.units} units · ${formatRupees(t.paise)} · ${STOCK_COUNT_STATUS_TEXT[d.status]}`}
-        alert={hasBelowZero(d) ? 'Fix' : null}
-        defaultOpen={openedIds[openedIds.length - 1] === d.distributorId}>
-        {visible.map((l) => productRow(d, l))}
-        {visible.length === 0 ? <ThemedText type="small" themeColor="textSecondary">No product yet. Tick the products below.</ThemedText> : null}
-        {!readOnly ? (
-          <OutletPicker
-            label="Products (tick to add or remove)"
-            multiple
-            searchable
-            searchPlaceholder="Search product"
-            emptyText="No product to choose."
-            options={d.lines.map((l) => ({ id: l.product.id, name: l.product.name, subtitle: l.product.sku }))}
-            values={visible.map((l) => l.product.id)}
-            onChangeValues={(ids) => {
-              for (const l of d.lines) {
-                const on = isVisible(d, l);
-                if (!on && ids.includes(l.product.id)) addProduct(d, l.product.id);
-                if (on && !ids.includes(l.product.id)) removeProduct(d, l);
-              }
-            }}
-          />
-        ) : null}
-      </CollapsibleSection>
-    );
+  const dirty = Object.keys(rows).length > 0;
+  const unsaved = dirty;
+  useEffect(() => {
+    if (!unsaved) return;
+    return navigation.addListener('beforeRemove', (e) => {
+      e.preventDefault();
+      Alert.alert('Leave without saving?', 'The figures you typed will be lost.', [
+        { text: 'Stay', style: 'cancel' },
+        { text: 'Leave', style: 'destructive', onPress: () => navigation.dispatch(e.data.action) },
+      ]);
+    });
+  }, [navigation, unsaved]);
+  const changeMonth = (next: string) => {
+    const go = () => {
+      setEdits({ month: next, rows: {} });
+      setSelected(null);
+      setMsg(null);
+      setPicked(next);
+    };
+    if (!unsaved) return go();
+    Alert.alert('Change month without saving?', 'The figures you typed will be lost.', [{ text: 'Stay', style: 'cancel' }, { text: 'Change', style: 'destructive', onPress: go }]);
   };
 
   const nothing = data && distributors.length === 0;
-  const dirty = Object.keys(rows).length > 0;
   const needsFile = data !== null && data.attachmentCount < 1;
+  const cellLine = selected ? lines.find((l) => l.product.id === selected.productId) : undefined;
+  const field = selected ? FIELDS[selected.column] : undefined;
 
   const footer =
     data && !readOnly && !nothing ? (
       <View style={styles.stack}>
+        {current && cellLine && field ? (
+          <SheetEditor
+            title={`${FIELD_LABEL[field]} · ${cellLine.product.name}`}
+            subtitle={`${current.name} · Closing ${valuesOf(current, cellLine).closing}`}
+            value={typedOf(current, cellLine, field)}
+            onChange={(text) => setField(current, cellLine, field, text)}
+            onMove={move}
+            onDone={() => {
+              setSelected(null);
+              Keyboard.dismiss();
+            }}
+          />
+        ) : null}
         <ThemedText type="small" themeColor={dirty ? 'warning' : 'textSecondary'}>
-          {`${formatRupees(monthTotals.paise)} · ${shown.length} distributor${shown.length === 1 ? '' : 's'}${dirty ? ' · unsaved changes' : ''}`}
+          {`${formatRupees(monthTotals.paise)} · ${distributors.length} distributor${distributors.length === 1 ? '' : 's'}${dirty ? ' · unsaved changes' : ''}`}
         </ThemedText>
         <View style={styles.footer}>
           <View style={styles.grow}>
-            <PrimaryButton
-              label="Save draft"
-              variant="text"
-              style={[styles.saveDraft, { borderColor: theme.primary }]}
-              loading={busy === 'save'} disabled={!online || busy !== null || !dirty} onPress={() => void save()} />
+            <PrimaryButton label="Save draft" variant="text" style={[styles.saveDraft, { borderColor: theme.primary }]} loading={busy === 'save'} disabled={!online || busy !== null || !dirty} onPress={() => void save()} />
           </View>
           <View style={styles.grow}>
             <PrimaryButton label="Submit" loading={busy === 'submit'} disabled={!online || busy !== null || needsFile} onPress={() => void submit()} />
@@ -346,7 +346,7 @@ export function SecondaryStockScreen() {
           <ThemedText type="smallBold">Month</ThemedText>
           {data ? <Pill text={STOCK_COUNT_STATUS_TEXT[data.status]} accent={STOCK_COUNT_STATUS_ACCENT[data.status]} /> : null}
         </View>
-        <MonthStepper value={month} onChange={setMonth} min={fy.firstMonth} max={lastMonth} />
+        <MonthStepper value={month} onChange={changeMonth} min={fy.firstMonth} max={lastMonth} />
       </InfoCard>
       {!online ? <Notice tone="info">You’re offline. Secondary sales are saved and sent online only.</Notice> : null}
       {counts.error && online ? <Notice tone="danger">{counts.error}</Notice> : null}
@@ -355,7 +355,7 @@ export function SecondaryStockScreen() {
           items={[
             { label: 'Secondary value', value: formatRupees(monthTotals.paise), accent: 'green' },
             { label: 'Units', value: monthTotals.units, accent: 'blue' },
-            { label: 'Distributors', value: `${shown.length}/${distributors.length}`, accent: 'teal' },
+            { label: 'Distributors', value: distributors.length, accent: 'teal' },
           ]}
         />
       ) : null}
@@ -371,35 +371,48 @@ export function SecondaryStockScreen() {
       {nothing ? <Notice tone="info">No distributor is assigned to you, so there is nothing to enter.</Notice> : null}
       {msg ? <Notice tone={msg.tone}>{msg.text}</Notice> : null}
 
-      {/* Every distributor with figures, as a card that opens on a tap (2026-11-28); add as many as needed. */}
-      {data && !nothing ? shown.map(distributorCard) : null}
-      {data && !nothing && shown.length === 0 ? <Notice tone="info">No distributor added yet. Add one below, then tick its products.</Notice> : null}
-      {data && !nothing && !readOnly && notShown.length > 0 ? (
-        <OutletPicker
-          label="+ Add distributor"
-          searchable
-          searchPlaceholder="Search distributor"
-          emptyText="Every distributor is already added."
-          options={notShown.map((d) => ({ id: d.distributorId, name: d.name, subtitle: STOCK_COUNT_STATUS_TEXT[d.status] }))}
-          value={null}
-          onChange={(id) => setOpened({ month, ids: [...openedIds, id] })}
-        />
+      {data && current ? (
+        <>
+          <ChoiceChips
+            options={distributors.map((d) => ({ value: d.distributorId, label: `${d.name}${hasBelowZero(d) ? ' ⚠' : ''}` }))}
+            value={current.distributorId}
+            onChange={(id) => {
+              setDistributorId(id);
+              setSelected(null);
+              setSearch('');
+            }}
+          />
+          <ThemedText type="small" themeColor="textSecondary">
+            {`${STOCK_COUNT_STATUS_TEXT[current.status]} · ${here!.i} units · ${formatRupees(here!.paise)}${readOnly ? '' : ' · tap Opening, Primary or Secondary to type'}`}
+          </ThemedText>
+          <TextInput accessibilityLabel="Search product" placeholder="Search product" placeholderTextColor={theme.placeholder} value={search} onChangeText={setSearch} style={[styles.search, { color: theme.text, borderColor: theme.border, backgroundColor: theme.background }]} />
+          {needle ? <ThemedText type="small" themeColor="textSecondary">{`${lines.length} of ${current.lines.length} products`}</ThemedText> : null}
+          {lines.length === 0 ? (
+            <Notice tone="info">No product found.</Notice>
+          ) : (
+            <SheetTable
+              columns={COLUMNS}
+              rows={sheet}
+              total={{ title: 'Total', cells: [here!.o, here!.p, here!.i, here!.closing].map((n) => ({ text: String(n), bold: true })).concat([{ text: formatRupees(here!.paise), bold: true }]) }}
+              selected={selected && !readOnly ? ({ rowId: selected.productId, column: selected.column } satisfies SheetPick) : null}
+              onPick={onPick}
+            />
+          )}
+        </>
       ) : null}
 
-      {data && !nothing ? (
-        <SecondaryFiles month={month} files={data.attachments} canEdit={!readOnly && !fy.isPast} online={online} onChanged={counts.reload} />
-      ) : null}
+      {data && !nothing ? <SecondaryFiles month={month} files={data.attachments} canEdit={!readOnly && !fy.isPast} online={online} onChanged={counts.reload} /> : null}
     </ScreenShell>
   );
 }
 
+const NO_ROWS: Record<string, Edit> = {};
+
 const styles = StyleSheet.create({
   stack: { gap: Spacing.two },
   grow: { flex: 1 },
-  fields: { flexDirection: 'row', gap: Spacing.two },
-  field: { flex: 1 },
   between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two },
   footer: { flexDirection: 'row', gap: Spacing.three },
-  product: { gap: Spacing.one, borderWidth: 1, borderRadius: Spacing.two, padding: Spacing.two },
+  search: { borderWidth: 1, borderRadius: Spacing.two, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, fontSize: 16 },
   saveDraft: { borderWidth: 1, borderRadius: Spacing.two, paddingVertical: Spacing.three, alignItems: 'center', justifyContent: 'center' },
 });
