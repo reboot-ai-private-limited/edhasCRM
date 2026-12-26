@@ -1,6 +1,6 @@
 import * as WebBrowser from 'expo-web-browser';
-import { useState } from 'react';
-import { Linking, Platform, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { BackHandler, Linking, Platform, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ChoiceChips } from '@/components/choice-chips';
@@ -140,6 +140,17 @@ function Payslips({ year }: { year: number }) {
   const slips = list.data ?? [];
   const slip = slips.find((s) => s.id === open) ?? null;
   const fy = useFinancialYear();
+  const isOpen = slip !== null;
+
+  // An open payslip is this screen's own state, not a route: the phone's Back closes it and shows the list, instead of leaving Docs.
+  useEffect(() => {
+    if (!isOpen) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setOpen(null);
+      return true;
+    });
+    return () => sub.remove();
+  }, [isOpen]);
 
   if (slip) return <SlipView slip={slip} onBack={() => setOpen(null)} />;
 
