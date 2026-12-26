@@ -29,8 +29,6 @@ type Props = {
    * renders the shell is above it, so it passes its function here instead (2026-12-08: lists stopped at 20).
    */
   onEndReached?: () => void;
-  /** The screen does its own scrolling (a grid with a fixed column): children fill the space instead of sitting in one scroll area. */
-  fill?: boolean;
 };
 
 /**
@@ -38,7 +36,7 @@ type Props = {
  * Every screen can be synced by hand (2026-11-28): the ↻ beside Back, or pulling the screen down, sends what is unsent and pulls fresh
  * data. A screen's own `onRefresh` (a list it loads itself) runs alongside. `footer` pins the main actions at the bottom.
  */
-export function ScreenShell({ title, children, onRefresh, refreshing = false, subtitle, wide, footer, onEndReached, fill }: Props) {
+export function ScreenShell({ title, children, onRefresh, refreshing = false, subtitle, wide, footer, onEndReached }: Props) {
   const theme = useTheme();
   const maxWidth = wide ? WideContentWidth : MaxContentWidth;
   const scrollRef = useRef<ScrollViewInstance>(null);
@@ -58,49 +56,11 @@ export function ScreenShell({ title, children, onRefresh, refreshing = false, su
     onRefresh?.();
     void sync.run();
   };
-  const top = (
-    <>
-      <View style={styles.header}>
-        <View style={styles.flex}>
-          <ThemedText type="subtitle" style={styles.title} numberOfLines={1}>
-            {title}
-          </ThemedText>
-          {subtitle ? (
-            <ThemedText type="small" themeColor="textSecondary">
-              {subtitle}
-            </ThemedText>
-          ) : null}
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Sync now"
-          accessibilityState={{ busy: sync.busy, disabled: sync.busy }}
-          disabled={sync.busy}
-          hitSlop={8}
-          onPress={refreshAll}
-          style={({ pressed }) => [styles.sync, { borderColor: theme.border }, pressed && styles.pressed]}>
-          {sync.busy ? <ActivityIndicator size="small" color={theme.primary} /> : <ThemedText type="smallBold" themeColor="primary" style={styles.syncIcon}>↻</ThemedText>}
-        </Pressable>
-        <PrimaryButton label="Back" variant="text" onPress={() => router.back()} />
-      </View>
-      {sync.message ? (
-        <ThemedText type="small" themeColor="textSecondary" accessibilityLiveRegion="polite">
-          {sync.message}
-        </ThemedText>
-      ) : null}
-    </>
-  );
   return (
     <ThemedView style={styles.flex}>
       <SafeAreaView style={styles.flex}>
         <KeyboardAvoidingView behavior="padding" style={styles.flex}>
           <View ref={frameRef} collapsable={false} style={styles.flex}>
-          {fill ? (
-            <View style={[styles.fill, { maxWidth: WideContentWidth }]}>
-              {top}
-              {children}
-            </View>
-          ) : (
           <ScrollView
             ref={scrollRef}
             onScroll={(e) => {
@@ -118,12 +78,38 @@ export function ScreenShell({ title, children, onRefresh, refreshing = false, su
             contentContainerStyle={[styles.content, { maxWidth }]}
             keyboardShouldPersistTaps="handled"
             refreshControl={<RefreshControl refreshing={refreshing || sync.busy} onRefresh={refreshAll} />}>
-            {top}
+            <View style={styles.header}>
+              <View style={styles.flex}>
+                <ThemedText type="subtitle" style={styles.title} numberOfLines={1}>
+                  {title}
+                </ThemedText>
+                {subtitle ? (
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {subtitle}
+                  </ThemedText>
+                ) : null}
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Sync now"
+                accessibilityState={{ busy: sync.busy, disabled: sync.busy }}
+                disabled={sync.busy}
+                hitSlop={8}
+                onPress={refreshAll}
+                style={({ pressed }) => [styles.sync, { borderColor: theme.border }, pressed && styles.pressed]}>
+                {sync.busy ? <ActivityIndicator size="small" color={theme.primary} /> : <ThemedText type="smallBold" themeColor="primary" style={styles.syncIcon}>↻</ThemedText>}
+              </Pressable>
+              <PrimaryButton label="Back" variant="text" onPress={() => router.back()} />
+            </View>
+            {sync.message ? (
+              <ThemedText type="small" themeColor="textSecondary" accessibilityLiveRegion="polite">
+                {sync.message}
+              </ThemedText>
+            ) : null}
             <EndReachedContext.Provider value={endRef}>
               <ScrollAreaContext.Provider value={area}>{children}</ScrollAreaContext.Provider>
             </EndReachedContext.Provider>
           </ScrollView>
-          )}
           </View>
           {footer ? (
             <View style={[styles.footer, { borderTopColor: theme.border, backgroundColor: theme.background }]}>
@@ -145,7 +131,6 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing.six,
     gap: Spacing.three,
   },
-  fill: { flex: 1, width: '100%', alignSelf: 'center', paddingHorizontal: Spacing.two, paddingTop: Spacing.two, gap: Spacing.two },
   header: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   sync: { width: 36, height: 36, borderRadius: 18, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   syncIcon: { fontSize: 20, lineHeight: 22 },

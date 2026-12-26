@@ -1,9 +1,10 @@
 import { useNavigation } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Modal, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Alert, Keyboard, KeyboardAvoidingView, Modal, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
 import { DoctorSalesCard, spentText } from '@/components/doctor-sales-card';
-import { DoctorSalesGrid, type GridDoctor, type GridProduct } from '@/components/doctor-sales-grid';
+import { DoctorSalesEditor } from '@/components/doctor-sales-editor';
+import { DoctorSalesGrid, type GridCell, type GridDoctor, type GridItem, type GridProduct } from '@/components/doctor-sales-grid';
 import { FyBanner } from '@/components/fy-banner';
 import { MonthStepper } from '@/components/month-stepper';
 import { Notice } from '@/components/notice';
@@ -90,9 +91,23 @@ function Entry() {
     return [...mine, ...gone].sort((a, b) => a.area.localeCompare(b.area) || a.name.localeCompare(b.name));
   }, [master?.doctors, data, whereOf]);
   const needle = search.trim().toLowerCase();
-  const shown = doctors
-    .filter((d) => (!held || saved[d.id]) && (!needle || `${d.name} ${d.area}`.toLowerCase().includes(needle)))
-    .map((d) => (d.id in mrfSaved ? { ...d, mrfLakhs: mrfSaved[d.id]! } : d));
+  // Search hides the doctors that do not match; their units are kept and still counted. The order stays area, then name.
+  const shown = useMemo(
+    () => doctors.filter((d) => (!held || saved[d.id]) && (!needle || `${d.name} ${d.area}`.toLowerCase().includes(needle))).map((d) => (d.id in mrfSaved ? { ...d, mrfLakhs: mrfSaved[d.id]! } : d)),
+    [doctors, held, saved, needle, mrfSaved],
+  );
+  const items = useMemo(() => {
+    const out: GridItem[] = [];
+    let area: string | null = null;
+    for (const doctor of shown) {
+      if (doctor.area !== area) {
+        area = doctor.area;
+        out.push({ kind: 'area', id: `area:${area}`, area });
+      }
+      out.push({ kind: 'doctor', doctor });
+    }
+    return out;
+  }, [shown]);
 
   // Active products, plus any already in the month. A sent month keeps the price it was sent at; a draft uses today's.
   const products = useMemo(() => {
@@ -102,10 +117,15 @@ function Entry() {
     return [...active, ...gone];
   }, [master?.products, data]);
   const price = useMemo(() => new Map(products.map((p) => [p.id, p.ptsPaise])), [products]);
-  const ptsOf = (doctorId: string, productId: string) => (held ? data?.doctors.find((d) => d.doctorId === doctorId)?.lines.find((l) => l.product.id === productId)?.ptsPaise : undefined) ?? price.get(productId) ?? 0;
-  const amountOf = (doctorId: string) => Object.entries(draft[doctorId] ?? {}).reduce((n, [pid, q]) => n + Number(q || 0) * ptsOf(doctorId, pid), 0);
-  const lines = Object.entries(draft).flatMap(([doctorId, byProduct]) => Object.entries(byProduct).flatMap(([productId, q]) => (Number(q) > 0 ? [{ doctorId, productId, qty: Number(q) }] : [])));
-  const total = { paise: Object.keys(draft).reduce((n, id) => n + amountOf(id), 0), units: lines.reduce((n, l) => n + l.qty, 0), doctors: new Set(lines.map((l) => l.doctorId)).size };
+  // Each doctor's amount, from the price the month was sent at when it is locked, else today's.
+  const amounts = useMemo(() => {
+    const frozen = new Map((held ? (data?.doctors ?? []).flatMap((d) => d.lines.map((l) => [`${d.doctorId}|${l.product.id}`, l.ptsPaise] as const)) : []));
+    return Object.fromEntries(Object.entries(draft).map(([doctorId, byProduct]) => [doctorId, Object.entries(byProduct).reduce((n, [pid, q]) => n + Number(q || 0) * (frozen.get(`${doctorId}|${pid}`) ?? price.get(pid) ?? 0), 0)]));
+  }, [draft, held, data, price]);
+  const lines = useMemo(() => Object.entries(draft).flatMap(([doctorId, byProduct]) => Object.entries(byProduct).flatMap(([productId, q]) => (Number(q) > 0 ? [{ doctorId, productId, qty: Number(q) }] : []))), [draft]);
+  const total = { paise: Object.values(amounts).reduce((n, v) => n + v, 0), units: lines.reduce((n, l) => n + l.qty, 0), doctors: new Set(lines.map((l) => l.doctorId)).size };
+  const corrected = useMemo(() => Object.fromEntries((data?.doctors ?? []).map((d) => [d.doctorId, d.lines.filter((l) => l.managerEdit).map((l) => l.product.id).join(',')])), [data]);
+  const [selected, setSelected] = useState<GridCell | null>(null);
 
   const savedRef = useRef({ month, saved });
   useEffect(() => {
@@ -133,6 +153,7 @@ function Entry() {
   const changeMonth = (next: string) => {
     const go = () => {
       setEdit(null);
+      setSelected(null);
       setMsg(null);
       setMonth(next);
     };
@@ -146,23 +167,39 @@ function Entry() {
     Alert.alert(doctor?.name ?? 'Doctor', [doctor?.area, d ? `This month: ${spentText(d)}` : null, d ? `This year: sales ${formatRupees(d.year.amountPaise)} · spent ${formatRupees(d.year.costPaise)}` : null].filter(Boolean).join('\n'));
   };
   const correction = (doctorId: string, productId: string) => data?.doctors.find((d) => d.doctorId === doctorId)?.lines.find((l) => l.product.id === productId)?.managerEdit;
-  const correctedOf = (doctorId: string) => (data?.doctors.find((d) => d.doctorId === doctorId)?.lines ?? []).filter((l) => l.managerEdit).map((l) => l.product.id).join(',');
   const showCorrection = (doctorId: string, productId: string) => {
     const c = correction(doctorId, productId);
     if (c) Alert.alert(`Adjusted by ${c.by.name}`, `${c.reason}\nYou entered ${c.originalQty}.`);
   };
+  const pick = (doctorId: string, index: number) => {
+    const product = products[index];
+    if (!product) return;
+    if (!readOnly) setSelected({ doctorId, productId: product.id });
+    else showCorrection(doctorId, product.id);
+  };
+  // Step to the neighbouring cell: along the doctor's products, then on to the next doctor shown.
+  const move = (step: -1 | 1) => {
+    if (!selected || products.length === 0) return;
+    const rows = shown.map((d) => d.id);
+    let d = Math.max(rows.indexOf(selected.doctorId), 0);
+    let p = products.findIndex((x) => x.id === selected.productId) + step;
+    if (p >= products.length) [d, p] = [d + 1, 0];
+    if (p < 0) [d, p] = [d - 1, products.length - 1];
+    if (d < 0 || d >= rows.length) return;
+    setSelected({ doctorId: rows[d]!, productId: products[p]!.id });
+  };
   // The grid's rows are memoised, so these keep one identity while reading the newest data.
-  const actions = useRef({ describe, showCorrection, openMrf: (_id: string) => {} });
+  const actions = useRef({ describe, pick, openMrf: (_id: string) => {} });
   useEffect(() => {
     actions.current = {
       describe,
-      showCorrection,
+      pick,
       openMrf: (id: string) => setMrf({ id, text: String((id in mrfSaved ? mrfSaved[id] : doctors.find((d) => d.id === id)?.mrfLakhs) ?? ''), error: null, busy: false }),
     };
   });
   const onDoctor = useCallback((id: string) => actions.current.describe(id), []);
   const onMrf = useCallback((id: string) => actions.current.openMrf(id), []);
-  const onCorrected = useCallback((d: string, p: string) => actions.current.showCorrection(d, p), []);
+  const onPick = useCallback((d: string, i: number) => actions.current.pick(d, i), []);
 
   const saveMrf = async () => {
     if (!mrf) return;
@@ -202,8 +239,13 @@ function Entry() {
       { text: 'Submit', onPress: () => void run('submit', async () => { if (dirty) await store(); return (await submitDoctorSales(month)).autoApproved ? 'Sent and approved.' : 'Sent to your manager.'; }) },
     ]);
 
+  const cellDoctor = selected ? doctors.find((d) => d.id === selected.doctorId) : undefined;
+  const cellProduct = selected ? products.find((p) => p.id === selected.productId) : undefined;
   const footer = data ? (
     <View style={styles.stack}>
+      {selected && cellDoctor && cellProduct && !readOnly ? (
+        <DoctorSalesEditor doctor={cellDoctor.name} product={cellProduct.name} value={draft[selected.doctorId]?.[selected.productId] ?? ''} amountPaise={amounts[selected.doctorId] ?? 0} onChange={(text) => onUnits(selected.doctorId, selected.productId, text)} onMove={move} onDone={() => { setSelected(null); Keyboard.dismiss(); }} />
+      ) : null}
       <ThemedText type="small" themeColor={dirty ? 'warning' : 'textSecondary'}>{`${formatRupees(total.paise)} · ${total.units} units · ${total.doctors} doctor${total.doctors === 1 ? '' : 's'}${dirty ? ' · unsaved' : ''}${!readOnly && needsFile ? ' · attach proof to submit' : ''}`}</ThemedText>
       <View style={styles.footer}>
         <View style={styles.grow}>
@@ -224,7 +266,7 @@ function Entry() {
   ) : null;
 
   return (
-    <ScreenShell title="Doctor Sales" fill onRefresh={read.reload} refreshing={read.refreshing} footer={footer}>
+    <ScreenShell title="Doctor Sales" wide onRefresh={read.reload} refreshing={read.refreshing} footer={footer}>
       <FyBanner />
       <View style={styles.between}>
         <MonthStepper value={month} onChange={changeMonth} min={fy.firstMonth} max={lastMonth} />
@@ -240,10 +282,16 @@ function Entry() {
       {data ? (
         <>
           <TextInput accessibilityLabel="Search doctor or area" placeholder="Search doctor or area" placeholderTextColor={theme.placeholder} value={search} onChangeText={setSearch} style={[styles.search, { color: theme.text, borderColor: theme.border, backgroundColor: theme.background }]} />
+          {needle ? (
+            <View style={styles.between}>
+              <ThemedText type="small" themeColor="textSecondary">{`${shown.length} of ${doctors.length} doctors`}</ThemedText>
+              <PrimaryButton label="Clear" variant="text" onPress={() => setSearch('')} />
+            </View>
+          ) : null}
           {shown.length === 0 ? (
             <Notice tone="info">{doctors.length === 0 ? 'No doctor is assigned to you yet.' : 'No doctor found.'}</Notice>
           ) : (
-            <DoctorSalesGrid doctors={shown} products={products} units={draft} amountOf={amountOf} correctedOf={correctedOf} editable={!readOnly} onUnits={onUnits} onDoctor={onDoctor} onMrf={onMrf} onCorrected={onCorrected} />
+            <DoctorSalesGrid items={items} products={products} units={draft} amounts={amounts} corrected={corrected} selected={readOnly ? null : selected} onPick={onPick} onDoctor={onDoctor} onMrf={onMrf} />
           )}
         </>
       ) : null}
