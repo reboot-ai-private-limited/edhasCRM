@@ -1,4 +1,5 @@
 import type { ApprovalStatusChange, ApprovalSubject } from '@/modules/approval/approval.public.js';
+import { placeLine } from './placeLine.js';
 import type { TransactionContext } from '@/shared/db/transaction.port.js';
 import { AppError } from '@/shared/errors/AppError.js';
 import type { ChemistAssignmentRepositoryPort } from '../domain/chemistAssignment.repository.port.js';
@@ -10,15 +11,14 @@ import type { OutletHolders, OutletLimits } from './outletHolders.js';
 
 export const NEW_CHEMIST_KIND = 'NEW_CHEMIST';
 
-/** A new Chemist's name and the "HQ · Route" it was added on, for the rows of the approvals list. */
+/** A new Chemist's name and the "HQ · Town" it was added at, for the rows of the approvals list. */
 export function makeChemistDescriber(chemists: ChemistRepositoryPort, territory: TerritoryPort) {
   return async (recordIds: string[]): Promise<Map<string, ApprovalSubject>> => {
     const found = await Promise.all(
       recordIds.map(async (id) => {
         const chemist = await chemists.findById(id);
         if (!chemist) return null;
-        const route = await territory.getRoute(chemist.routeId);
-        return [id, { title: chemist.name, subtitle: route ? `${route.hqName} · ${route.name}` : null }] as const;
+        return [id, { title: chemist.name, subtitle: await placeLine(territory, chemist.placeId) }] as const;
       }),
     );
     return new Map(found.filter((e) => e !== null));

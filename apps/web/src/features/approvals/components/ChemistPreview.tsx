@@ -6,13 +6,13 @@ import { LocationMap } from '@/features/field-master-data/components/LocationMap
 import { useChemist } from '@/features/field-master-data/hooks/useChemists';
 import { CHEMIST_STATUS_LABEL, CHEMIST_STATUS_TONE } from '@/features/field-master-data/lib/chemists';
 import { formatPoint } from '@/features/field-master-data/lib/location';
-import { useTerritoryDirectory } from '@/features/territory/hooks/useTerritoryDirectory';
+import { usePlaceDirectory } from '@/features/territory/hooks/usePlaces';
 import { PreviewFrame } from './PreviewFrame';
 
 /** A chemist an employee added: its details, and the location the phone captured. */
 export function ChemistPreview({ recordId }: { recordId: string }) {
   const query = useChemist(recordId);
-  const directory = useTerritoryDirectory();
+  const places = usePlaceDirectory();
   const chemist = query.data;
 
   return (
@@ -21,7 +21,7 @@ export function ChemistPreview({ recordId }: { recordId: string }) {
         <div className="space-y-5 p-5">
           <FieldList>
             <Field label="Name">{chemist.name}</Field>
-            <Field label="Route">{directory.routeLabel(chemist.routeId)}</Field>
+            <Field label="Place">{places.labelOf(chemist.placeId)}</Field>
             <Field label="Address">{chemist.address}</Field>
             <Field label="Phone">{chemist.phone ?? '—'}</Field>
             <Field label="Status">

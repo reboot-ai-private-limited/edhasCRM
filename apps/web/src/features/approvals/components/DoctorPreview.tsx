@@ -10,13 +10,13 @@ import { LocationMap } from '@/features/field-master-data/components/LocationMap
 import { useDoctor } from '@/features/field-master-data/hooks/useDoctors';
 import { DOCTOR_STATUS_LABEL, DOCTOR_STATUS_TONE, locationWasCorrected } from '@/features/field-master-data/lib/doctors';
 import { distanceMeters, formatDistance, formatPoint } from '@/features/field-master-data/lib/location';
-import { useTerritoryDirectory } from '@/features/territory/hooks/useTerritoryDirectory';
+import { usePlaceDirectory } from '@/features/territory/hooks/usePlaces';
 import { PreviewFrame } from './PreviewFrame';
 
 /** A doctor an MR added: its details, and the registered location beside where the phone was. */
 export function DoctorPreview({ recordId }: { recordId: string }) {
   const query = useDoctor(recordId);
-  const directory = useTerritoryDirectory();
+  const places = usePlaceDirectory();
   const doctor = query.data;
   const [editing, setEditing] = useState(false);
 
@@ -29,7 +29,7 @@ export function DoctorPreview({ recordId }: { recordId: string }) {
             <Field label="Name">{doctor.name}</Field>
             <Field label="Specialty">{doctor.specialty}</Field>
             <Field label="Qualification">{doctor.qualification}</Field>
-            <Field label="Route">{directory.routeLabel(doctor.routeId)}</Field>
+            <Field label="Place">{places.labelOf(doctor.placeId)}</Field>
             <Field label="Email">{doctor.email}</Field>
             <Field label="Clinic">{doctor.clinicName}</Field>
             <Field label="Phone">{doctor.phone}</Field>
