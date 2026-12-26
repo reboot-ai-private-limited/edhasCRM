@@ -8,12 +8,18 @@ import type { FileStoragePort, RecipientDirectoryPort } from '../../domain/ports
 
 const MIME = { pdf: 'application/pdf', jpeg: 'image/jpeg', png: 'image/png' } as const;
 
+const PHONE_CATEGORIES: readonly string[] = ['POLICY', 'CIRCULAR', 'FORM', 'OTHER'];
+
+/** Phone builds already installed only know the first four categories; newer ones show there as Other until the app is updated. */
+const categoryFor = (c: CompanyDocumentCategory, admin: boolean): CompanyDocumentCategory =>
+  admin || PHONE_CATEGORIES.includes(c) ? c : 'OTHER';
+
 /** The Admin's view carries the audience; an employee only learns that the file is theirs. */
 export function toDocumentDto(d: CompanyDocument, withAudience: boolean): CompanyDocumentDto {
   return {
     id: d.id,
     title: d.title,
-    category: d.category,
+    category: categoryFor(d.category, withAudience),
     fileKind: d.fileKind,
     url: d.url,
     downloadUrl: downloadUrlOf(d.url, d.title),

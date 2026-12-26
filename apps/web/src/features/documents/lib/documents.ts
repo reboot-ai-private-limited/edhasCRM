@@ -4,6 +4,10 @@ export const CATEGORY_LABEL: Record<CompanyDocumentCategory, string> = {
   POLICY: 'Policy',
   CIRCULAR: 'Circular',
   FORM: 'Form',
+  CONFIRMATION_LETTER: 'Confirmation Letter',
+  OFFER_LETTER: 'Offer Letter',
+  APPOINTMENT_LETTER: 'Appointment Letter',
+  TRANSFER_LETTER: 'Transfer Letter',
   OTHER: 'Other',
 };
 export const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
