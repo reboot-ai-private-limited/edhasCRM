@@ -72,7 +72,7 @@ export function CompanyCharts({ report }: { report: CompanyReportDto }) {
           </div>
         )}
       </Panel>
-      <Panel title="Net profit by month">
+      <Panel title="Profit or loss by month">
         <div className="h-52">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={months}>
@@ -81,7 +81,7 @@ export function CompanyCharts({ report }: { report: CompanyReportDto }) {
               <YAxis tickFormatter={short} width={52} {...axis} />
               <ReferenceLine y={0} stroke="var(--color-border-strong)" />
               <Tooltip formatter={value} />
-              <Line dataKey="net" name="Net profit" stroke={GOODS} strokeWidth={2} dot={{ r: 4 }} isAnimationActive={false} />
+              <Line dataKey="net" name="Profit or loss" stroke={GOODS} strokeWidth={2} dot={{ r: 4 }} isAnimationActive={false} />
             </LineChart>
           </ResponsiveContainer>
         </div>

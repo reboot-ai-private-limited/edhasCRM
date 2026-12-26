@@ -22,6 +22,8 @@ export interface PayrollReportRow {
   statutoryDeductionPaise: number;
   /** TA, DA and reimbursements paid inside the run (older runs); 0 on new ones. */
   expenseInRunPaise: number;
+  /** Money added by hand (bonus, incentive, arrears), already in the net. */
+  bonusPaise: number;
 }
 
 /**

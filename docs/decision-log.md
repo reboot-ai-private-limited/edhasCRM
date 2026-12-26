@@ -3391,3 +3391,11 @@ Someone already over the limit keeps everyone; they only can't take more. The em
 - Drafts and approved-but-not-given amounts are shown, not counted.
 - New **Other expenses** (Admin, Accountant) for rent, courier and the like. The report is Admin only.
 - Not covered: tax, depreciation, loans, supplier payments, returns, expired or damaged stock.
+
+## 2026-12-08: Finance is one page
+
+- One profit-and-loss page by month range: statement, graphs, then People, Distributors, Doctors, Months, Products, Invoices, Suppliers, Cost pending; one Excel with all of it. The Company / Product sales tabs are gone.
+- Each person has only their own figures (no team roll-up).
+- Doctors: gifts, services and samples against approved doctor-wise sales at PTS. The same goods as distributor sales, so never in the profit.
+- Samples are valued at what was paid, averaged over purchases up to the day given (else the first later one). PTS, PTR and MRP never count.
+- Unchanged: no estimated costs; unmatched sales stay out of the profit.

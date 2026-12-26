@@ -46,13 +46,30 @@ export interface CompanyFigures {
   expensesPaise: number;
   /** `grossPaise − expensesPaise`. */
   netPaise: number;
+  split: CostSplit;
+}
+
+/** What the salary, TA/DA and other-expense figures are made of. */
+export interface CostSplit {
+  takeHomePaise: number;
+  /** Cut from employees (PF, ESI and the like) and paid on by the company. */
+  deductionsPaise: number;
+  employerPaise: number;
+  /** Bonus, incentive and other money added to salaries: already inside take-home. */
+  bonusPaise: number;
+  taPaise: number;
+  daPaise: number;
+  claimsPaise: number;
+  other: Record<CompanyExpenseCategory, number>;
 }
 
 export interface CompanyReportDto {
   totals: CompanyFigures;
   months: Array<CompanyFigures & { month: string }>;
   /** `id` null: what belongs to no one employee. */
-  employees: Array<{ id: string | null; name: string; costs: CostAmounts; expensesPaise: number; grossPaise: number }>;
+  employees: Array<{ id: string | null; name: string; costs: CostAmounts; taPaise: number; daPaise: number; claimsPaise: number; expensesPaise: number; salesPaise: number; pendingSalesPaise: number; grossPaise: number; netPaise: number }>;
+  /** What was spent on each doctor against the sales reported for them. The same goods as distributor sales: never part of the profit. */
+  doctors: Array<{ id: string; name: string; salesPaise: number; giftsPaise: number; servicesPaise: number; samplesPaise: number }>;
   details: Array<{ kind: CostKind; date: string; who: string; what: string; amountPaise: number }>;
   /** Salary in runs not yet finalized, in these months: not counted. */
   draftSalaryPaise: number;

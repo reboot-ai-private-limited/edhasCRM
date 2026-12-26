@@ -163,8 +163,9 @@ export function buildContainers(): AppContainers {
   const finance = buildFinanceContainer(fieldMasterData.contract, async (userId) => (await userName(userId)) ?? 'Unknown', config.contract, () => sales.contract.listDeliveredLines(), {
     product: async (id) => (await fieldMasterData.contract.getProduct(id))?.name ?? null,
     distributor: async (id) => (await fieldMasterData.contract.getDistributor(id))?.name ?? null,
+    doctor: async (id) => (await fieldMasterData.contract.getDoctor(id))?.name ?? null,
     user: userName,
-  }, makeCostSources(() => payroll.contract, fieldActivity.contract));
+  }, makeCostSources(() => payroll.contract, fieldActivity.contract, () => sales.contract));
   fieldActivity.bindDayOrders((userId, date) => sales.contract.listOrders({ userId, from: date, to: date, limit: 200 }));
   const attendance = buildAttendanceContainer(identity.contract, hr.contract, planning.contract, fieldActivity.contract, config.contract);
 

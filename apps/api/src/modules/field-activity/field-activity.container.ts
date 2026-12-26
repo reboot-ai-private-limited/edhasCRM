@@ -236,11 +236,12 @@ export function buildFieldActivityContainer(
       getPaidTaDaTotal: (userId, month) => paidTaDa.execute(userId, month),
       summarizeExpenses: (range) => expenses.summarizeByMonth(range),
       listCompanySpend: async () => {
-        const [day, allGifts, allServices, samples] = await Promise.all([
+        const [day, allGifts, allServices, samples, calls] = await Promise.all([
           clock.dateConverter(),
           gifts.list({ statuses: ['PENDING', 'DONE'] }, 100_000),
           services.list({}, 100_000),
           sampleRequests.list({ status: 'DONE', kind: 'SAMPLE' }, 100_000),
+          DoctorCallModel.find({ 'samples.0': { $exists: true } }, { doctorId: 1, reportDate: 1, samples: 1 }).lean(),
         ]);
         // An MR's own service counts toward "committed" only once approved; Admin's are approved as made.
         let committedPaise = allGifts.filter((g) => g.status === 'PENDING').reduce((n, g) => n + g.amountPaise, 0);
@@ -249,9 +250,10 @@ export function buildFieldActivityContainer(
           if (status === 'APPROVED') committedPaise += s.amountPaise;
         }
         return {
-          gifts: allGifts.flatMap((g) => (g.status === 'DONE' && g.completedAt ? [{ date: day(g.completedAt), userId: g.requestedBy, what: g.productName, amountPaise: g.amountPaise }] : [])),
-          services: allServices.flatMap((s) => (s.doneAt ? [{ date: day(s.doneAt), userId: s.origin === 'ADMIN' && s.userId === s.createdBy ? null : s.userId, what: serviceTypeTitle(s.serviceType), amountPaise: s.amountPaise }] : [])),
+          gifts: allGifts.flatMap((g) => (g.status === 'DONE' && g.completedAt ? [{ date: day(g.completedAt), userId: g.requestedBy, doctorId: g.doctorId, what: g.productName, amountPaise: g.amountPaise }] : [])),
+          services: allServices.flatMap((s) => (s.doneAt ? [{ date: day(s.doneAt), userId: s.origin === 'ADMIN' && s.userId === s.createdBy ? null : s.userId, doctorId: s.doctorId, what: serviceTypeTitle(s.serviceType), amountPaise: s.amountPaise }] : [])),
           samples: samples.flatMap((r) => (r.doneAt ? r.lines.map((l) => ({ date: day(r.doneAt!), userId: r.userId, productId: l.productId, quantity: l.creditedQuantity ?? l.quantity })) : [])),
+          given: calls.flatMap((c) => c.samples.map((l) => ({ date: c.reportDate, doctorId: String(c.doctorId), productId: String(l.productId), quantity: l.quantity }))),
           committedPaise,
         };
       },

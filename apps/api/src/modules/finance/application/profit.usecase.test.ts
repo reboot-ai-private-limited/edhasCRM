@@ -9,7 +9,7 @@ const buy = (supplierId: string, freightPaise: number, ...lines: Array<[string, 
 };
 const sell = (over: Partial<SaleLine>): SaleLine => ({ orderId: 'o1', invoiceNumber: '1', date: '2026-12-05', distributorId: 'd', userId: 'u', productId: 'A', batchNo: 'AC 734C', expiry: '2028-05', units: 10, salesPaise: 10000, ...over });
 const use = (purchases: Purchase[], sales: SaleLine[]) =>
-  new ProfitUseCase({ list: async () => purchases } as unknown as PurchaseRepositoryPort, async () => sales, { product: async (id) => id, distributor: async (id) => id, user: async (id) => id });
+  new ProfitUseCase({ list: async () => purchases } as unknown as PurchaseRepositoryPort, async () => sales, { product: async (id) => id, distributor: async (id) => id, doctor: async () => 'Dr', user: async (id) => id });
 
 describe('product-sales profit', () => {
   it('costs a line at its own batch, matched whatever the spelling; free units bought and sold both count', async () => {

@@ -13,8 +13,10 @@ export type { DayActivity } from './application/usecases/getDayActivity.usecase.
 export type { DcrSummary } from './application/usecases/getDcrSummary.usecase.js';
 
 export interface CompanySpend {
-  gifts: Array<{ date: string; userId: string | null; what: string; amountPaise: number }>;
-  services: Array<{ date: string; userId: string | null; what: string; amountPaise: number }>;
+  gifts: Array<{ date: string; userId: string | null; doctorId: string; what: string; amountPaise: number }>;
+  services: Array<{ date: string; userId: string | null; doctorId: string; what: string; amountPaise: number }>;
+  /** Samples handed to doctors in calls (the employee's stock was already counted when credited). */
+  given: Array<{ date: string; doctorId: string; productId: string; quantity: number }>;
   samples: Array<{ date: string; userId: string; productId: string; quantity: number }>;
   committedPaise: number;
 }

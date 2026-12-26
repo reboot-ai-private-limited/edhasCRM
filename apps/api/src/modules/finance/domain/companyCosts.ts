@@ -1,11 +1,14 @@
 /** What the other modules hand Finance for the company's costs; the composition root fills it. */
 export type CostSourcesPort = (range: { fromMonth: string; toMonth: string }) => Promise<{
-  runs: Array<{ userId: string; month: string; status: 'DRAFT' | 'FINALIZED'; netPayablePaise: number; statutoryDeductionPaise: number; employerContributionPaise: number; expenseInRunPaise: number }>;
+  runs: Array<{ userId: string; month: string; status: 'DRAFT' | 'FINALIZED'; netPayablePaise: number; statutoryDeductionPaise: number; employerContributionPaise: number; expenseInRunPaise: number; bonusPaise: number }>;
   /** Accepted TA, DA and claims of the range, by employee and month. */
   expenses: Array<{ userId: string; month: string; taPaise: number; daPaise: number; reimbursementPaise: number }>;
   /** All time; the report keeps what falls in its months. */
-  gifts: Array<{ date: string; userId: string | null; what: string; amountPaise: number }>;
-  services: Array<{ date: string; userId: string | null; what: string; amountPaise: number }>;
+  gifts: Array<{ date: string; userId: string | null; doctorId: string; what: string; amountPaise: number }>;
+  services: Array<{ date: string; userId: string | null; doctorId: string; what: string; amountPaise: number }>;
+  given: Array<{ date: string; doctorId: string; productId: string; quantity: number }>;
+  /** Sales reported doctor-wise (approved), at the PTS of the time. */
+  doctorSales: Array<{ doctorId: string; salesPaise: number }>;
   samples: Array<{ date: string; userId: string; productId: string; quantity: number }>;
   committedPaise: number;
 }>;

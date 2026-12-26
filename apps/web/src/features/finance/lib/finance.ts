@@ -1,4 +1,4 @@
-import { COST_KINDS, COST_LABELS, type CompanyReportDto, type CostAmounts, type FinanceReportDto, type ProfitFigures } from '@edhas/contracts';
+import { COMPANY_EXPENSE_CATEGORIES, COMPANY_EXPENSE_LABELS, COST_KINDS, COST_LABELS, type CompanyReportDto, type CostAmounts, type FinanceReportDto, type ProfitFigures } from '@edhas/contracts';
 import writeXlsxFile from 'write-excel-file/browser';
 import { rupees } from '@/lib/xlsx';
 
@@ -42,24 +42,58 @@ export function reportSheets(r: FinanceReportDto): Sheet[] {
   ];
 }
 
+export interface StatementLine {
+  label: string;
+  paise: number;
+  /** A total the lines above come to; the rest are taken away. */
+  total?: boolean;
+  /** A part of the line above, not taken away again. */
+  part?: boolean;
+}
+
+/** Sales down to profit or loss, every line adding up. */
+export function statement(r: CompanyReportDto): StatementLine[] {
+  const t = r.totals;
+  const s = t.split;
+  const less = (label: string, paise: number): StatementLine => ({ label, paise: paise ? -paise : 0 });
+  return [
+    { label: 'Sales (without GST)', paise: t.salesPaise },
+    less('Sales with no purchase cost yet (not counted)', t.pendingSalesPaise),
+    less('Cost of goods sold', t.goodsPaise),
+    { label: 'Product profit', paise: t.grossPaise, total: true },
+    less('Salary: take-home', s.takeHomePaise),
+    ...(s.bonusPaise ? [{ label: 'of which bonus and incentive', paise: s.bonusPaise, part: true }] : []),
+    less('Salary: PF, ESI and other cuts', s.deductionsPaise),
+    less('Salary: employer’s share', s.employerPaise),
+    less('Travel allowance (TA)', s.taPaise),
+    less('Daily allowance (DA)', s.daPaise),
+    less('Other claims', s.claimsPaise),
+    less('Doctor gifts', t.costs.GIFT),
+    less('Doctor services', t.costs.SERVICE),
+    less('Samples', t.costs.SAMPLE),
+    ...COMPANY_EXPENSE_CATEGORIES.filter((c) => s.other[c]).map((c) => less(COMPANY_EXPENSE_LABELS[c], s.other[c])),
+    { label: t.netPaise < 0 ? 'Loss' : 'Profit', paise: t.netPaise, total: true },
+  ];
+}
+
+/** Everything the company spent, the goods it sold included. */
+export const totalCost = (r: CompanyReportDto): number => r.totals.goodsPaise + r.totals.expensesPaise;
+
+export const doctorSpend = (d: CompanyReportDto['doctors'][number]): number => d.giftsPaise + d.servicesPaise + d.samplesPaise;
+
 const costCells = (c: CostAmounts): Cell[] => COST_KINDS.map((k) => rupees(c[k]));
 const costHeaders = COST_KINDS.map((k) => COST_LABELS[k]);
 
-/** The company report as sheets: summary, months, employees and every cost behind them. */
-export function companySheets(r: CompanyReportDto): Sheet[] {
-  const t = r.totals;
+/** The whole page as sheets: statement, months, people, doctors, the product tables and every cost behind them. */
+export function financeSheets(r: CompanyReportDto, sales: FinanceReportDto): Sheet[] {
+  const [, ...productSheets] = reportSheets(sales).filter((s) => s.name !== 'Employees');
   return [
     {
-      name: 'Summary',
-      header: ['Figure', 'Amount'],
+      name: 'Statement',
+      header: ['Line', 'Amount'],
       rows: [
-        ['Sales', rupees(t.salesPaise)],
-        ['Sales with no cost yet (not in profit)', rupees(t.pendingSalesPaise)],
-        ['Cost of goods sold', rupees(t.goodsPaise)],
-        ['Product profit', rupees(t.grossPaise)],
-        ...COST_KINDS.map((k): Cell[] => [COST_LABELS[k], rupees(t.costs[k])]),
-        ['Total expenses', rupees(t.expensesPaise)],
-        ['Net profit', rupees(t.netPaise)],
+        ...statement(r).map((l): Cell[] => [l.part ? `   ${l.label}` : l.label, rupees(l.paise)]),
+        ['Total company cost (goods sold and expenses)', rupees(totalCost(r))],
         ['Salary still in draft (not counted)', rupees(r.draftSalaryPaise)],
         ['Gifts and services not yet given (not counted)', rupees(r.committedPaise)],
         ['Sample units with unknown cost', r.unknownSampleUnits],
@@ -67,10 +101,16 @@ export function companySheets(r: CompanyReportDto): Sheet[] {
     },
     {
       name: 'Months',
-      header: ['Month', 'Sales', 'No cost yet', 'Goods sold', 'Product profit', ...costHeaders, 'Total expenses', 'Net profit'],
+      header: ['Month', 'Sales', 'No cost yet', 'Goods sold', 'Product profit', ...costHeaders, 'Total expenses', 'Profit or loss'],
       rows: r.months.map((m) => [m.month, rupees(m.salesPaise), rupees(m.pendingSalesPaise), rupees(m.goodsPaise), rupees(m.grossPaise), ...costCells(m.costs), rupees(m.expensesPaise), rupees(m.netPaise)]),
     },
-    { name: 'Employees', header: ['Employee', ...costHeaders, 'Total cost', 'Product profit'], rows: r.employees.map((e) => [e.name, ...costCells(e.costs), rupees(e.expensesPaise), rupees(e.grossPaise)]) },
+    {
+      name: 'People',
+      header: ['Name', 'Salary', 'TA', 'DA', 'Claims', 'Gifts', 'Services', 'Samples', 'Other', 'Total cost', 'Sales', 'No cost yet', 'Product profit', 'Profit or loss'],
+      rows: r.employees.map((e) => [e.name, rupees(e.costs.SALARY), rupees(e.taPaise), rupees(e.daPaise), rupees(e.claimsPaise), rupees(e.costs.GIFT), rupees(e.costs.SERVICE), rupees(e.costs.SAMPLE), rupees(e.costs.OTHER), rupees(e.expensesPaise), rupees(e.salesPaise), rupees(e.pendingSalesPaise), rupees(e.grossPaise), rupees(e.netPaise)]),
+    },
+    { name: 'Doctors', header: ['Doctor', 'Sales reported', 'Gifts', 'Services', 'Samples', 'Spent', 'Sales less spent'], rows: r.doctors.map((d) => [d.name, rupees(d.salesPaise), rupees(d.giftsPaise), rupees(d.servicesPaise), rupees(d.samplesPaise), rupees(doctorSpend(d)), rupees(d.salesPaise - doctorSpend(d))]) },
+    ...productSheets,
     { name: 'Cost details', header: ['Type', 'Date or month', 'Employee', 'Details', 'Amount'], rows: r.details.map((d) => [COST_LABELS[d.kind], d.date, d.who, d.what, rupees(d.amountPaise)]) },
   ];
 }
