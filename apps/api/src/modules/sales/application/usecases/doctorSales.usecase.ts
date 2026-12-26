@@ -1,5 +1,5 @@
 import type { ApprovalStatus } from '@/modules/approval/approval.public.js';
-import type { DoctorSalesDoctorDto, DoctorSalesMonthDto, DoctorSalesTeamDto, DoctorSalesTotalsDto } from '@edhas/contracts';
+import type { DoctorSalesDoctorDto, DoctorSalesMonthDto, DoctorSalesSheetDto, DoctorSalesTeamDto, DoctorSalesTotalsDto } from '@edhas/contracts';
 import { parseBoolean, readConfig, type ConfigReader } from '@/shared/config/readConfig.js';
 import type { TransactionContext, TransactionRunnerPort } from '@/shared/db/transaction.port.js';
 import { logger } from '@/shared/logging/logger.js';
@@ -179,24 +179,74 @@ export class EditDoctorSalesUseCase {
   async execute(actor: Actor, input: { userId: string; month: string; reason: string; lines: DoctorSaleInput[] }): Promise<{ changed: number }> {
     await assertMayAct(this.d.users, actor, input.userId);
     if (actor.id === input.userId) throw new StockRefusal(STOCK_CODES.notYourTeam, 'You change your own figures by saving them, not through a manager correction.');
-    const reason = input.reason.trim();
-    if (reason.length < 3) throw new StockRefusal(STOCK_CODES.adjustmentNeedsReason, 'Say why you are changing the figures.');
+    const isAdmin = actor.role === 'ADMIN';
+    let reason = input.reason.trim();
+    if (reason.length < 3) {
+      if (!isAdmin) throw new StockRefusal(STOCK_CODES.adjustmentNeedsReason, 'Say why you are changing the figures.');
+      reason = 'Corrected by Admin';
+    }
     const rows = await this.d.lines.listByUser(input.userId, input.month);
     const at = this.d.clock.now();
     const edits: DoctorSaleEdit[] = [];
+    const additions: Array<DoctorSaleEdit & { status: DoctorSaleLine['status']; ptsPaise: number | null }> = [];
+    const held = rows.find((r) => r.status === 'PENDING' || r.status === 'APPROVED');
     for (const l of input.lines) {
       if (!Number.isInteger(l.qty) || l.qty < 0 || l.qty > MAX_QTY) throw new StockRefusal(STOCK_CODES.invalidPayload, 'Quantities are whole units.');
       const row = rows.find((r) => r.doctorId === l.doctorId && r.productId === l.productId);
-      if (!row) throw new StockRefusal(STOCK_CODES.invalidPayload, 'That doctor and product was not sent by the MR, so it cannot be corrected.');
-      const adminMayCorrect = actor.role === 'ADMIN' && row.status === 'APPROVED';
+      if (!row) {
+        // Only Admin may add a figure the MR never entered, and only to a month that was sent.
+        if (!isAdmin || !held) throw new StockRefusal(STOCK_CODES.invalidPayload, 'That doctor and product was not sent by the MR, so it cannot be corrected.');
+        if (l.qty === 0) continue;
+        if (!rows.some((r) => r.doctorId === l.doctorId) && !(await this.d.doctors.isMine(input.userId, l.doctorId))) throw new StockRefusal(STOCK_CODES.outletNotYours, 'That doctor is not assigned to this MR.');
+        const product = await this.d.master.getProduct(l.productId);
+        if (!product) throw new StockRefusal(STOCK_CODES.productNotFound, 'A product in the list does not exist.');
+        const frozen = rows.find((r) => r.productId === l.productId)?.ptsPaise;
+        additions.push({ ...l, status: held.status, ptsPaise: frozen !== undefined ? frozen : product.ptsPaise, managerEdit: { by: actor.id, at, reason, originalQty: 0 } });
+        continue;
+      }
+      const adminMayCorrect = isAdmin && row.status === 'APPROVED';
       if (row.status !== 'PENDING' && !adminMayCorrect) throw new StockRefusal(STOCK_CODES.secondaryNotPending, 'Only figures waiting for approval can be corrected.');
       if (row.qty !== l.qty) edits.push({ ...l, managerEdit: { by: actor.id, at, reason, originalQty: row.managerEdit?.originalQty ?? row.qty } });
     }
-    if (edits.length === 0) return { changed: 0 };
-    if (actor.role === 'ADMIN') await assertFinancialYearOpen(this.d.config, `${input.month}-01`, 'This month');
-    const changed = await this.d.transactions.run((ctx) => this.d.lines.applyEdits(input.userId, input.month, edits, ctx));
-    logger.info({ audit: 'doctorsales.manager_edited', by: actor.id, role: actor.role, userId: input.userId, month: input.month, reason, changed }, 'doctor sales were corrected');
+    if (edits.length + additions.length === 0) return { changed: 0 };
+    if (isAdmin) await assertFinancialYearOpen(this.d.config, `${input.month}-01`, 'This month');
+    const changed = await this.d.transactions.run(async (ctx) => {
+      await this.d.lines.addLines(input.userId, input.month, additions, ctx);
+      return (await this.d.lines.applyEdits(input.userId, input.month, edits, ctx)) + additions.length;
+    });
+    logger.info({ audit: 'doctorsales.manager_edited', by: actor.id, role: actor.role, userId: input.userId, month: input.month, reason, changed, added: additions.length }, 'doctor sales were corrected');
     return { changed };
+  }
+}
+
+/**
+ * Admin's correction grid (2026-12-15): every doctor the MR holds and every active product, with the units sent and 0 where nothing was. A doctor or
+ * product already in the month stays even if it has since moved or been switched off. A sent month keeps the PTS it was sent at.
+ */
+export class ReadDoctorSalesSheetUseCase {
+  constructor(private readonly d: DoctorSalesDeps) {}
+
+  async execute(actor: Actor, input: { userId: string; month: string }): Promise<DoctorSalesSheetDto> {
+    if (actor.role !== 'ADMIN') throw new StockRefusal(STOCK_CODES.adminOnly, 'Only an Admin can open the correction grid.');
+    await assertMayAct(this.d.users, actor, input.userId);
+    const rows = await this.d.lines.listByUser(input.userId, input.month);
+    const [mine, active] = await Promise.all([this.d.doctors.listMine(input.userId), this.d.master.listActiveProducts()]);
+    const doctorIds = [...new Set([...mine, ...rows.map((r) => r.doctorId)])];
+    const frozen = new Map(rows.flatMap((r) => (r.ptsPaise === null ? [] : [[r.productId, r.ptsPaise] as const])));
+    const products = new Map(active.map((p) => [p.id, { id: p.id, name: p.name, sku: p.sku, ptsPaise: frozen.get(p.id) ?? p.ptsPaise }]));
+    for (const id of new Set(rows.map((r) => r.productId))) {
+      if (products.has(id)) continue;
+      const p = await this.d.master.getProduct(id);
+      products.set(id, { id, name: p?.name ?? '(removed)', sku: p?.sku ?? '', ptsPaise: frozen.get(id) ?? p?.ptsPaise ?? null });
+    }
+    const doctors = await Promise.all(
+      doctorIds.map(async (doctorId) => {
+        const { name, area } = await this.d.doctors.describe(doctorId);
+        return { doctorId, name, area, qty: Object.fromEntries(rows.filter((r) => r.doctorId === doctorId).map((r) => [r.productId, r.qty])) };
+      }),
+    );
+    const status = monthStatusOf(rows.map((r) => r.status));
+    return { userId: input.userId, month: input.month, status, products: [...products.values()].sort((a, b) => a.name.localeCompare(b.name)), doctors: doctors.sort((a, b) => a.area.localeCompare(b.area) || a.name.localeCompare(b.name)) };
   }
 }
 

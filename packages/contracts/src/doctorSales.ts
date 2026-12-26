@@ -105,3 +105,13 @@ export interface DoctorSalesHistoryDto {
   doctorId: string;
   months: Array<{ month: string; amountPaise: number; servicesPaise: number; giftsPaise: number }>;
 }
+
+/** What Admin's correction grid needs (2026-12-15): every doctor the MR holds against every active product, 0 where nothing was sent. */
+export interface DoctorSalesSheetDto {
+  userId: string;
+  month: string;
+  status: DoctorSalesMonthDto['status'];
+  /** The PTS a sent month was frozen at, else today's; `null` for a product with none. */
+  products: Array<{ id: string; name: string; sku: string; ptsPaise: number | null }>;
+  doctors: Array<{ doctorId: string; name: string; area: string; /** Units by product id; a product left out was not sent. */ qty: Record<string, number> }>;
+}

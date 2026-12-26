@@ -31,6 +31,8 @@ export interface DoctorSaleRepositoryPort {
   freezePrices(userId: string, month: string, ptsByProduct: ReadonlyMap<string, number | null>, ctx?: TransactionContext): Promise<void>;
   /** Changes pending and approved lines (who may change an approved one is the use case's rule); returns how many changed. */
   applyEdits(userId: string, month: string, edits: readonly DoctorSaleEdit[], ctx?: TransactionContext): Promise<number>;
+  /** Adds lines the MR never sent (Admin's correction), each already priced and marked as corrected. */
+  addLines(userId: string, month: string, lines: ReadonlyArray<DoctorSaleEdit & { status: StockStatus; ptsPaise: number | null }>, ctx?: TransactionContext): Promise<void>;
   /** Every line of the month, whatever its status; returns how many went. */
   deleteByUser(userId: string, month: string, ctx?: TransactionContext): Promise<number>;
 }
@@ -73,6 +75,8 @@ export interface DoctorTeamReportRepositoryPort {
 export interface DoctorDirectoryPort {
   describe(doctorId: string): Promise<{ name: string; specialty: string; clinicName: string | null; area: string }>;
   isMine(userId: string, doctorId: string): Promise<boolean>;
+  /** The ids of the doctors the MR holds now. */
+  listMine(userId: string): Promise<string[]>;
 }
 /** Money spent on doctors, by the month it counts in. */
 export interface DoctorCostPort {

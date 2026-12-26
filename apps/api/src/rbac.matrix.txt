@@ -202,6 +202,7 @@ GET    /api/sales/distributor-payments/totals  ACCOUNTANT,ADMIN
 GET    /api/sales/distributor-statement  ACCOUNTANT,ADMIN
 GET    /api/sales/doctor-sales  ADMIN,FIELD
 GET    /api/sales/doctor-sales/impact  ADMIN
+GET    /api/sales/doctor-sales/sheet  ADMIN
 GET    /api/sales/doctor-sales/team  ADMIN,FIELD
 GET    /api/sales/invoices  ACCOUNTANT,ADMIN
 GET    /api/sales/invoices/:id  ACCOUNTANT,ADMIN

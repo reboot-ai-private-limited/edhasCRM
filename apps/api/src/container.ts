@@ -147,6 +147,7 @@ export function buildContainers(): AppContainers {
         return { name: d?.name ?? '(removed)', specialty: d?.specialty ?? '', clinicName: d?.clinicName ?? null, area };
       },
       isMine: (userId, doctorId) => fieldMasterData.contract.isAssignedToDoctor(userId, doctorId),
+      listMine: async (userId) => (await fieldMasterData.contract.listAssignedDoctors(userId)).map((d) => d.id),
     },
     // Approved services count in the month they were asked for, accepted gifts in the month they were allotted.
     costs: {

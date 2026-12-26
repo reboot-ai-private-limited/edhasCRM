@@ -73,6 +73,13 @@ export class MongoDoctorSaleAdapter implements DoctorSaleRepositoryPort {
     );
     return res.modifiedCount;
   }
+  async addLines(userId: string, m: string, lines: Parameters<DoctorSaleRepositoryPort['addLines']>[2], ctx?: TransactionContext): Promise<void> {
+    if (lines.length === 0) return;
+    await DoctorSaleLineModel.insertMany(
+      lines.map((l) => ({ userId: oid(userId), doctorId: oid(l.doctorId), productId: oid(l.productId), month: m, qty: l.qty, ptsPaise: l.ptsPaise, status: l.status, managerEdit: { ...l.managerEdit, by: oid(l.managerEdit.by) } })),
+      session(ctx),
+    );
+  }
   async deleteByUser(userId: string, m: string, ctx?: TransactionContext): Promise<number> {
     return (await DoctorSaleLineModel.deleteMany({ userId: oid(userId), month: m }, session(ctx))).deletedCount;
   }

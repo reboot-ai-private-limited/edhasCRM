@@ -24,6 +24,10 @@ export function useDoctorSalesMonth(userId: string, month: string) {
 export function useDoctorSalesTeam(userId: string, month: string) {
   return useQuery(authedQueryOptions({ queryKey: key('team', userId, month), fetch: (token, signal) => salesApi.doctorSalesTeam(token, { userId, month }, signal), staleTime: staleTime.live, enabled: Boolean(userId && month) }));
 }
+/** Admin's correction grid: every doctor and product for an MR's month. Always fetched fresh when the dialog opens. */
+export function useDoctorSalesSheet(userId: string, month: string) {
+  return useQuery(authedQueryOptions({ queryKey: key('sheet', userId, month), fetch: (token, signal) => salesApi.doctorSalesSheet(token, { userId, month }, signal), staleTime: 0, enabled: Boolean(userId && month) }));
+}
 export function useEditDoctorSales(onDone: () => void) {
   return useApiMutation<EditDoctorSalesBody, { changed: number }>({
     call: (token, body) => salesApi.editDoctorSales(token, body),

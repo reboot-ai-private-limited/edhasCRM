@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { DoctorSaleLine, DoctorSaleRepositoryPort, DoctorTeamReport, DoctorTeamReportRepositoryPort } from '../../domain/doctorSales.js';
 import { SalesClock } from '../salesClock.js';
 import { DOCTOR_SALES_KIND, EditDoctorSalesUseCase, makeDoctorSalesStatusHandler, ReadDoctorSalesUseCase, ReadDoctorTeamUseCase, SaveDoctorSalesUseCase, SubmitDoctorSalesUseCase, SubmitDoctorTeamUseCase, type DoctorSalesDeps } from './doctorSales.usecase.js';
+import { ReadDoctorSalesSheetUseCase } from './doctorSales.usecase.js';
 import { DeleteDoctorSalesMonthUseCase } from './deleteDoctorSalesMonth.usecase.js';
 import { FakeMaster, FakeStock, FakeUsers } from './salesTestKit.js';
 
@@ -28,6 +29,9 @@ class FakeLines implements DoctorSaleRepositoryPort {
   async applyEdits(userId: string, month: string, edits: Parameters<DoctorSaleRepositoryPort['applyEdits']>[2]) {
     for (const e of edits) Object.assign(this.mine(userId, month).find((r) => r.doctorId === e.doctorId && r.productId === e.productId)!, { qty: e.qty, managerEdit: e.managerEdit });
     return edits.length;
+  }
+  async addLines(userId: string, month: string, add: Parameters<DoctorSaleRepositoryPort['addLines']>[2]) {
+    this.rows.push(...add.map((l) => ({ ...l, userId, month })));
   }
   async deleteByUser(userId: string, month: string) {
     const n = this.mine(userId, month).length;
@@ -78,7 +82,7 @@ beforeEach(() => {
   deps = {
     users: new FakeUsers(),
     master,
-    doctors: { describe: async (id) => ({ name: id, specialty: 'GP', clinicName: null, area: 'Dinhata' }), isMine: async (_u, d) => d !== 'other' },
+    doctors: { describe: async (id) => ({ name: id, specialty: 'GP', clinicName: null, area: 'Dinhata' }), isMine: async (_u, d) => d !== 'other', listMine: async () => ['doc1', 'doc2'] },
     costs: { list: async () => [{ doctorId: 'doc1', month: MONTH, servicesPaise: 500, giftsPaise: 200 }] },
     lines,
     teams: new FakeTeams(),
@@ -220,5 +224,33 @@ describe('Admin edit and delete (2026-12-15)', () => {
 
   it('will not delete a month that has not started', async () => {
     await expect(deleter().execute(admin, { userId: 'mr1', month: '2027-03' })).rejects.toMatchObject({ code: 'MONTH_NOT_STARTED' });
+  });
+
+  it('lets Admin add a figure the MR never sent, priced as the month was, and refuses a manager', async () => {
+    master.prices = { prod1: { pts: 1000 }, prod2: { pts: 500 } };
+    await save();
+    await submit();
+    await approve();
+    const add = { doctorId: 'doc2', productId: 'prod1', qty: 4 };
+    await expect(new EditDoctorSalesUseCase(deps).execute(asm, { userId: 'mr1', month: MONTH, reason: 'missed', lines: [add] })).rejects.toMatchObject({ code: 'INVALID_PAYLOAD' });
+    expect(await new EditDoctorSalesUseCase(deps).execute(admin, { userId: 'mr1', month: MONTH, reason: '', lines: [add] })).toEqual({ changed: 1 });
+    expect(lines.rows.find((r) => r.doctorId === 'doc2')).toMatchObject({ qty: 4, status: 'APPROVED', ptsPaise: 1000, managerEdit: { originalQty: 0, reason: 'Corrected by Admin' } });
+    await expect(new EditDoctorSalesUseCase(deps).execute(admin, { userId: 'mr1', month: MONTH, reason: '', lines: [{ doctorId: 'other', productId: 'prod1', qty: 1 }] })).rejects.toMatchObject({ code: 'OUTLET_NOT_YOURS' });
+  });
+
+  it('still needs a reason from a manager', async () => {
+    await save();
+    await submit();
+    await expect(new EditDoctorSalesUseCase(deps).execute(asm, { userId: 'mr1', month: MONTH, reason: ' ', lines: [{ doctorId: 'doc1', productId: 'prod1', qty: 1 }] })).rejects.toMatchObject({ code: 'ADJUSTMENT_NEEDS_REASON' });
+  });
+
+  it('gives Admin every held doctor and active product, 0 where nothing was sent', async () => {
+    master.prices = { prod1: { pts: 1000 }, prod2: { pts: 500 } };
+    await save();
+    const sheet = await new ReadDoctorSalesSheetUseCase(deps).execute(admin, { userId: 'mr1', month: MONTH });
+    expect(sheet.doctors.map((d) => d.doctorId)).toEqual(['doc1', 'doc2']);
+    expect(sheet.doctors[0]!.qty).toEqual({ prod1: 3 });
+    expect(sheet.products.map((p) => p.id)).toContain('prod1');
+    await expect(new ReadDoctorSalesSheetUseCase(deps).execute(asm, { userId: 'mr1', month: MONTH })).rejects.toMatchObject({ code: 'ADMIN_ONLY' });
   });
 });

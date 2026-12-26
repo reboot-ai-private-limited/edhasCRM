@@ -202,4 +202,5 @@ const doctorSaleLines = z
   .max(5000)
   .refine((ls) => new Set(ls.map((l) => `${l.doctorId}|${l.productId}`)).size === ls.length, { message: 'A doctor and product appear twice.' });
 export const saveDoctorSalesBodySchema = z.object({ month: monthSchema, lines: doctorSaleLines });
-export const editDoctorSalesBodySchema = z.object({ userId: objectIdSchema, month: monthSchema, reason: z.string().trim().min(3).max(300), lines: doctorSaleLines });
+/** A manager gives a reason of at least 3 characters (checked in the use case); Admin may leave it out. */
+export const editDoctorSalesBodySchema = z.object({ userId: objectIdSchema, month: monthSchema, reason: z.string().trim().max(300).default(''), lines: doctorSaleLines });
