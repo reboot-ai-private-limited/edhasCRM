@@ -238,61 +238,36 @@ export async function buildDoctorTeam(d: DoctorSalesDeps, managerId: string, mon
   return { mrs, sources, lines: [...sums.values()], approvedMrCount: approvedIds.length };
 }
 
-/** Which approved MR reports a build rests on; a different set means a sent team report is out of date. */
-const signature = (sources: readonly DoctorTeamSource[]): string =>
-  sources
-    .filter((s) => s.status === 'APPROVED')
-    .map((s) => `${s.recordId}|${s.requestId}|${s.cycle}`)
-    .sort()
-    .join(',');
-
-/** The manager sends the team's month to their own manager (Admin if none). */
+/** There is no team report to send (decision-log 2026-12-08): the address stays so an older app is told why. */
 export class SubmitDoctorTeamUseCase {
-  constructor(private readonly d: DoctorSalesDeps) {}
-
-  async execute(actor: Actor, month: string): Promise<{ requestId: string; mrReports: number; autoApproved: boolean }> {
-    if (actor.role !== 'FIELD') throw new StockRefusal(STOCK_CODES.managerOnly, 'Only a manager sends a team report.');
-    await assertDoctorMonthOpen(this.d, actor, month, actor.id);
-    const built = await buildDoctorTeam(this.d, actor.id, month);
-    if (built.mrs.length === 0) throw new StockRefusal(STOCK_CODES.managerOnly, 'Only a manager with MRs below them sends a team report.');
-    const existing = await this.d.teams.find(actor.id, month);
-    if (existing && (existing.status === 'PENDING' || existing.status === 'APPROVED')) throw new StockRefusal(STOCK_CODES.secondaryLocked, `This month is ${existing.status === 'PENDING' ? 'waiting for approval' : 'approved'}. Withdraw it, or ask your manager to reopen it, before sending it again.`);
-    if (built.approvedMrCount === 0) throw new StockRefusal(STOCK_CODES.secondaryNothingToSend, 'None of your MRs has an approved report for this month yet.');
-    return this.d.transactions.run(async (ctx) => {
-      const request = await this.d.approvals.submit({ kind: DOCTOR_SALES_KIND, recordId: teamReportRecordId(actor.id, month), submitterId: actor.id }, ctx);
-      const autoApproved = request.status === 'APPROVED';
-      await this.d.teams.save({ userId: actor.id, month, status: autoApproved ? 'APPROVED' : 'PENDING', requestId: request.id, lines: built.lines, sources: built.sources }, ctx);
-      return { requestId: request.id, mrReports: built.approvedMrCount, autoApproved };
-    });
+  async execute(_actor: Actor, _month: string): Promise<never> {
+    throw new StockRefusal(STOCK_CODES.secondaryNothingToSend, 'Not needed: approved MR reports count in your team total automatically.');
   }
 }
 
-/** A manager's month: the sent snapshot, or the live sum before it is sent. */
+/** A manager's month: always the live sum of the approved MR reports below them. */
 export class ReadDoctorTeamUseCase {
   constructor(private readonly d: DoctorSalesDeps) {}
 
   async execute(actor: Actor, input: { userId: string; month: string }): Promise<DoctorSalesTeamDto> {
     await assertMayAct(this.d.users, actor, input.userId);
     const live = await buildDoctorTeam(this.d, input.userId, input.month);
-    const saved = await this.d.teams.find(input.userId, input.month);
-    const shown = saved && saved.status !== 'DRAFT' ? saved : null;
-    const sources = shown ? shown.sources : live.sources;
-    const rows = (shown ? shown.lines : live.lines).map((l) => ({ ...l, ptsPaise: l.qty ? Math.round(l.amountPaise / l.qty) : null }));
+    const rows = live.lines.map((l) => ({ ...l, ptsPaise: l.qty ? Math.round(l.amountPaise / l.qty) : null }));
     const { doctors, totals } = await summarise(this.d, input.month, rows, await earlierThisYear(this.d, input.month, live.mrs.map((u) => u.id)));
-    const status: DoctorSalesTeamDto['status'] = saved ? saved.status : 'NOT_SUBMITTED';
     return {
       userId: input.userId,
       month: input.month,
-      status,
+      status: live.approvedMrCount > 0 ? 'APPROVED' : 'NOT_SUBMITTED',
       dueDate: await dueDateOf(this.d.clock, input.month),
-      mrCount: sources.length,
-      approvedMrCount: sources.filter((s) => s.status === 'APPROVED').length,
-      outOfDate: !!shown && signature(shown.sources) !== signature(live.sources),
-      canSubmit: actor.id === input.userId && live.approvedMrCount > 0 && status !== 'PENDING' && status !== 'APPROVED',
-      requestId: saved?.requestId ?? null,
+      mrCount: live.sources.length,
+      approvedMrCount: live.approvedMrCount,
+      // Kept for older apps, which hide their Submit button and warning on these.
+      outOfDate: false,
+      canSubmit: false,
+      requestId: null,
       doctors,
       totals,
-      sources: sources.map((s) => ({ mrUserId: s.mrUserId, name: s.name, employeeCode: s.employeeCode, status: s.status, qty: s.qty, amountPaise: s.amountPaise })),
+      sources: live.sources.map((s) => ({ mrUserId: s.mrUserId, name: s.name, employeeCode: s.employeeCode, status: s.status, qty: s.qty, amountPaise: s.amountPaise })),
     };
   }
 }

@@ -70,7 +70,6 @@ export const saveDoctorSales = (month: string, lines: DoctorSaleInput[]) => apiP
 export const correctDoctorSales = (userId: string, month: string, reason: string, lines: DoctorSaleInput[]) =>
   apiPatch<{ changed: number }>('/sales/doctor-sales', { userId, month, reason: reason.trim(), lines }, { auth: true });
 export const submitDoctorSales = (month: string) => apiPost<{ requestId: string; autoApproved: boolean }>('/sales/doctor-sales/submit', { month }, { auth: true });
-export const submitDoctorTeam = (month: string) => apiPost<{ requestId: string; autoApproved: boolean }>('/sales/doctor-sales/team/submit', { month }, { auth: true });
 
 /** The approval request of my own month (or team report), for withdrawing it or reading why it was sent back. */
 export const findMyDoctorSalesRequest = async (userId: string, month: string, team = false) =>

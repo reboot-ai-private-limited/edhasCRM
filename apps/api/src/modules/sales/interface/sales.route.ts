@@ -70,7 +70,7 @@ doc('post', '/doctor-sales', 'An MR saves the month\'s doctor-wise sales as a dr
 doc('patch', '/doctor-sales', 'A manager above (or Admin) corrects units waiting for approval, with a reason', { body: editDoctorSalesBodySchema });
 doc('post', '/doctor-sales/submit', 'The MR sends the month (needs a proof file with scope DOCTOR); approved at once when APPROVAL_AUTO_APPROVE_KINDS lists DOCTOR_SALES', { body: submitStockCountsBodySchema });
 doc('get', '/doctor-sales/team', 'A manager\'s team month: the approved MR reports added up by doctor and product', { query: stockCountsQuerySchema });
-doc('post', '/doctor-sales/team/submit', 'A manager sends the team\'s month of doctor-wise sales', { body: submitStockCountsBodySchema });
+doc('post', '/doctor-sales/team/submit', 'No longer used: always refused, since approved MR reports count in the team total automatically', { body: submitStockCountsBodySchema });
 doc('get', '/stock-counts/impact', 'Admin: what deleting an employee\'s month of distributor counts would remove', { query: stockCountsQuerySchema });
 openApiRegistry.registerPath({ method: 'delete', path: '/api/sales/stock-counts', tags: [TAG], summary: 'Admin: delete an employee\'s month of secondary sales (rows, team report, files) and its approval requests, so they can enter and send it again', security: [{ bearerAuth: [] }], request: { query: stockCountsQuerySchema as AnyZodObject }, responses: { 200: { description: 'Deleted' }, 409: { description: 'The month has not started, or its financial year is closed' } } });
 doc('post', '/distributor-statement', 'Admin: save the month\'s statement lines (opening, secondary, adjustment with a reason); any past month, an open financial year', { body: saveStatementBodySchema });

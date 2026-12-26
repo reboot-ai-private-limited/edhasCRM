@@ -20,12 +20,12 @@ import { usePlaces } from '@/hooks/use-places';
 import { useTheme } from '@/hooks/use-theme';
 import { ApiError, NetworkError } from '@/lib/api';
 import { withdrawRequest } from '@/lib/approvals';
-import { findMyDoctorSalesRequest, getDoctorSales, getDoctorTeam, saveDoctorSales, submitDoctorSales, submitDoctorTeam, type DoctorSalesMonth, type DoctorSalesTeam } from '@/lib/doctor-sales';
+import { findMyDoctorSalesRequest, getDoctorSales, getDoctorTeam, saveDoctorSales, submitDoctorSales, type DoctorSalesMonth, type DoctorSalesTeam } from '@/lib/doctor-sales';
 import { useFinancialYear } from '@/lib/financial-year';
 import { formatRupees } from '@/lib/money';
 import { getRejectionReason } from '@/lib/planning';
 import { useSessionUser } from '@/lib/session';
-import { ROLLUP_STATUS_ACCENT, ROLLUP_STATUS_TEXT, STOCK_COUNT_STATUS_ACCENT, STOCK_COUNT_STATUS_TEXT, isHeld } from '@/lib/stock-counts';
+import { STOCK_COUNT_STATUS_ACCENT, STOCK_COUNT_STATUS_TEXT, isHeld } from '@/lib/stock-counts';
 import { useCachedSource, useOnline } from '@/offline';
 import { useCachedFetch } from '@/offline/cached-fetch';
 import { monthOf, prettyDay } from '@/offline/day';
@@ -226,7 +226,7 @@ function Entry() {
   );
 }
 
-/** A manager's month: who has sent, the approved total doctor by doctor, and the team report to send up. */
+/** A manager's month: who has sent and the approved total doctor by doctor. Nothing to send: approved MR reports count by themselves. */
 function Team() {
   const online = useOnline();
   const me = useSessionUser();
@@ -234,48 +234,16 @@ function Team() {
   const { fy, month, lastMonth, setMonth } = useMonth();
   const read = useCachedFetch<DoctorSalesTeam>(`doctor-sales-team:${fy.year}:${userId}:${month}`, () => getDoctorTeam(userId, month));
   const data = read.data?.month === month ? read.data : null;
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ tone: 'danger' | 'success'; text: string } | null>(null);
-  const run = async (work: () => Promise<string>) => {
-    setBusy(true);
-    try {
-      setMsg({ tone: 'success', text: await work() });
-      read.reload();
-    } catch (err) {
-      setMsg({ tone: 'danger', text: errorText(err) });
-    } finally {
-      setBusy(false);
-    }
-  };
-  const footer = data?.canSubmit && !fy.isPast ? <PrimaryButton label="Submit team report" loading={busy} disabled={!online || busy} onPress={() => void run(async () => ((await submitDoctorTeam(month)).autoApproved ? 'Sent and approved.' : 'Sent for approval.'))} /> : null;
   return (
-    <ScreenShell title="Doctor Sales" subtitle="Your team’s month" wide onRefresh={read.reload} refreshing={read.refreshing} footer={footer}>
+    <ScreenShell title="Doctor Sales" subtitle="Your team’s month" wide onRefresh={read.reload} refreshing={read.refreshing}>
       <FyBanner />
       <InfoCard>
-        <View style={styles.between}>
-          <ThemedText type="smallBold">Month</ThemedText>
-          {data ? <Pill text={ROLLUP_STATUS_TEXT[data.status]} accent={ROLLUP_STATUS_ACCENT[data.status]} /> : null}
-        </View>
+        <ThemedText type="smallBold">Month</ThemedText>
         <MonthStepper value={month} onChange={setMonth} min={fy.firstMonth} max={lastMonth} />
-        {data ? <ThemedText type="small" themeColor="textSecondary">{`${data.approvedMrCount} of ${data.mrCount} MR reports approved · send by ${prettyDay(data.dueDate)}`}</ThemedText> : null}
+        {data ? <ThemedText type="small" themeColor="textSecondary">{`${data.approvedMrCount} of ${data.mrCount} MR reports approved`}</ThemedText> : null}
       </InfoCard>
       {read.error && online ? <Notice tone="danger">{read.error}</Notice> : null}
       {read.loading && !data ? <Notice tone="info">Loading…</Notice> : null}
-      {msg ? <Notice tone={msg.tone}>{msg.text}</Notice> : null}
-      {data?.outOfDate ? <Notice tone="warning">An MR report changed after you sent this. Withdraw it and send it again.</Notice> : null}
-      {data?.status === 'PENDING' ? (
-        <PrimaryButton
-          label="Withdraw"
-          variant="text"
-          disabled={!online || busy}
-          onPress={() => void run(async () => {
-            const request = await findMyDoctorSalesRequest(userId, month, true);
-            if (!request) throw new Error('The request was not found.');
-            await withdrawRequest(request.id);
-            return 'Withdrawn.';
-          })}
-        />
-      ) : null}
       {data ? <DoctorSalesCard doctors={data.doctors} totals={data.totals} /> : null}
       {data?.sources.map((s) => (
         <ReportRow key={s.mrUserId} title={s.name} subtitle={`${s.employeeCode} · ${s.status === 'APPROVED' ? `${s.qty} units` : 'not counted yet'}`} value={s.status === 'APPROVED' ? formatRupees(s.amountPaise) : null} pill={s.status === 'APPROVED' ? { text: 'Approved', accent: 'green' } : { text: s.status === 'SUBMITTED' ? 'Waiting' : 'Not sent', accent: s.status === 'SUBMITTED' ? 'amber' : 'slate' }} />

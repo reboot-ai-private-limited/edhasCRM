@@ -144,16 +144,15 @@ describe(`doctor-wise sales (${DOCTOR_SALES_KIND})`, () => {
     expect(lines.rows[0]!.status).toBe('APPROVED');
   });
 
-  it('adds approved MR reports into the manager’s team report, and says when one changed after', async () => {
-    const send = () => new SubmitDoctorTeamUseCase(deps).execute(asm, MONTH);
+  it('counts an approved MR report in the manager’s team total with nothing to send', async () => {
+    const read = () => new ReadDoctorTeamUseCase(deps).execute(asm, { userId: 'asm', month: MONTH });
     await save();
     await submit();
-    await expect(send()).rejects.toMatchObject({ code: 'SECONDARY_NOTHING_TO_SEND' });
+    expect(await read()).toMatchObject({ status: 'NOT_SUBMITTED', approvedMrCount: 0, canSubmit: false, totals: { qty: 0 } });
     await approve();
-    await send();
-    const read = () => new ReadDoctorTeamUseCase(deps).execute(asm, { userId: 'asm', month: MONTH });
-    expect(await read()).toMatchObject({ status: 'PENDING', approvedMrCount: 1, mrCount: 2, outOfDate: false, totals: { qty: 3, amountPaise: 3000 } });
-    requests.get(`mr1:${MONTH}`)!.cycle = 2;
-    expect((await read()).outOfDate).toBe(true);
+    expect(await read()).toMatchObject({ status: 'APPROVED', approvedMrCount: 1, mrCount: 2, canSubmit: false, outOfDate: false, totals: { qty: 3, amountPaise: 3000 } });
+    requests.get(`mr1:${MONTH}`)!.status = 'REJECTED';
+    expect(await read()).toMatchObject({ status: 'NOT_SUBMITTED', totals: { qty: 0 } });
+    await expect(new SubmitDoctorTeamUseCase().execute(asm, MONTH)).rejects.toThrow(/Not needed/);
   });
 });
