@@ -13,6 +13,7 @@ const row = (over: Partial<ReportOrderRowDto> = {}): ReportOrderRowDto => ({
   suppliedAmountPaise: null,
   totalAmountPaise: 123_450,
   completedAt: null,
+  completedOn: null,
   invoiceNumber: null,
   remarks: null,
   ...over,
@@ -46,7 +47,7 @@ describe('tabOf', () => {
 
 describe('ordersCsv', () => {
   it('writes a row per order with plain-number rupees, quoting what needs it', () => {
-    const lines = ordersCsv({ rows: [row(), row({ id: 'o2', status: 'DONE', completedAt: '2026-10-09T05:00:00.000Z', outletType: 'CHEMIST', outlet: { id: 'c1', name: 'Sai Medical' } })] }).trimEnd().split('\r\n');
+    const lines = ordersCsv({ rows: [row(), row({ id: 'o2', status: 'DONE', completedAt: '2026-10-09T05:00:00.000Z', completedOn: '2026-10-09', outletType: 'CHEMIST', outlet: { id: 'c1', name: 'Sai Medical' } })] }).trimEnd().split('\r\n');
     expect(lines[0]).toBe(ORDERS_CSV_HEADER.join(','));
     expect(lines[1]).toBe('2026-10-05,Distributor,"Shree, Distributors",MR001,Asha Rao,3,1234.50,Placed,');
     expect(lines[2]).toBe('2026-10-05,Chemist,Sai Medical,MR001,Asha Rao,3,1234.50,Done,2026-10-09');

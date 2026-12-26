@@ -1,6 +1,6 @@
 import type { OrdersReportDto, ReportOrderDetailDto, ReportOrderRowDto } from '@edhas/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
-import { monthRange } from '@/shared/time/businessTime.js';
+import { businessDate, monthRange } from '@/shared/time/businessTime.js';
 import type { IdentityPort, MasterPort, OrderRecord, SalesPort } from '../domain/ports.js';
 
 /** The most orders one month's list returns; a caller that gets this many knows there may be more. */
@@ -14,6 +14,7 @@ export class OrdersReport {
     private readonly sales: SalesPort,
     private readonly master: MasterPort,
     private readonly identity: IdentityPort,
+    private readonly businessDay: () => Promise<{ timeZone: string; dayStart: string }>,
   ) {}
 
   async month(input: { month: string; type?: 'DISTRIBUTOR' | 'CHEMIST' | undefined; status?: 'PLACED' | 'DONE' | 'CANCELLED' | undefined; mrId?: string | undefined }): Promise<OrdersReportDto> {
@@ -64,6 +65,7 @@ export class OrdersReport {
     ]);
     const mr = new Map(people.map((p) => [p.id, p]));
     const outlets = { DISTRIBUTOR: new Map(names.distributors.map((d) => [d.id, d.name])), CHEMIST: new Map(names.chemists.map((c) => [c.id, c.name])) };
+    const { timeZone, dayStart } = await this.businessDay();
     return orders.map((o) => ({
       id: o.id,
       orderDate: o.orderDate,
@@ -75,6 +77,7 @@ export class OrdersReport {
       totalAmountPaise: o.totalAmountPaise,
       suppliedAmountPaise: o.status === 'DONE' ? (o.suppliedAmountPaise ?? o.totalAmountPaise) : null,
       completedAt: o.completedAt ? o.completedAt.toISOString() : null,
+      completedOn: o.completedAt ? businessDate(o.completedAt, timeZone, dayStart) : null,
       invoiceNumber: o.invoiceNumber ?? null,
       remarks: o.remarks,
     }));

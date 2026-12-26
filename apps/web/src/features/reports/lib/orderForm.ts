@@ -134,7 +134,6 @@ type Built<T> = { ok: true; body: T } | { ok: false; errors: Record<string, stri
 
 function buildLines(lines: readonly LineDraft[], errors: Record<string, string>): EditOrderDto['lines'] {
   const out: EditOrderDto['lines'] = [];
-  const seen = new Set<string>();
   lines.forEach((l, i) => {
     if (!l.productId) return void (errors[`line${i}`] = 'Choose a product.');
     const qty = l.quantity.trim();
@@ -147,10 +146,7 @@ function buildLines(lines: readonly LineDraft[], errors: Record<string, string>)
     if (discount === undefined)
       return void (errors[`line${i}`] = l.discKind === 'PERCENT' ? 'Discount must be a percentage above 0, up to 100, with at most two decimals.' : 'Enter the discount in rupees, e.g. 50.');
     if (discount?.type === 'FIXED' && discount.amountPaise > Number(qty) * price) return void (errors[`line${i}`] = 'A flat discount cannot be more than the line’s amount.');
-    // The same product may sit on several lines, each at its own price or discount; two identical lines are a mistake.
-    const same = JSON.stringify([l.productId, price, discount ?? null]);
-    if (seen.has(same)) return void (errors[`line${i}`] = 'This product is already on the order at the same price and discount. Change the discount or the price for a second line.');
-    seen.add(same);
+    // The same product may sit on several lines, even at the same price and discount (2026-12-10).
     out.push({
       productId: l.productId,
       quantity: Number(qty),

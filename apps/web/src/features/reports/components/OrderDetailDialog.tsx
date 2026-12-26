@@ -23,7 +23,7 @@ export function OrderDetailDialog({ id, onClose }: { id: string; onClose: () => 
   const [editing, setEditing] = useState(false);
   const hasFree = (o?.items ?? []).some((i) => i.freeQty > 0);
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()} title="Order" description={o ? `${o.outlet.name} · ${formatDate(o.orderDate)}` : undefined}>
+    <Dialog open onOpenChange={(open) => !open && onClose()} title="Order" description={o ? `${o.outlet.name} · Requested ${formatDate(o.orderDate)}${o.completedOn ? ` · ${o.status === 'DONE' ? 'Done' : 'Cancelled'} ${formatDate(o.completedOn)}` : ''}` : undefined}>
       {query.isLoading ? (
         <p className="text-sm text-text-muted">Loading…</p>
       ) : query.error || !o ? (

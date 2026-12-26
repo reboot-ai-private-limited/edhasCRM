@@ -136,12 +136,12 @@ describe('order form', () => {
     });
   });
 
-  it('one product can sit on two lines at different discounts or prices, but not twice at the same ones; supply goes out per line', () => {
+  it('one product can sit on two lines at different or the same discounts and prices; supply goes out per line', () => {
     const base = linesOf([{ productId: 'p1', quantity: 6, unitPricePaise: 1000 }]);
     const second = (over: Partial<(typeof base)[number]>) => [...base, { ...base[0]!, key: 'other', quantity: '4', ...over }];
     expect(buildEdit({ remarks: '', lines: second({ discKind: 'PERCENT', discValue: '10' }), discKind: '', discValue: '' }).ok).toBe(true);
     expect(buildEdit({ remarks: '', lines: second({ price: '9' }), discKind: '', discValue: '' }).ok).toBe(true);
-    expect(buildEdit({ remarks: '', lines: second({}), discKind: '', discValue: '' })).toMatchObject({ ok: false, errors: { line1: expect.stringMatching(/same price and discount/) } });
+    expect(buildEdit({ remarks: '', lines: second({}), discKind: '', discValue: '' }).ok).toBe(true);
     const drafts = batched(supplyDraftOf([{ productId: 'p1', quantity: 6, unitPricePaise: 1000 }, { productId: 'p1', quantity: 4, unitPricePaise: 1000 }]));
     expect(buildSupply(drafts, '1')).toMatchObject({ ok: true, body: { supply: [{ productId: 'p1', line: 0 }, { productId: 'p1', line: 1 }] } });
   });

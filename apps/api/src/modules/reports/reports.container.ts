@@ -62,7 +62,7 @@ export function buildReportsContainer(
     },
   };
   const achievement = new MrStockFigures(sales);
-  const orders = new OrdersReport(sales, master, identity);
+  const orders = new OrdersReport(sales, master, identity, () => readBusinessDay(config));
   const salesReport = new SalesReport(sales, master, config);
   const stockReport = new StockReport(sales, master);
   const taDaReport = new TaDaReport(fieldActivity, territory, identity, config);

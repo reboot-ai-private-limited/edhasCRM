@@ -60,14 +60,13 @@ const placeOrderObject = z.object({
 type OrderLines = Array<{ productId: string; unitPricePaise: number; discount?: unknown }>;
 /** An employee's order (and a synced one) has one line per product. */
 const oneLinePerProduct = (b: { lines: OrderLines }) => new Set(b.lines.map((l) => l.productId)).size === b.lines.length;
-/** The office may split a product across lines, each at its own price or discount; two identical lines are still a mistake. */
-const distinctPricedLines = (b: { lines: OrderLines }) => new Set(b.lines.map((l) => JSON.stringify([l.productId, l.unitPricePaise, l.discount ?? null]))).size === b.lines.length;
+// The office may put a product on several lines, even at the same price and discount (2026-12-10); only an employee's order is one line per product.
 
 /** Body of `POST /sales/orders` and payload of an `ORDER` sync record. */
 export const placeOrderBodySchema = placeOrderObject.refine(oneLinePerProduct, { message: 'A product appears twice.', path: ['lines'] });
 
 /** Body of `POST /sales/orders/on-behalf`: Admin or the Accountant adds an order for a field employee. */
-export const placeOrderForBodySchema = placeOrderObject.extend({ userId: objectIdSchema }).refine(distinctPricedLines, { message: 'A product appears twice at the same price and discount.', path: ['lines'] });
+export const placeOrderForBodySchema = placeOrderObject.extend({ userId: objectIdSchema });
 
 /** Body of `PATCH /sales/orders/:id`: the new lines (replacing the old) and remarks. */
 export const editOrderBodySchema = z
@@ -76,8 +75,7 @@ export const editOrderBodySchema = z
     lines: z.array(orderLineSchema).min(1).max(200),
     /** Discount on the whole order (the office's). */
     discount: discountSchema.nullish(),
-  })
-  .refine(distinctPricedLines, { message: 'A product appears twice at the same price and discount.', path: ['lines'] });
+  });
 
 const invoiceNumberSchema = z.string().trim().min(1, 'Enter the invoice number.').max(30);
 

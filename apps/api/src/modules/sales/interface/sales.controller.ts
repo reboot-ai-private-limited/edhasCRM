@@ -50,6 +50,8 @@ export function makeSalesControllers(u: {
   place: PlaceOrderUseCase;
   listOrders: ListOrdersUseCase;
   getOrder: GetOrderUseCase;
+  /** The business day an order was marked done, as the invoice reads it (2026-12-10); `null` when it was not. */
+  doneOn: (completedAt: Date | null) => Promise<string | null>;
   finish: FinishOrderUseCase;
   setInvoice: SetInvoiceNumberUseCase;
   listInvoices: ListInvoicesUseCase;
@@ -115,9 +117,13 @@ export function makeSalesControllers(u: {
     listOrders: asyncHandler(async (req, res) => {
       const q = req.query as unknown as z.output<typeof listOrdersQuerySchema>;
       const outlet = q.outletType && q.outletId ? { type: q.outletType, id: q.outletId } : undefined;
-      sendSuccess(req, res, await u.listOrders.execute(actorOf(req), { status: q.status, from: q.from, to: q.to, outlet }), 'Orders.', 200);
+      const orders = await u.listOrders.execute(actorOf(req), { status: q.status, from: q.from, to: q.to, outlet });
+      sendSuccess(req, res, await Promise.all(orders.map(async (o) => ({ ...o, completedOn: await u.doneOn(o.completedAt ?? null) }))), 'Orders.', 200);
     }),
-    getOrder: asyncHandler(async (req, res) => sendSuccess(req, res, await refusing(() => u.getOrder.execute(actorOf(req), requiredParam(req.params, 'id'))), 'The order.', 200)),
+    getOrder: asyncHandler(async (req, res) => {
+      const order = await refusing(() => u.getOrder.execute(actorOf(req), requiredParam(req.params, 'id')));
+      sendSuccess(req, res, { ...order, completedOn: await u.doneOn(order.completedAt ?? null) }, 'The order.', 200);
+    }),
     recordPayment: asyncHandler(async (req, res) =>
       sendSuccess(req, res, await refusing(() => u.recordPayment.execute(actorOf(req), req.body as z.output<typeof recordPaymentBodySchema>)), 'The payment was recorded.', 201),
     ),

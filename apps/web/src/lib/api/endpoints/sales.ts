@@ -7,6 +7,8 @@ export interface DistributorOrderRow {
   id: string;
   userId: string;
   orderDate: string;
+  /** The business day it was marked Done or Cancelled; `null` while Placed. */
+  completedOn?: string | null;
   status: 'PLACED' | 'DONE' | 'CANCELLED';
   totalAmountPaise: number;
   remarks: string | null;

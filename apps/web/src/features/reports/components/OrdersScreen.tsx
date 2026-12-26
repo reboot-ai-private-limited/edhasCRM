@@ -77,7 +77,8 @@ export function OrdersScreen() {
   const cancel = useCancelOrder(() => setFinishing(null));
 
   const columns: readonly Column<ReportOrderRowDto>[] = [
-    { key: 'date', header: 'Date', render: (r) => formatDate(r.orderDate) },
+    { key: 'date', header: 'Requested', render: (r) => formatDate(r.orderDate) },
+    { key: 'done', header: 'Done', render: (r) => (r.status === 'DONE' && r.completedOn ? formatDate(r.completedOn) : '—') },
     {
       key: 'outlet',
       header: tab === 'DISTRIBUTOR' ? 'Distributor' : 'Chemist',

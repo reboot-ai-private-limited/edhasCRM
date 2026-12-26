@@ -32,7 +32,8 @@ export function DistributorOrdersTab({ distributorId }: { distributorId: string 
   const rows = query.data ?? [];
 
   const columns: readonly Column<DistributorOrderRow>[] = [
-    { key: 'date', header: 'Date', render: (o) => o.orderDate },
+    { key: 'date', header: 'Requested', render: (o) => o.orderDate },
+    { key: 'done', header: 'Done', render: (o) => (o.status === 'DONE' && o.completedOn ? o.completedOn : '—') },
     { key: 'by', header: 'Placed by', render: (o) => <EmployeeName userId={o.userId} /> },
     { key: 'lines', header: 'Lines', numeric: true, render: (o) => o.items.length },
     {
