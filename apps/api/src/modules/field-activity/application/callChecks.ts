@@ -1,4 +1,5 @@
 import { isFieldDay, type WorkingType } from '@edhas/contracts';
+import { asSeenFromHome } from '@/shared/pay/placeDay.js';
 import type { RecordRouteType } from '../domain/call.entity.js';
 import type { Doctor, Chemist } from '@/modules/field-master-data/field-master-data.public.js';
 import { LOG_CODES, LogRefusal } from '../domain/logRefusal.js';
@@ -119,8 +120,20 @@ export class CallChecks {
    * phone offers only the day's planned and carried-over doctors, a doctor's route is its own, and nothing is shown as "not in plan".
    * The stored field stays for history.
    */
-  async route(_day: DayContext, routeId: string): Promise<{ routeId: string; routeType: RecordRouteType | null; routeNotInPlan: boolean }> {
-    return { routeId, routeType: (await this.territory.getRoute(routeId))?.routeType ?? null, routeNotInPlan: false };
+  async route(day: DayContext, routeId: string, userId?: string): Promise<{ routeId: string; routeType: RecordRouteType | null; routeNotInPlan: boolean }> {
+    const own = (await this.territory.getRoute(routeId))?.routeType ?? null;
+    // The day's station (2026-12-10): where the day works, as the employee's HQ sees it (the same reading the TA/DA uses), not the type of
+    // the doctor's own route: a doctor in the home HQ can sit on a route marked Ex-station, and the call read "Ex-station" on a day at home.
+    // Older days (no place) and anything that cannot be found keep the route's type.
+    return { routeId, routeType: (userId && day.toPlaceId ? await this.stationOf(userId, day.toPlaceId) : null) ?? own, routeNotInPlan: false };
+  }
+
+  private async stationOf(userId: string, placeId: string): Promise<RecordRouteType | null> {
+    const [place, home] = await Promise.all([this.territory.getPlace(placeId), this.territory.getUserHq(userId)]);
+    if (!place || !home) return null;
+    const town = place.hqId !== home.hqId ? await this.territory.getHqTown(home.hqId) : null;
+    const viaTown = town ? await this.territory.findRouteBetween(town.id, place.id) : null;
+    return asSeenFromHome(place, home.hqId, viaTown).type;
   }
 
   /** Always false since 2026-11-17 (see `route`): kept so the stored `notInPlan` field is still written, as false, on new calls. */
