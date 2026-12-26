@@ -46,3 +46,29 @@ export function buildDocumentForm(draft: DocumentDraft, file: File): FormData {
   return form;
 }
 
+
+/** The Documents list's filters (2026-12-10); `all` means no filter on that field. */
+export interface DocumentFilters {
+  person: string;
+  designation: string;
+  category: string;
+}
+
+export const NO_DOCUMENT_FILTERS: DocumentFilters = { person: 'all', designation: 'all', category: 'all' };
+
+/**
+ * A document is for `person` when it is for everyone or names them; for a `designation` when it is for everyone or names someone who holds it
+ * (`designationOf` maps a person's id to their designation id). Everyone's documents match any person or designation because those people see them.
+ */
+export function filterDocuments<T extends { category: string; everyone: boolean; userIds?: string[] | undefined }>(
+  docs: readonly T[],
+  f: DocumentFilters,
+  designationOf: (userId: string) => string | null,
+): T[] {
+  return docs.filter(
+    (d) =>
+      (f.category === 'all' || d.category === f.category) &&
+      (f.person === 'all' || d.everyone || (d.userIds ?? []).includes(f.person)) &&
+      (f.designation === 'all' || d.everyone || (d.userIds ?? []).some((id) => designationOf(id) === f.designation)),
+  );
+}

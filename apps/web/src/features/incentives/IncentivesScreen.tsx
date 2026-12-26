@@ -10,6 +10,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { DataState } from '@/components/ui/DataState';
 import { DataTable } from '@/components/ui/DataTable';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { Select } from '@/components/ui/Select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/Tabs';
@@ -80,7 +81,7 @@ function DueTab({ months, readOnly }: { months: Months; readOnly: boolean }) {
         </div>
       ) : null}
       <Card flat>
-        <DataState isLoading={query.isLoading} error={query.error ? toErrorState(query.error, () => void query.refetch()) : null} isEmpty={rows.length === 0} empty={{ title: 'No incentive due', description: 'Set slabs for the pay grades; people who reach their target are listed here.' }}>
+        <DataState isLoading={query.isLoading} error={query.error ? toErrorState(query.error, () => void query.refetch()) : null} isEmpty={rows.length === 0} empty={{ title: 'No incentive available to approve', description: 'Set slabs for the pay grades; people who reach their target are listed here.' }}>
           <DataTable
             rows={rows}
             rowKey={keyOf}
@@ -137,6 +138,13 @@ function HistoryTab({ months, readOnly, mayPay }: { months: Months; readOnly: bo
 
   return (
     <>
+      {query.isLoading ? (
+        <div className="mb-3 flex flex-wrap gap-3" aria-hidden>
+          <Skeleton className="h-10 w-56" />
+          <Skeleton className="h-10 w-52" />
+          <Skeleton className="h-10 w-48" />
+        </div>
+      ) : (
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <div className="w-56">
           <SearchableSelect aria-label="Employee" value={employee} onValueChange={setEmployee} options={[{ value: 'all', label: 'All employees' }, ...people]} />
@@ -152,8 +160,9 @@ function HistoryTab({ months, readOnly, mayPay }: { months: Months; readOnly: bo
           Download Excel
         </Button>
       </div>
+      )}
       <Card flat>
-        <DataState isLoading={query.isLoading} error={query.error ? toErrorState(query.error, () => void query.refetch()) : null} isEmpty={rows.length === 0} empty={{ title: 'No incentives yet' }}>
+        <DataState isLoading={query.isLoading} error={query.error ? toErrorState(query.error, () => void query.refetch()) : null} isEmpty={rows.length === 0} empty={{ title: all.length > 0 ? 'No incentives match these filters' : 'No incentive available yet', description: all.length > 0 ? 'Clear a filter to see more.' : 'Approved, paid and rejected incentives of this financial year appear here.' }}>
           <DataTable
             rows={rows}
             rowKey={(r) => r.id}

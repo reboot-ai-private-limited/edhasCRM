@@ -11,6 +11,7 @@ import { DataTable } from '@/components/ui/DataTable';
 import { FormDialog } from '@/components/ui/FormDialog';
 import { FormField } from '@/components/ui/FormField';
 import { Input } from '@/components/ui/Input';
+import { SearchInput } from '@/components/ui/ListToolbar';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Select } from '@/components/ui/Select';
 import { companyApi } from '@/lib/api/endpoints/finance';
@@ -22,6 +23,7 @@ import { focusFirstInvalid, serverFieldErrors } from '@/lib/formErrors';
 import { authedQueryOptions } from '@/lib/query/factory';
 import { keys, staleTime } from '@/lib/query/keys';
 import { useApiMutation } from '@/lib/query/mutation';
+import { matchesSearch } from '@/lib/search';
 import { useFinancialYear, useIsReadOnly } from '@/lib/useFinancialYear';
 
 /** Rent, courier and the other bills the app does not record elsewhere; they count in Finance on their date. */
@@ -34,13 +36,21 @@ export function CompanyExpensesScreen() {
   const [editing, setEditing] = useState<CompanyExpenseDto | 'new' | null>(null);
   const [deleting, setDeleting] = useState<CompanyExpenseDto | null>(null);
   const remove = useApiMutation<string, null>({ call: companyApi.removeExpense, invalidates: [keys.purchases.all()], successMessage: 'Cost deleted.', onSuccess: () => setDeleting(null) });
-  const rows = query.data ?? [];
+  const all = query.data ?? [];
+  // The search only narrows the table; the total above keeps covering the whole year.
+  const [search, setSearch] = useState('');
+  const rows = all.filter((e) => matchesSearch(`${COMPANY_EXPENSE_LABELS[e.category]} ${e.paidTo ?? ''} ${e.note ?? ''}`, search));
 
   return (
     <>
-      <PageHeader title="Company’s other costs" description={`${formatMoney(rows.reduce((n, e) => n + e.amountPaise, 0))} in this financial year`} actions={readOnly ? null : <Button onClick={() => setEditing('new')}>Add cost</Button>} />
+      <PageHeader title="Company’s other costs" description={`${formatMoney(all.reduce((n, e) => n + e.amountPaise, 0))} in this financial year`} actions={readOnly ? null : <Button onClick={() => setEditing('new')}>Add cost</Button>} />
+      {all.length > 0 ? (
+        <div className="mb-4">
+          <SearchInput value={search} onChange={setSearch} label="Search costs" placeholder="Search category, paid to or note" />
+        </div>
+      ) : null}
       <Card flat>
-        <DataState isLoading={query.isLoading} error={query.error ? toErrorState(query.error, () => void query.refetch()) : null} isEmpty={rows.length === 0} empty={{ title: 'No company costs yet' }}>
+        <DataState isLoading={query.isLoading} error={query.error ? toErrorState(query.error, () => void query.refetch()) : null} isEmpty={rows.length === 0} empty={{ title: search ? 'No costs match your search' : 'No company costs yet' }}>
           <DataTable
             rows={rows}
             rowKey={(e) => e.id}

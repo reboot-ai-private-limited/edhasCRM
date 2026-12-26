@@ -9,14 +9,18 @@ import { Card } from '@/components/ui/Card';
 import { DataState } from '@/components/ui/DataState';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { SearchInput } from '@/components/ui/ListToolbar';
+import { Select } from '@/components/ui/Select';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/Tabs';
 import { toErrorState } from '@/lib/api/toErrorState';
+import { downloadCsv } from '@/lib/csv';
 import { formatDate, formatMoney } from '@/lib/format';
+import { downloadXlsx } from '@/lib/xlsx';
 import { matchesSearch } from '@/lib/search';
 import { useIsReadOnly } from '@/lib/useFinancialYear';
 import { usePurchases, useSuppliers } from '../hooks/usePurchases';
 import { purchaseSum } from '../lib/draft';
+import { inPeriod, MONTH_NAMES, PURCHASE_EXPORT_HEADER, purchasesCsv, purchasesFileStem, purchasesSheet } from '../lib/export';
 import { SupplierDialog } from './SupplierDialog';
 
 /** What Edhas buys: the suppliers' invoices of the financial year in view, and the supplier master. */
@@ -26,7 +30,13 @@ export function PurchasesScreen() {
   const suppliers = useSuppliers();
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState<SupplierDto | 'new' | null>(null);
-  const rows = (purchases.data ?? []).filter((r) => matchesSearch(`${r.invoiceNumber} ${r.supplierName}`, search));
+  const [year, setYear] = useState('all');
+  const [month, setMonth] = useState('all');
+  const all = purchases.data ?? [];
+  const years = [...new Set(all.map((r) => r.invoiceDate.slice(0, 4)))].sort().reverse();
+  const rows = inPeriod(all, year, month).filter((r) => matchesSearch(`${r.invoiceNumber} ${r.supplierName}`, search));
+  const filtered = search !== '' || year !== 'all' || month !== 'all';
+  const stem = purchasesFileStem(year, month);
 
   const sum = purchaseSum(rows);
 
@@ -37,7 +47,19 @@ export function PurchasesScreen() {
     { key: 'units', header: 'Units', numeric: true, render: (r) => r.units.toLocaleString('en-IN') },
     { key: 'taxable', header: 'Taxable', numeric: true, render: (r) => formatMoney(r.taxablePaise) },
     { key: 'total', header: 'Total', numeric: true, render: (r) => formatMoney(r.totalPaise) },
-    { key: 'open', header: '', className: 'text-right', render: (r) => <Link href={`/purchases/${r.id}`} className="text-sm text-accent hover:underline">Open</Link> },
+    {
+      key: 'open',
+      header: '',
+      className: 'text-right',
+      render: (r) => (
+        <span className="inline-flex flex-wrap justify-end gap-x-3 gap-y-1 text-sm">
+          <Link href={`/purchases/${r.id}`} className="text-accent hover:underline">Open</Link>
+          <Link href={`/purchases/${r.id}/print`} target="_blank" className="text-accent hover:underline" aria-label={`View PDF of ${r.invoiceNumber}`}>View PDF</Link>
+          <Link href={`/purchases/${r.id}/print?print=1`} target="_blank" className="text-accent hover:underline" aria-label={`Print ${r.invoiceNumber}`}>Print</Link>
+          <Link href={`/purchases/${r.id}/print?print=1`} target="_blank" className="text-accent hover:underline" title="Opens the print window: choose Save as PDF" aria-label={`Download PDF of ${r.invoiceNumber}`}>Download PDF</Link>
+        </span>
+      ),
+    },
   ];
   const supplierColumns: readonly Column<SupplierDto>[] = [
     { key: 'name', header: 'Name', render: (r) => <span className="font-medium">{r.name}</span> },
@@ -61,8 +83,21 @@ export function PurchasesScreen() {
           <TabsTrigger value="suppliers">Suppliers</TabsTrigger>
         </TabsList>
         <TabsContent value="invoices">
-          <div className="my-4">
+          <div className="my-4 flex flex-wrap items-center gap-3">
             <SearchInput value={search} onChange={setSearch} label="Search purchases" placeholder="Search invoice no. or supplier" />
+            <div className="w-36">
+              <Select aria-label="Year" value={year} onValueChange={setYear} options={[{ value: 'all', label: 'All years' }, ...years.map((y) => ({ value: y, label: y }))]} />
+            </div>
+            <div className="w-40">
+              <Select aria-label="Month" value={month} onValueChange={setMonth} options={[{ value: 'all', label: 'All months' }, ...MONTH_NAMES.map((m, i) => ({ value: String(i + 1), label: m }))]} />
+            </div>
+            {filtered ? (
+              <Button variant="ghost" size="sm" onClick={() => { setSearch(''); setYear('all'); setMonth('all'); }}>Clear filters</Button>
+            ) : null}
+            <span className="ml-auto flex gap-2">
+              <Button variant="secondary" disabled={rows.length === 0} onClick={() => downloadCsv(`${stem}.csv`, purchasesCsv(rows))}>Export CSV</Button>
+              <Button variant="secondary" disabled={rows.length === 0} onClick={() => void downloadXlsx(stem, 'Purchases', PURCHASE_EXPORT_HEADER, purchasesSheet(rows))}>Export Excel</Button>
+            </span>
           </div>
           {rows.length > 0 ? (
             <p className="mb-3 flex flex-wrap gap-x-6 gap-y-1 text-sm text-text-muted">
@@ -77,7 +112,7 @@ export function PurchasesScreen() {
               isLoading={purchases.isLoading}
               error={purchases.error ? toErrorState(purchases.error, () => void purchases.refetch()) : null}
               isEmpty={rows.length === 0}
-              empty={{ title: search ? 'No purchases match your search' : 'No purchase invoices yet' }}
+              empty={{ title: filtered ? 'No purchases match your filters' : 'No purchase invoices yet' }}
             >
               <DataTable columns={columns} rows={rows} rowKey={(r) => r.id} />
             </DataState>

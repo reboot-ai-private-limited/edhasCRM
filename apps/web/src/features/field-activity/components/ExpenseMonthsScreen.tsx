@@ -2,6 +2,7 @@
 
 import type { ExpenseOverviewRowDto, FinalizeOutcomeDto, PayOutcomeDto } from '@edhas/contracts';
 import { useState } from 'react';
+import { matchesSearch } from '@/lib/search';
 import Link from 'next/link';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -9,6 +10,7 @@ import { Card } from '@/components/ui/Card';
 import { DataState } from '@/components/ui/DataState';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { Dialog } from '@/components/ui/Dialog';
+import { SearchInput } from '@/components/ui/ListToolbar';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Select } from '@/components/ui/Select';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/Tabs';
@@ -45,6 +47,9 @@ export function ExpenseMonthsScreen() {
   const sheet = useExpenseOverview(month, month !== '');
   const rows = sheet.data?.rows ?? [];
   const totals = overviewTotals(rows);
+  // The search only narrows the table; the tiles and totals keep covering everyone for the month.
+  const [search, setSearch] = useState('');
+  const shownRows = rows.filter((r) => matchesSearch(`${r.userName} ${r.employeeCode}`, search));
   const { user } = useSession();
   const readOnly = useIsReadOnly();
   const canClose = (user?.role === 'ACCOUNTANT' || user?.role === 'ADMIN') && month < today.slice(0, 7);
@@ -175,6 +180,7 @@ export function ExpenseMonthsScreen() {
             <div className="w-56">
               <Select aria-label="Month" value={month} options={months.map((m) => ({ value: m, label: monthLabel(m) }))} onValueChange={(v) => update({ month: v })} />
             </div>
+            <SearchInput value={search} onChange={setSearch} label="Search expenses" placeholder="Search name or code" />
             {sheet.data ? <Badge tone="neutral">{`Payout due ${formatDate(sheet.data.payoutDueDate)}`}</Badge> : null}
           </div>
           <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -188,10 +194,10 @@ export function ExpenseMonthsScreen() {
             <DataState
               isLoading={sheet.isLoading}
               error={sheet.error ? toErrorState(sheet.error, () => void sheet.refetch()) : null}
-              isEmpty={rows.length === 0}
-              empty={{ title: `No field employees for ${monthLabel(month)}` }}
+              isEmpty={shownRows.length === 0}
+              empty={{ title: search ? 'No employee matches your search' : `No field employees for ${monthLabel(month)}` }}
             >
-              <DataTable columns={columns} rows={rows} rowKey={(r) => r.userId} />
+              <DataTable columns={columns} rows={shownRows} rowKey={(r) => r.userId} />
             </DataState>
           </Card>
         </>

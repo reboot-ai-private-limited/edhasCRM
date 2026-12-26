@@ -49,7 +49,7 @@ export function SlabsTab({ readOnly }: { readOnly: boolean }) {
   );
 
   return (
-    <DataState isLoading={query.isLoading} error={query.error ? toErrorState(query.error, () => void query.refetch()) : null} isEmpty={false} empty={{ title: 'No slabs' }}>
+    <DataState isLoading={query.isLoading} error={query.error ? toErrorState(query.error, () => void query.refetch()) : null} isEmpty={!!query.data && query.data.grades.length === 0 && query.data.employees.length === 0} empty={{ title: 'No slab available', description: 'Add slabs for the pay grades to start paying incentives.' }}>
       <p className="mb-3 text-sm text-text-muted">The rate of the highest slab reached is paid on all achieved sales. Below the lowest slab there is no incentive.</p>
       <Card flat>{table(query.data?.grades ?? [], 'Pay grade')}</Card>
       <div className="mb-2 mt-6 flex items-center justify-between">

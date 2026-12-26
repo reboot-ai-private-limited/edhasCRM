@@ -2,6 +2,7 @@
 
 import type { PurchaseDto } from '@edhas/contracts';
 import Link from 'next/link';
+import { useEffect } from 'react';
 import { Button } from '@/components/ui/Button';
 import { DataState } from '@/components/ui/DataState';
 import { toErrorState } from '@/lib/api/toErrorState';
@@ -15,6 +16,19 @@ const TD = `border-x ${B} px-1 py-1 align-top`;
 /** A purchase invoice laid out like the supplier's own (Neivon NHPL/26-27/167), for viewing, printing or saving as PDF. */
 export function PurchasePrintScreen({ id }: { id: string }) {
   const query = usePurchase(id);
+  const purchase = query.data;
+  // Opened from the list's Print or Download PDF (`?print=1`): name the document after the invoice, which the browser offers as the
+  // file name when saving as PDF, and open the print dialog once it is on screen (2026-12-10).
+  useEffect(() => {
+    if (!purchase || new URLSearchParams(window.location.search).get('print') !== '1') return;
+    const before = document.title;
+    document.title = `Purchase ${purchase.invoiceNumber} ${purchase.supplier.name}`.replace(/[\\/:*?"<>|]+/g, '-');
+    const timer = setTimeout(() => window.print(), 400);
+    return () => {
+      clearTimeout(timer);
+      document.title = before;
+    };
+  }, [purchase]);
   return (
     <>
       <div data-print-hide className="mb-4 flex items-center justify-between">
