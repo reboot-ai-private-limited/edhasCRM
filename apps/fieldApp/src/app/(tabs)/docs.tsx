@@ -31,7 +31,7 @@ const SECTIONS: { value: Section; label: string }[] = [
   { value: 'DOCUMENTS', label: 'Documents' },
 ];
 
-const CATEGORY_ACCENT: Record<DocumentCategory, Accent> = { POLICY: 'purple', CIRCULAR: 'blue', FORM: 'teal', OTHER: 'slate' };
+const CATEGORY_ACCENT: Record<DocumentCategory, Accent> = { POLICY: 'purple', CIRCULAR: 'blue', FORM: 'teal', CONFIRMATION_LETTER: 'green', OFFER_LETTER: 'amber', APPOINTMENT_LETTER: 'blue', TRANSFER_LETTER: 'purple', OTHER: 'slate' };
 const KIND_LABEL = { pdf: 'PDF', jpeg: 'JPG', png: 'PNG' } as const;
 
 type Filter = 'ALL' | DocumentCategory;

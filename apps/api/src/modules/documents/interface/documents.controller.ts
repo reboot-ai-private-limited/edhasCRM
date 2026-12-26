@@ -22,7 +22,7 @@ export function makeDocumentsControllers(u: { upload: UploadDocumentUseCase; lis
       const doc = await u.upload.execute(actorOf(req).id, { title: b.title, category: b.category, userIds: b.userIds, file: req.file.buffer });
       sendSuccess(req, res, toDocumentDto(doc, true), 'Document added.', 201);
     }),
-    list: asyncHandler(async (req, res) => sendSuccess(req, res, await u.list.execute(actorOf(req)), 'Documents.', 200)),
+    list: asyncHandler(async (req, res) => sendSuccess(req, res, await u.list.execute(actorOf(req), req.query['categories'] === 'all'), 'Documents.', 200)),
     remove: asyncHandler(async (req, res) => {
       await u.remove.execute(requiredParam(req.params, 'id'));
       sendSuccess(req, res, null, 'Document removed.', 200);

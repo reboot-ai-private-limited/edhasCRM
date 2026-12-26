@@ -10,16 +10,18 @@ const MIME = { pdf: 'application/pdf', jpeg: 'image/jpeg', png: 'image/png' } as
 
 const PHONE_CATEGORIES: readonly string[] = ['POLICY', 'CIRCULAR', 'FORM', 'OTHER'];
 
-/** Phone builds already installed only know the first four categories; newer ones show there as Other until the app is updated. */
-const categoryFor = (c: CompanyDocumentCategory, admin: boolean): CompanyDocumentCategory =>
-  admin || PHONE_CATEGORIES.includes(c) ? c : 'OTHER';
+/**
+ * Phone builds already installed only know the first four categories, so they get any newer one as Other. A newer build asks for
+ * `?categories=all` (2026-12-10) and gets the real one; the web always does.
+ */
+const categoryFor = (c: CompanyDocumentCategory, full: boolean): CompanyDocumentCategory => (full || PHONE_CATEGORIES.includes(c) ? c : 'OTHER');
 
 /** The Admin's view carries the audience; an employee only learns that the file is theirs. */
-export function toDocumentDto(d: CompanyDocument, withAudience: boolean): CompanyDocumentDto {
+export function toDocumentDto(d: CompanyDocument, withAudience: boolean, fullCategories = withAudience): CompanyDocumentDto {
   return {
     id: d.id,
     title: d.title,
-    category: categoryFor(d.category, withAudience),
+    category: categoryFor(d.category, fullCategories),
     fileKind: d.fileKind,
     url: d.url,
     downloadUrl: downloadUrlOf(d.url, d.title),
@@ -69,10 +71,10 @@ export class ListDocumentsUseCase {
   constructor(private readonly docs: CompanyDocumentRepositoryPort) {}
 
   /** Admin and HR (2026-11-27): the whole library. Anyone else: what is for everyone or names them. */
-  async execute(actor: { id: string; role: string }): Promise<CompanyDocumentDto[]> {
+  async execute(actor: { id: string; role: string }, fullCategories = false): Promise<CompanyDocumentDto[]> {
     const admin = actor.role === 'ADMIN' || actor.role === 'HR';
     const items = admin ? await this.docs.listAll() : await this.docs.listVisibleTo(actor.id);
-    return items.map((d) => toDocumentDto(d, admin));
+    return items.map((d) => toDocumentDto(d, admin, admin || fullCategories));
   }
 }
 

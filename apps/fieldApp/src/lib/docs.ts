@@ -24,7 +24,7 @@ export type MyPayslip = {
   slip: Payslip;
 };
 
-export type DocumentCategory = 'POLICY' | 'CIRCULAR' | 'FORM' | 'OTHER';
+export type DocumentCategory = 'POLICY' | 'CIRCULAR' | 'FORM' | 'CONFIRMATION_LETTER' | 'OFFER_LETTER' | 'APPOINTMENT_LETTER' | 'TRANSFER_LETTER' | 'OTHER';
 
 export type CompanyDocument = {
   id: string;
@@ -38,7 +38,18 @@ export type CompanyDocument = {
   uploadedAt: string;
 };
 
-export const CATEGORY_LABEL: Record<DocumentCategory, string> = { POLICY: 'Policy', CIRCULAR: 'Circular', FORM: 'Form', OTHER: 'Other' };
+export const CATEGORY_LABEL: Record<DocumentCategory, string> = {
+  POLICY: 'Policy',
+  CIRCULAR: 'Circular',
+  FORM: 'Form',
+  CONFIRMATION_LETTER: 'Confirmation letter',
+  OFFER_LETTER: 'Offer letter',
+  APPOINTMENT_LETTER: 'Appointment letter',
+  TRANSFER_LETTER: 'Transfer letter',
+  OTHER: 'Other',
+};
+/** A category this build has not heard of (a newer server) reads as Other. */
+export const categoryOf = (c: string): DocumentCategory => (c in CATEGORY_LABEL ? (c as DocumentCategory) : 'OTHER');
 
 /** The finalized slips for the year in view, newest first. A month with no slip is simply absent. */
 export const listMyPayslips = async () => {
@@ -48,6 +59,6 @@ export const listMyPayslips = async () => {
 
 /** What an Admin shared with everyone or with this employee, newest first; not tied to a year, so no financial-year header. */
 export const listMyDocuments = async () => {
-  const docs = await apiGet<CompanyDocument[]>('/documents', { auth: true });
-  return [...docs].sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt));
+  const docs = await apiGet<CompanyDocument[]>('/documents?categories=all', { auth: true });
+  return docs.map((d) => ({ ...d, category: categoryOf(d.category) })).sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt));
 };

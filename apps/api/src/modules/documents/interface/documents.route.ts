@@ -20,7 +20,7 @@ function uploadMiddleware(req: Request, res: Response, next: NextFunction): void
 function doc(method: 'get' | 'post' | 'delete', path: string, summary: string, params?: AnyZodObject): void {
   openApiRegistry.registerPath({ method, path: `/api/documents${path}`, tags: ['Documents'], summary, security: [{ bearerAuth: [] }], request: { ...(params && { params }) }, responses: { 200: { description: 'OK' } } });
 }
-doc('get', '/', 'Admin: the whole library. A field employee: the documents for everyone or naming them. Not tied to a financial year');
+doc('get', '/', 'Admin: the whole library. A field employee: the documents for everyone or naming them. Not tied to a financial year. A field employee gets the newer letter categories only with ?categories=all; otherwise they read as OTHER (older phone builds)');
 doc('post', '/', 'Admin: add a document (multipart: file + title, category, optional userIds; PDF/JPG/PNG up to 10 MB). No userIds means every field employee');
 doc('delete', '/{id}', 'Admin: remove a document and its file', idParamsSchema);
 
