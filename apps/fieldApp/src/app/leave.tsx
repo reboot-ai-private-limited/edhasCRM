@@ -134,7 +134,7 @@ export default function LeaveScreen() {
   const [filter, setFilter] = useState<'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED'>('ALL');
   const groupOf = (status: string) => (status === 'APPROVED' ? 'APPROVED' : status === 'REJECTED' ? 'REJECTED' : status === 'SUBMITTED' || status === 'MANAGER_APPROVED' || status === 'DRAFT' ? 'PENDING' : 'OTHER');
   const filtered = [...(leaves ?? [])].filter((l) => filter === 'ALL' || groupOf(l.status) === filter).sort((a, b) => b.startDate.localeCompare(a.startDate));
-  const { visible: sortedLeaves } = useWindowed(filtered, filter);
+  const { visible: sortedLeaves, loadMore } = useWindowed(filtered, filter);
   const [trails, setTrails] = useState<Record<string, ApprovalDetail>>({});
   const showTrail = async (l: LeaveView) => {
     if (!l.approval) return;
@@ -325,7 +325,7 @@ export default function LeaveScreen() {
   }
 
   return (
-    <ScreenShell title="Leave" subtitle="Your balances and requests">
+    <ScreenShell title="Leave" subtitle="Your balances and requests" onEndReached={loadMore}>
       {msg ? <Notice tone={msg.tone}>{msg.text}</Notice> : null}
       <PrimaryButton label="Look at another year" variant="text" onPress={() => router.push('/financial-year')} />
 

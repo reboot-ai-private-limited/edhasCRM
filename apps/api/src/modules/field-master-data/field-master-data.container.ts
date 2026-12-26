@@ -176,7 +176,7 @@ export function buildFieldMasterDataContainer(
   const addedDoctors = new AddedDoctors(doctors, territory, approvals, transactions, views, specialtyCatalog, users, config, photoStorage, limits);
   sync.registerHandler(makeNewDoctorSyncHandler(addedDoctors, (payload) => editAddedDoctorBodySchema.parse(payload)));
   // …and a Chemist the employee added offline (sync kind NEW_CHEMIST).
-  const addedChemists = new AddedChemists(chemists, territory, approvals, transactions, users, config, limits);
+  const addedChemists = new AddedChemists(chemists, territory, approvals, transactions, users, config, limits, chemistAssignments);
   sync.registerHandler(makeNewChemistSyncHandler(addedChemists, (payload) => editAddedChemistBodySchema.parse(payload)));
   // …and what the phone caches of this module, as one snapshot of what the caller may see.
   sync.registerSource(makeFieldMasterDataSource({ doctors, chemists, chemistAssignments, products, specialties, distributors, allocations: sampleAllocations, visibility, territory, users, approvals }));

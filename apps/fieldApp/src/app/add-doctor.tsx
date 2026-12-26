@@ -80,7 +80,7 @@ export default function AddDoctorScreen() {
   const { today } = useDayGate();
   const master = useCachedSource<FieldMasterDataSnapshot>('fieldMasterData');
   const territory = useCachedSource<TerritorySnapshot>('territory');
-  const { isManager } = useCurrentUser();
+  const { isManager, employeeCode } = useCurrentUser();
   const params = useLocalSearchParams<{ new?: string; edit?: string }>();
   const openNew = params.new === '1';
   /** A tap on a doctor I added, on the Doctors list: open its form straight away when it can be changed. */
@@ -654,7 +654,10 @@ export default function AddDoctorScreen() {
               </View>
             </View>
             {d.phone ? <PrimaryButton label={d.phone} variant="text" onPress={() => void Linking.openURL(`tel:${d.phone}`)} style={styles.phone} /> : null}
-            <Pill text={APPROVAL_TEXT[state] ?? state} accent={STATE_ACCENT[state] ?? 'slate'} />
+            <Pill
+              text={state === 'APPROVED' && d.assignedTo !== undefined && d.assignedTo?.employeeCode !== employeeCode ? 'Approved, but not yet given to you. Ask Admin.' : (APPROVAL_TEXT[state] ?? state)}
+              accent={STATE_ACCENT[state] ?? 'slate'}
+            />
             {reasons[d.id] ? (
               <ThemedText type="small" themeColor="danger">
                 {`“${reasons[d.id]}”`}

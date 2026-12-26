@@ -18,7 +18,6 @@ import { InfoCard, Pill } from '@/components/ui-cards';
 import { Spacing } from '@/constants/theme';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import { useDebounced } from '@/hooks/use-debounced';
-import { useOnEndReached } from '@/hooks/use-end-reached';
 import { listAddedDoctors, type AddedDoctor } from '@/lib/added-doctors';
 import { useDayGate } from '@/hooks/use-day-gate';
 import { getMyDcrCoverage, type DcrCoverage } from '@/lib/my-reports';
@@ -183,12 +182,12 @@ function MyDoctorsScreen() {
   const pendingCount = rows.filter((r) => r.pending).length;
 
   // Infinite scroll over what is already on the phone: 20 more at a time.
-  useOnEndReached(() => {
+  const loadMore = () => {
     if (visible.length < rows.length) setShown({ term, count: count + PAGE });
-  });
+  };
 
   return (
-    <ScreenShell title="Doctors" subtitle="Your doctors, and the ones you added" onRefresh={added.reload} refreshing={added.refreshing}>
+    <ScreenShell title="Doctors" subtitle="Your doctors, and the ones you added" onRefresh={added.reload} refreshing={added.refreshing} onEndReached={loadMore}>
       {!online ? <Notice tone="info">You’re offline. Showing the doctors saved on this phone.</Notice> : null}
       {added.error && online ? <Notice tone="danger">{added.error}</Notice> : null}
 

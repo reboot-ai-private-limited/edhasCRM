@@ -8,6 +8,7 @@ import { requireUniquePhone } from '../phoneUniqueness.js';
 import { buildPaginatedResult, type PaginatedResult } from '@/shared/http/pagination.js';
 import type { ApprovalsPort } from '../../domain/approvals.port.js';
 import type { Chemist } from '../../domain/chemist.entity.js';
+import type { ChemistAssignmentRepositoryPort } from '../../domain/chemistAssignment.repository.port.js';
 import type { ChemistRepositoryPort } from '../../domain/chemist.repository.port.js';
 import { DuplicateRecordError } from '../../domain/duplicateRecord.error.js';
 import type { GeoPoint, PageQuery } from '../../domain/masterStatus.js';
@@ -31,7 +32,11 @@ export interface AddedChemistInput {
   location: GeoPoint;
 }
 
-export type AddedChemistView = Chemist & { approval: { requestId: string; cycle: number; status: string } | null };
+export type AddedChemistView = Chemist & {
+  approval: { requestId: string; cycle: number; status: string } | null;
+  /** Whether the person who added it holds it now (2026-12-08): approval alone doesn't give it to them. */
+  assignedToMe?: boolean;
+};
 
 /**
  * An employee adds a Chemist — the same flow as adding a Doctor: the Chemist is created `pending` and submitted
@@ -48,6 +53,7 @@ export class AddedChemists {
     private readonly config: ConfigReader,
     /** The per-employee chemist limit (2026-11-29). */
     private readonly limits: OutletLimits | null = null,
+    private readonly assignments: Pick<ChemistAssignmentRepositoryPort, 'isAssigned'> | null = null,
   ) {}
 
   /** `created: false` means this was a retry of an earlier, successful create. */
@@ -137,7 +143,9 @@ export class AddedChemists {
   /** The Chemists this employee added, any status, newest first — with where each one is in its approval. */
   async list(userId: string, page: PageQuery): Promise<PaginatedResult<AddedChemistView>> {
     const { items, total } = await this.chemists.listAdded(userId, page);
-    const views = await Promise.all(items.map((c) => this.view(c)));
+    const views = await Promise.all(
+      items.map(async (c) => ({ ...(await this.view(c)), ...(this.assignments ? { assignedToMe: await this.assignments.isAssigned(userId, c.id) } : {}) })),
+    );
     return buildPaginatedResult(views, total, page);
   }
 

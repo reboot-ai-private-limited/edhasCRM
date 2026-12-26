@@ -283,6 +283,7 @@ export function CallScreen({ subject }: { subject: Subject }) {
         {!isDoctor && plan && workPlaceOf(plan) ? (
           <ThemedText type="small" themeColor="textSecondary">{`Chemists at ${whereOf({ placeId: workPlaceOf(plan) }) ?? 'today’s place'}. Elsewhere, use Chemist Follow-up.`}</ThemedText>
         ) : null}
+        {!isDoctor && plan && workPlaceOf(plan) ? <PrimaryButton label="Go to Chemist Follow-up" variant="text" onPress={() => router.push('/chemist-followup')} /> : null}
         <FormField form={fe} name="outlet">
         <OutletPicker
           label={isDoctor ? 'Doctor' : 'Chemist'}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { usePlaces } from '@/hooks/use-places';
@@ -11,8 +11,12 @@ import type { FieldMasterDataSnapshot } from '@/types/sync';
 
 import { DoctorAvatar } from './doctor-avatar';
 import { OutletPicker, type OutletOption } from './outlet-picker';
+import { TextField } from './text-field';
 import { ThemedText } from './themed-text';
 import { ThemedView } from './themed-view';
+
+/** The MR's tick list gets a search box from this many doctors (2026-12-08). */
+const SEARCH_FROM = 6;
 
 type Props = {
   /** The plan's routes: only the MR's doctors on these can be picked. A manager's picks are limited to them too when `limitToRoutes` is set (2026-11-17). */
@@ -49,6 +53,7 @@ export function PlanDoctorsPicker({ routeIds, toPlaceId, limitToRoutes, onlyIds,
   const master = useCachedSource<FieldMasterDataSnapshot>('fieldMasterData');
   const { isManager, doctors: callDoctors, byId: callDoctorById } = useCallDoctors();
   const { whereOf } = usePlaces();
+  const [search, setSearch] = useState('');
   // A doctor or chemist approved a moment ago must be pickable now, not at the next 15-minute pull. Offline keeps the saved list.
   useEffect(() => {
     void refreshNow();
@@ -102,7 +107,11 @@ export function PlanDoctorsPicker({ routeIds, toPlaceId, limitToRoutes, onlyIds,
 
   // Called already: off the list. The ticked ones are named below, so they don't seem lost.
   const called = (id: string) => calledIds?.has(id) ?? false;
-  const shownPicks = pickRows.filter((r) => !called(r.id));
+  const uncalled = pickRows.filter((r) => !called(r.id));
+  // Searching only hides rows: what is ticked stays ticked. A manager searches inside "Add doctors" instead.
+  const searchable = !isManager && !readOnly && uncalled.length >= SEARCH_FROM;
+  const needle = searchable ? search.trim().toLowerCase() : '';
+  const shownPicks = needle ? uncalled.filter((r) => `${r.name} ${r.sub}`.toLowerCase().includes(needle)) : uncalled;
   const calledNames = pickRows.filter((r) => picked.includes(r.id)).filter((r) => called(r.id)).map((r) => r.name);
 
   const toggle = (id: string) => onChange(picked.includes(id) ? picked.filter((p) => p !== id) : [...picked, id]);
@@ -134,6 +143,15 @@ export function PlanDoctorsPicker({ routeIds, toPlaceId, limitToRoutes, onlyIds,
         <ThemedText type="small" themeColor="textSecondary">
           {master.loaded ? (toPlaceId ? 'No doctors are assigned to you at the place this day works at.' : 'No doctors are assigned to you on these routes.') : 'Loading your doctors…'}
         </ThemedText>
+      ) : null}
+
+      {searchable ? (
+        <>
+          <TextField label="Search a doctor" value={search} onChangeText={setSearch} placeholder="Name, specialty or area" autoCapitalize="none" autoCorrect={false} />
+          <ThemedText type="small" themeColor="textSecondary">
+            {`${uncalled.filter((r) => picked.includes(r.id)).length} picked${needle && shownPicks.length === 0 ? ' · No doctor matches' : ''}`}
+          </ThemedText>
+        </>
       ) : null}
 
       {shownPicks.map((r) => {

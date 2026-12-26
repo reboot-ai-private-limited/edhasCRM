@@ -17,7 +17,6 @@ import { CardSection, InfoCard, Pill, sym } from '@/components/ui-cards';
 import { Spacing } from '@/constants/theme';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import { useDebounced } from '@/hooks/use-debounced';
-import { useOnEndReached } from '@/hooks/use-end-reached';
 import { useFormErrors } from '@/hooks/use-form-errors';
 import { ADDED_DELETABLE, ADDED_EDITABLE } from '@/lib/added-doctors';
 import { Alert } from '@/lib/alert';
@@ -54,6 +53,8 @@ const APPROVAL_TEXT: Record<string, string> = {
   WITHDRAWN: 'Withdrawn — change it and send it again',
   REOPENED: 'Reopened by Admin — change it and send it again',
 };
+
+const NOT_GIVEN = 'Approved, but not yet given to you. Ask Admin.';
 
 const FIELD_ORDER = ['place', 'address', 'name', 'phone', 'location'];
 const PHONE = /^\+?\d{10,15}$/;
@@ -335,7 +336,11 @@ function MyChemistsScreen() {
             <Pill text={state === 'APPROVED' ? 'Approved' : waiting || state === 'MANAGER_APPROVED' ? 'Pending' : 'Not approved'} accent={state === 'APPROVED' ? 'green' : 'red'} />
           </View>
           {c.phone ? <PrimaryButton label={c.phone} variant="text" onPress={() => void Linking.openURL(`tel:${c.phone}`)} style={styles.phone} /> : null}
-          <ThemedText type="small" themeColor={waiting || state === 'APPROVED' ? 'textSecondary' : 'danger'}>{APPROVAL_TEXT[state] ?? state}</ThemedText>
+          <ThemedText type="small" themeColor={waiting || state === 'APPROVED' ? 'textSecondary' : 'danger'}>{state !== 'APPROVED'
+              ? (APPROVAL_TEXT[state] ?? state)
+              : c.assignedToMe === false
+                ? NOT_GIVEN
+                : `${APPROVAL_TEXT.APPROVED}. Chemist Call shows it when your day works at ${whereOf(c)}; other days use Chemist Follow-up.`}</ThemedText>
           {reasons[c.id] ? <ThemedText type="small" themeColor="danger">{`“${reasons[c.id]}”`}</ThemedText> : null}
           {editable || waiting ? (
             <View style={styles.actions}>
@@ -370,9 +375,9 @@ function MyChemistsScreen() {
   const pendingCount = rows.filter((r) => r.pending).length;
 
   // Infinite scroll over what is already on the phone: 20 more at a time.
-  useOnEndReached(() => {
+  const loadMore = () => {
     if (visible.length < rows.length) setShown({ term, count: count + PAGE });
-  });
+  };
 
   if (target) {
     return (
@@ -463,7 +468,7 @@ function MyChemistsScreen() {
   }
 
   return (
-    <ScreenShell title="Chemists" subtitle="Chemists you add go to approval" onRefresh={() => {
+    <ScreenShell title="Chemists" subtitle="Chemists you add go to approval" onEndReached={loadMore} onRefresh={() => {
       reload();
       void refreshNow();
     }}>

@@ -120,7 +120,7 @@ export default function ServicesScreen() {
     .filter((s) => (filter === 'ALL' || stageOf(s) === filter) && (!term || `${doctorName(s.doctorId)} ${areaOf(s.doctorId, s.doctorPlace) ?? ''} ${TYPE_LABEL[s.serviceType]} ${s.userName ?? ''}`.toLowerCase().includes(term)))
     .sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? '') || b.id.localeCompare(a.id));
   const money = totalServices(shownSent, (s) => s.doctorName || doctorName(s.doctorId));
-  const { visible } = useWindowed(shownSent, `${tab}|${filter}|${term}`);
+  const { visible, loadMore } = useWindowed(shownSent, `${tab}|${filter}|${term}`);
   const waitingCount = sent.filter((s) => stageOf(s) === 'WAITING' && ownerOf(s) === 'Own').length + unsent.length;
   const toDoCount = sent.filter((s) => stageOf(s) === 'TODO').length;
   const doneCount = sent.filter((s) => stageOf(s) === 'DONE').length;
@@ -278,7 +278,7 @@ export default function ServicesScreen() {
   }
 
   return (
-    <ScreenShell title="Doctor Services" subtitle="Request a service for a doctor and follow it to done" onRefresh={list.reload} refreshing={list.refreshing}>
+    <ScreenShell title="Doctor Services" subtitle="Request a service for a doctor and follow it to done" onRefresh={list.reload} refreshing={list.refreshing} onEndReached={loadMore}>
       {msg ? <Notice tone={msg.tone}>{msg.text}</Notice> : null}
       <SummaryStrip
         items={[

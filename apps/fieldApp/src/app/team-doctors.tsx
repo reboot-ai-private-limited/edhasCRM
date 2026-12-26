@@ -24,7 +24,6 @@ import { CardSection, InfoCard, Pill, PersonDropdown, sym } from '@/components/u
 import { Spacing } from '@/constants/theme';
 import { useDayGate } from '@/hooks/use-day-gate';
 import { useDebounced } from '@/hooks/use-debounced';
-import { useOnEndReached } from '@/hooks/use-end-reached';
 import {
   listTeamDoctors,
   updateDoctorTargets,
@@ -105,10 +104,10 @@ export default function TeamDoctorsScreen() {
   }, [load]);
 
   // Infinite scroll: near the bottom, the next 20.
-  useOnEndReached(() => {
+  const loadMore = () => {
     if (online && !loading && doctors && paging.page < paging.totalPages)
       void load(paging.page + 1);
-  });
+  };
 
   const open = (d: TeamDoctor) => {
     setMsg(null);
@@ -157,7 +156,7 @@ export default function TeamDoctorsScreen() {
       : null;
 
   return (
-    <ScreenShell title="Doctors" subtitle="Your team’s doctors, and how often each is visited">
+    <ScreenShell title="Doctors" subtitle="Your team’s doctors, and how often each is visited" onEndReached={loadMore}>
       <FyBanner />
       {!online ? (
         <Notice tone="info">Connect to the internet to see and change your team’s doctors.</Notice>

@@ -29,7 +29,7 @@ Payload: `{ routeId, name, address, location, phone? }`. The sync `clientId` is 
 | Method and path | Who | Purpose |
 |---|---|---|
 | `GET /config/public` | Anyone signed in | `managerCanAddChemists`, `managerCanAddDoctors` |
-| `GET /field-master-data/chemists/added` | Employee | Chemists I added, with approval status |
+| `GET /field-master-data/chemists/added` | Employee | Chemists I added, with approval status and `assignedToMe` (2026-12-08: approved doesn't always mean given to you) |
 | `POST /field-master-data/chemists/added` | Employee; manager only if *Managers can add chemists* is on | Add a chemist (offline-first); `201`, or `200` for a retry |
 | `PUT /field-master-data/chemists/added/:id` | Employee | Correct and resubmit a rejected, withdrawn or reopened chemist |
 | `POST /approvals/:id/approve` and `/reject` | Manager, Admin | Decide a new-chemist request (kind `NEW_CHEMIST`) |

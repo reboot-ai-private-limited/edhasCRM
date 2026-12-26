@@ -70,7 +70,7 @@ export default function GiftsScreen() {
   const rows = list
     .filter((g) => (filter === 'ALL' || (filter === 'DONE' ? done(g) : notGivenYet(g))) && (!term || `${g.doctorName} ${areaOf(g.doctorId, g.doctorPlace) ?? ''} ${g.productName} ${g.userName ?? ''}`.toLowerCase().includes(term)))
     .sort((a, b) => b.allocatedAt.localeCompare(a.allocatedAt) || b.id.localeCompare(a.id));
-  const { visible } = useWindowed(rows, `${filter}|${term}`);
+  const { visible, loadMore } = useWindowed(rows, `${filter}|${term}`);
   const notDone = list.filter(notGivenYet).length;
   const waitingAnswer = list.filter((g) => g.status === 'REQUESTED').length;
 
@@ -146,7 +146,7 @@ export default function GiftsScreen() {
   };
 
   return (
-    <ScreenShell title="Doctor Gifts" subtitle={isManager ? 'Gifts for your doctors and your team’s' : 'Gifts for your doctors'} onRefresh={server.reload} refreshing={server.refreshing}>
+    <ScreenShell title="Doctor Gifts" subtitle={isManager ? 'Gifts for your doctors and your team’s' : 'Gifts for your doctors'} onRefresh={server.reload} refreshing={server.refreshing} onEndReached={loadMore}>
       {msg ? <Notice tone={msg.tone}>{msg.text}</Notice> : null}
       {!online ? <Notice tone="info">You’re offline. Marking a gift done is kept on the phone and sent later.</Notice> : null}
       {server.error && online ? <Notice tone="danger">{server.error}</Notice> : null}

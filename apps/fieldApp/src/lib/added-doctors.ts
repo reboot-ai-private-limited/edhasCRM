@@ -29,6 +29,8 @@ export type AddedDoctor = {
   /** `pending` until approved. */
   status: 'pending' | 'active' | 'inactive';
   approval: { requestId: string; cycle: number; status: string } | null;
+  /** Who holds it now; `null` = nobody. Absent from older servers. */
+  assignedTo?: { userId: string; name: string; employeeCode: string } | null;
 };
 
 export type AddedDoctorBody = {

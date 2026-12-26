@@ -24,6 +24,11 @@ type Props = {
   wide?: boolean;
   /** A bar pinned under the scroll area (the screen's main actions). */
   footer?: ReactNode;
+  /**
+   * "Load more" of a list the screen itself holds. `useOnEndReached` only works from a component *inside* the shell: a screen that
+   * renders the shell is above it, so it passes its function here instead (2026-12-08: lists stopped at 20).
+   */
+  onEndReached?: () => void;
 };
 
 /**
@@ -31,7 +36,7 @@ type Props = {
  * Every screen can be synced by hand (2026-11-28): the ↻ beside Back, or pulling the screen down, sends what is unsent and pulls fresh
  * data. A screen's own `onRefresh` (a list it loads itself) runs alongside. `footer` pins the main actions at the bottom.
  */
-export function ScreenShell({ title, children, onRefresh, refreshing = false, subtitle, wide, footer }: Props) {
+export function ScreenShell({ title, children, onRefresh, refreshing = false, subtitle, wide, footer, onEndReached }: Props) {
   const theme = useTheme();
   const maxWidth = wide ? WideContentWidth : MaxContentWidth;
   const scrollRef = useRef<ScrollViewInstance>(null);
@@ -40,6 +45,10 @@ export function ScreenShell({ title, children, onRefresh, refreshing = false, su
   // Infinite scroll: a list inside registers its "load more" here (useOnEndReached); it is called near the bottom, or when the content is too short to scroll.
   const endRef = useRef<(() => void) | null>(null);
   const viewport = useRef(0);
+  const nearEnd = () => {
+    onEndReached?.();
+    endRef.current?.();
+  };
   const NEAR = 300;
   const [area] = useState(() => ({ ref: scrollRef, frame: frameRef, offset }));
   const sync = useSyncNow();
@@ -57,13 +66,13 @@ export function ScreenShell({ title, children, onRefresh, refreshing = false, su
             onScroll={(e) => {
               const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent;
               offset.current = contentOffset.y;
-              if (contentOffset.y + layoutMeasurement.height >= contentSize.height - NEAR) endRef.current?.();
+              if (contentOffset.y + layoutMeasurement.height >= contentSize.height - NEAR) nearEnd();
             }}
             onLayout={(e) => {
               viewport.current = e.nativeEvent.layout.height;
             }}
             onContentSizeChange={(_w, h) => {
-              if (h <= viewport.current + NEAR) endRef.current?.();
+              if (h <= viewport.current + NEAR) nearEnd();
             }}
             scrollEventThrottle={32}
             contentContainerStyle={[styles.content, { maxWidth }]}

@@ -9,8 +9,10 @@ import { useOnEndReached } from './use-end-reached';
 export function useWindowed<T>(rows: T[], resetKey: string, size = 20) {
   const [shown, setShown] = useState({ key: '', count: size });
   const count = shown.key === resetKey ? shown.count : size;
-  useOnEndReached(() => {
+  const loadMore = () => {
     if (count < rows.length) setShown({ key: resetKey, count: count + size });
-  });
-  return { visible: rows.slice(0, count), total: rows.length };
+  };
+  useOnEndReached(loadMore);
+  // `loadMore`: for a screen that renders ScreenShell itself, to pass as its `onEndReached`.
+  return { visible: rows.slice(0, count), total: rows.length, loadMore };
 }
