@@ -28,6 +28,14 @@ export interface OrderItem {
   hsn?: string | null;
   batchNo?: string | null;
   expiry?: string | null;
+  /** Set only when the line came from more than one batch; `batchNo` and `expiry` are then the first of them. */
+  batches?: Array<{ batchNo: string; expiry: string; quantity: number }> | null;
+}
+
+/** The batches a delivered line came from, with units (free included); empty if none was recorded. */
+export function batchesOf(item: OrderItem): Array<{ batchNo: string; expiry: string; quantity: number }> {
+  if (item.batches?.length) return item.batches;
+  return item.batchNo ? [{ batchNo: item.batchNo, expiry: item.expiry ?? '', quantity: deliveredOf(item).unitsQty }] : [];
 }
 
 /** A line's net amount, the gross on orders from before discounts. */

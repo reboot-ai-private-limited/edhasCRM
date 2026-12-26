@@ -1,7 +1,7 @@
 import type { InvoiceDetailDto, InvoiceRowDto, InvoiceStatus } from '@edhas/contracts';
 import { businessDate } from '@/shared/time/businessTime.js';
 import type { FieldMasterDataPort } from '../../domain/fieldMasterData.port.js';
-import { deliveredOf, type Order } from '../../domain/order.entity.js';
+import { batchesOf, deliveredOf, type Order } from '../../domain/order.entity.js';
 import type { OrderRepositoryPort } from '../../domain/order.repository.port.js';
 import type { PaymentRepositoryPort } from '../../domain/payment.repository.port.js';
 import type { UserDirectoryPort } from '../../domain/userDirectory.port.js';
@@ -82,7 +82,7 @@ export class GetInvoiceUseCase {
       if (d.suppliedQty === 0 && d.freeQty === 0) continue;
       const product = await this.master.getProduct(item.productId);
       const tax = order.invoice.lines[at];
-      lines.push({ itemIndex: at, productId: item.productId, productName: product?.name ?? UNKNOWN, sku: product?.sku ?? '', mrpPaise: product?.mrpPaise ?? null, suppliedQty: d.suppliedQty, freeQty: d.freeQty, unitPricePaise: item.unitPricePaise, hsn: item.hsn ?? null, batchNo: item.batchNo ?? null, expiry: item.expiry ?? null, gstPercent: tax?.gstPercent ?? 0, amountPaise: d.amountPaise, gstPaise: tax?.gstPaise ?? 0 });
+      lines.push({ itemIndex: at, productId: item.productId, productName: product?.name ?? UNKNOWN, sku: product?.sku ?? '', mrpPaise: product?.mrpPaise ?? null, suppliedQty: d.suppliedQty, freeQty: d.freeQty, unitPricePaise: item.unitPricePaise, hsn: item.hsn ?? null, batchNo: item.batchNo ?? null, expiry: item.expiry ?? null, batches: batchesOf(item), gstPercent: tax?.gstPercent ?? 0, amountPaise: d.amountPaise, gstPaise: tax?.gstPaise ?? 0 });
     }
     return {
       orderId: order.id,
@@ -104,7 +104,8 @@ export class GetInvoiceUseCase {
   }
 }
 
-const batchText = (batchNo: string | null | undefined, expiry: string | null | undefined) => (batchNo ? `${batchNo} (${expiry ?? '—'})` : 'none');
+type Split = { batchNo: string; expiry: string; quantity: number };
+const batchText = (batches: Split[]) => (batches.length ? batches.map((b) => `${b.batchNo} (${b.expiry || '—'})${batches.length > 1 ? ` × ${b.quantity}` : ''}`).join(', ') : 'none');
 
 /** Corrects a batch typed wrong, or fills one an older invoice lacks. Money and quantities are never touched; who and when are kept. */
 export class CorrectBatchesUseCase {
@@ -113,17 +114,21 @@ export class CorrectBatchesUseCase {
     private readonly users: UserDirectoryPort,
   ) {}
 
-  async execute(actorId: string, orderId: string, lines: Array<{ itemIndex: number; batchNo: string; expiry: string }>): Promise<void> {
+  async execute(actorId: string, orderId: string, lines: Array<{ itemIndex: number; batches: Split[] }>): Promise<void> {
     const order = /^[a-f\d]{24}$/i.test(orderId) ? await this.orders.findById(orderId) : null;
     if (!order || !isInvoice(order)) throw new StockRefusal(STOCK_CODES.orderNotFound, 'No such invoice.');
     const byName = (await this.users.namePeople([actorId]))[0]?.name ?? 'Unknown';
     const at = new Date();
     const changes = lines.flatMap((l) => {
       const item = order.items[l.itemIndex];
-      const d = item ? deliveredOf(item) : null;
-      if (!item || !d || d.unitsQty === 0) throw new StockRefusal(STOCK_CODES.invalidPayload, 'That line was not delivered on this invoice.');
-      if (item.batchNo === l.batchNo && item.expiry === l.expiry) return [];
-      return [{ itemIndex: l.itemIndex, batchNo: l.batchNo, expiry: l.expiry, log: { itemIndex: l.itemIndex, byName, at, from: batchText(item.batchNo, item.expiry), to: batchText(l.batchNo, l.expiry) } }];
+      const units = item ? deliveredOf(item).unitsQty : 0;
+      if (!item || units === 0) throw new StockRefusal(STOCK_CODES.invalidPayload, 'That line was not delivered on this invoice.');
+      const total = l.batches.reduce((n, b) => n + b.quantity, 0);
+      if (total !== units) throw new StockRefusal(STOCK_CODES.invalidPayload, `Line ${l.itemIndex + 1}: the batch quantities add up to ${total}, but ${units} units were supplied.`);
+      const from = batchText(batchesOf(item));
+      const to = batchText(l.batches);
+      if (from === to) return [];
+      return [{ itemIndex: l.itemIndex, batches: l.batches, log: { itemIndex: l.itemIndex, byName, at, from, to } }];
     });
     if (changes.length > 0) await this.orders.correctBatches(orderId, changes);
   }

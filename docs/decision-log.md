@@ -3380,3 +3380,7 @@ Someone already over the limit keeps everyone; they only can't take more. The em
 - Finance page (Admin only): gross profit = sales without GST after discounts − (supplied + free units) × the batch's unit cost (purchase amount + freight share, over bought + free units; a batch bought twice is averaged). Batches match ignoring case, spaces and marks.
 - A line with no batch, or a batch in no purchase invoice, is "cost pending": shown, never estimated. Profit is worked out when read, never stored.
 - Assumes GST on purchases is claimed as input credit (to confirm with the accountant). Not counted: salaries, expenses, samples, gifts, services, expiry/damage, returns.
+
+## 2026-12-08: several batches on one invoice line
+
+- "Add or correct batches" on an issued invoice can split a line over several batches; their units (free included) must add up to what was supplied. Amounts and GST never change. Profit is costed per batch, the line's value shared by units. Mark Done still takes one batch per line.

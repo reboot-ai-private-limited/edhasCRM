@@ -147,7 +147,7 @@ export function InvoiceScreen({ id }: { id: string }) {
                       <td className={TD}>{at + 1}</td>
                       <td className={TD}>{l.productName}</td>
                       <td className={`${TD} tabular-nums`}>{l.hsn ?? '—'}</td>
-                      <td className={TD}>{l.batchNo ?? '—'}</td>
+                      <td className={TD}>{l.batches.length ? l.batches.map((b) => <p key={b.batchNo}>{b.batchNo}{l.batches.length > 1 ? ` × ${b.quantity}` : ''}</p>) : '—'}</td>
                       <td className={`${TD} tabular-nums`}>{expiryLabel(l.expiry)}</td>
                       <td className={`${TD} text-right tabular-nums`}>{l.mrpPaise === null ? '—' : formatMoney(l.mrpPaise)}</td>
                       <td className={`${TD} text-right tabular-nums`}>

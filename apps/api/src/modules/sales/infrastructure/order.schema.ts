@@ -14,6 +14,7 @@ interface OrderItemDoc {
   suppliedNetPaise?: number | null;
   hsn?: string | null;
   batchNo?: string | null;
+  batches?: Array<{ batchNo: string; expiry: string; quantity: number }> | null;
   expiry?: string | null;
 }
 interface DiscountDoc {
@@ -79,6 +80,7 @@ const itemSchema = new Schema<OrderItemDoc>(
     // Set when the order is marked Done; absent on older orders, read as null.
     hsn: { type: String, default: null },
     batchNo: { type: String, default: null },
+    batches: { type: [{ _id: false, batchNo: String, expiry: String, quantity: Number }], default: undefined },
     expiry: { type: String, default: null },
   },
   { _id: false },

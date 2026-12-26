@@ -112,7 +112,7 @@ export interface InvoiceRowDto {
 /** `GET /sales/invoices/:orderId`: everything the printed Tax Invoice shows. */
 export interface InvoiceDetailDto extends InvoiceRowDto {
   distributor: { id: string; name: string; address: string | null; gstNumber: string | null; mobile: string | null };
-  lines: Array<{ /** The order line's position, for correcting its batch. */ itemIndex: number; productId: string; productName: string; sku: string; /** HSN/SAC, batch and expiry (`YYYY-MM`) as supplied; `null` on an invoice from before they were kept. */ hsn: string | null; batchNo: string | null; expiry: string | null; mrpPaise: number | null; suppliedQty: number; freeQty: number; unitPricePaise: number; gstPercent: number; amountPaise: number; gstPaise: number }>;
+  lines: Array<{ /** The order line's position, for correcting its batch. */ itemIndex: number; productId: string; productName: string; sku: string; /** HSN/SAC, batch and expiry (`YYYY-MM`) as supplied; `null` on an invoice from before they were kept. */ hsn: string | null; batchNo: string | null; expiry: string | null; /** Every batch the line was supplied from, with units (free included); empty if none was recorded. */ batches: BatchSplit[]; mrpPaise: number | null; suppliedQty: number; freeQty: number; unitPricePaise: number; gstPercent: number; amountPaise: number; gstPaise: number }>;
   taxablePaise: number;
   gstPaise: number;
   roundOffPaise: number;
@@ -122,7 +122,8 @@ export interface InvoiceDetailDto extends InvoiceRowDto {
 
 /** `PATCH /sales/invoices/:id/batches`: only batch and expiry (`YYYY-MM`) change, never a quantity or an amount. */
 export interface CorrectBatchesDto {
-  lines: Array<{ itemIndex: number; batchNo: string; expiry: string }>;
+  /** The batches of each line given, replacing what it had. Their quantities add up to the units supplied, free included. */
+  lines: Array<{ itemIndex: number; batches: BatchSplit[] }>;
 }
 
 /** `PATCH /sales/orders/:id/invoice-number`: gives a Done order from before invoices its number. */
@@ -377,3 +378,10 @@ export interface SecondaryRollupDto {
 
 /** How a manager's month stands, as a dashboard or report row says it. */
 export type RollupStatusDto = SecondaryRollupDto['status'];
+
+/** Part of a delivered line that came from one batch; `expiry` is `YYYY-MM`. */
+export interface BatchSplit {
+  batchNo: string;
+  expiry: string;
+  quantity: number;
+}

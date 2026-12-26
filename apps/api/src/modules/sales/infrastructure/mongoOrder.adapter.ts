@@ -24,6 +24,7 @@ const toItem = (i: ItemDoc): Order['items'][number] => ({
   suppliedNetPaise: i.suppliedNetPaise ?? null,
   hsn: i.hsn ?? null,
   batchNo: i.batchNo ?? null,
+  ...(i.batches?.length && { batches: i.batches.map((b) => ({ batchNo: b.batchNo, expiry: b.expiry, quantity: b.quantity })) }),
   expiry: i.expiry ?? null,
 });
 
@@ -132,7 +133,13 @@ export class MongoOrderAdapter implements OrderRepositoryPort {
   }
 
   async correctBatches(orderId: string, changes: Parameters<OrderRepositoryPort['correctBatches']>[1]): Promise<void> {
-    const set = Object.fromEntries(changes.flatMap((c) => [[`items.${c.itemIndex}.batchNo`, c.batchNo], [`items.${c.itemIndex}.expiry`, c.expiry]]));
+    const set = Object.fromEntries(
+      changes.flatMap((c) => [
+        [`items.${c.itemIndex}.batchNo`, c.batches[0]!.batchNo],
+        [`items.${c.itemIndex}.expiry`, c.batches[0]!.expiry],
+        [`items.${c.itemIndex}.batches`, c.batches.length > 1 ? c.batches : []],
+      ]),
+    );
     await OrderModel.updateOne({ _id: oid(orderId), status: 'DONE' }, { $set: set, $push: { batchChanges: { $each: changes.map((c) => c.log) } } });
   }
 

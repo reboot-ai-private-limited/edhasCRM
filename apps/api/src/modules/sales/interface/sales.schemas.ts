@@ -84,7 +84,15 @@ const invoiceNumberSchema = z.string().trim().min(1, 'Enter the invoice number.'
 /** Body of `PATCH /sales/orders/:id/invoice-number` (Admin or the Accountant): the number for a Done order from before invoices. */
 export const correctBatchesBodySchema = z.object({
   lines: z
-    .array(z.object({ itemIndex: z.number().int().min(0), batchNo: z.string().trim().min(1, 'Enter the batch number.').max(30), expiry: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Expiry must be YYYY-MM.') }))
+    .array(
+      z.object({
+        itemIndex: z.number().int().min(0),
+        batches: z
+          .array(z.object({ batchNo: z.string().trim().min(1, 'Enter the batch number.').max(30), expiry: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Expiry must be YYYY-MM.'), quantity: z.number().int().min(1) }))
+          .min(1)
+          .max(20),
+      }),
+    )
     .min(1)
     .max(200),
 });

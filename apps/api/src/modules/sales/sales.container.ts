@@ -1,5 +1,5 @@
 import { approvalRoutableAs } from '@edhas/contracts';
-import { deliveredOf } from './domain/order.entity.js';
+import { batchesOf, deliveredOf } from './domain/order.entity.js';
 import { businessDate } from '@/shared/time/businessTime.js';
 import type { Router } from 'express';
 import type { ConfigReader } from '@/shared/config/readConfig.js';
@@ -145,10 +145,19 @@ export function buildSalesContainer(users: UserDirectoryPort, master: FieldMaste
         return done
           .filter((o) => o.outlet.type === 'DISTRIBUTOR')
           .flatMap((o) =>
-            o.items.flatMap((item) => {
+            o.items.flatMap((item): import('./sales.public.js').DeliveredLine[] => {
               const d = deliveredOf(item);
               if (d.unitsQty === 0) return [];
-              return [{ orderId: o.id, invoiceNumber: o.invoiceNumber ?? null, date: businessDate(o.completedAt ?? o.createdAt, timeZone, dayStart), distributorId: o.outlet.id, userId: o.userId, productId: item.productId, batchNo: item.batchNo ?? null, expiry: item.expiry ?? null, units: d.unitsQty, salesPaise: d.amountPaise }];
+              const line = { orderId: o.id, invoiceNumber: o.invoiceNumber ?? null, date: businessDate(o.completedAt ?? o.createdAt, timeZone, dayStart), distributorId: o.outlet.id, userId: o.userId, productId: item.productId };
+              // One row per batch, the line's value shared by units; the last takes the remainder.
+              const batches = batchesOf(item);
+              if (batches.length === 0) return [{ ...line, batchNo: null, expiry: null, units: d.unitsQty, salesPaise: d.amountPaise }];
+              let left = d.amountPaise;
+              return batches.map((b, i) => {
+                const salesPaise = i === batches.length - 1 ? left : Math.round((d.amountPaise * b.quantity) / d.unitsQty);
+                left -= salesPaise;
+                return { ...line, batchNo: b.batchNo, expiry: b.expiry || null, units: b.quantity, salesPaise };
+              });
             }),
           );
       },
