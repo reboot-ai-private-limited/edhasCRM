@@ -33,6 +33,7 @@ export function PurchaseViewScreen({ id }: { id: string }) {
             actions={
               <div className="flex items-center gap-3">
                 {p.attachment ? <a href={p.attachment.url} target="_blank" rel="noreferrer" className="text-sm text-accent hover:underline">{p.attachment.name}</a> : null}
+                <Link href={`/purchases/${p.id}/print`} className="text-sm text-accent hover:underline">PDF view</Link>
                 {readOnly ? null : (
                   <>
                     <Link href={`/purchases/${p.id}/edit`} className="text-sm text-accent hover:underline">Edit</Link>

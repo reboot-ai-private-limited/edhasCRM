@@ -16,6 +16,7 @@ const supplierSchema = new Schema(
     bankName: String,
     bankAccount: String,
     bankIfsc: String,
+    declaration: String,
     status: { type: String, enum: ['active', 'inactive'], default: 'active' },
   },
   { timestamps: true },

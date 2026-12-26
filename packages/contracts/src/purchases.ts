@@ -11,6 +11,8 @@ export interface SupplierInput {
   bankName: string | null;
   bankAccount: string | null;
   bankIfsc: string | null;
+  /** The terms printed at the foot of their invoices. */
+  declaration: string | null;
 }
 
 export interface SupplierDto extends SupplierInput {

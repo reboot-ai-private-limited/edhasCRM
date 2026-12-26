@@ -30,6 +30,7 @@ export const supplierBodySchema = z.object({
   bankName: optional(120),
   bankAccount: optional(40),
   bankIfsc: optional(60),
+  declaration: optional(1000),
 });
 const supplierUpdateSchema = supplierBodySchema.extend({ status: z.enum(['active', 'inactive']) });
 

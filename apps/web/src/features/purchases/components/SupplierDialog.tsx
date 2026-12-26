@@ -19,6 +19,7 @@ const FIELDS: Array<[keyof SupplierInput, string]> = [
   ['bankName', 'Bank'],
   ['bankAccount', 'Account no.'],
   ['bankIfsc', 'Branch & IFSC'],
+  ['declaration', 'Declaration on their invoices'],
 ];
 
 /** Adds a supplier to the master, or changes one. Used on the Suppliers tab and from inside the purchase form. */
@@ -37,7 +38,7 @@ export function SupplierDialog({ supplier, onClose, onSaved }: { supplier: Suppl
     <FormDialog title={supplier ? 'Edit supplier' : 'New supplier'} formId="supplier-form" pending={save.isPending} disabled={values.name.trim().length < 2} onClose={onClose} onSubmit={submit}>
       {FIELDS.map(([key, label]) => (
         <FormField key={key} label={label} htmlFor={`supplier-${key}`}>
-          {key === 'address' ? (
+          {key === 'address' || key === 'declaration' ? (
             <Textarea id={`supplier-${key}`} value={values[key]} onChange={(e) => setValues((v) => ({ ...v, [key]: e.target.value }))} />
           ) : (
             <Input id={`supplier-${key}`} value={values[key]} onChange={(e) => setValues((v) => ({ ...v, [key]: e.target.value }))} />

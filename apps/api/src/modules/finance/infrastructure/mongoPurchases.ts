@@ -19,6 +19,7 @@ const toSupplier = (d: Doc): Supplier => ({
   bankName: text(d.bankName),
   bankAccount: text(d.bankAccount),
   bankIfsc: text(d.bankIfsc),
+  declaration: text(d.declaration),
   status: d.status === 'inactive' ? 'inactive' : 'active',
 });
 
