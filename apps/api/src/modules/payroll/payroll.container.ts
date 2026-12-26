@@ -42,6 +42,8 @@ export function buildPayrollContainer(identity: IdentityPort, hr: HrPort, attend
           leaveDeductionPaise: r.leaveDeductionPaise,
           absentDeductionPaise: r.absentDeductionPaise,
           netPayablePaise: r.netPayablePaise,
+          statutoryDeductionPaise: r.statutoryDeductionPaise ?? 0,
+          expenseInRunPaise: (r.totalTaDaPaise ?? 0) + (r.reimbursementPaise ?? 0),
           employerContributionPaise: proratePaise(r.ctcLines.filter((l) => l.kind === 'EMPLOYER_CONTRIBUTION').reduce((n, l) => n + l.amountPaise, 0), 1, 12),
         })),
       generate: (actor, input) => generate.execute(actor, input), finalize: (id, by) => finalize.execute(id, by), get: (id) => get.execute(id), list: (filter) => list.execute(filter), isMonthFinalized: (userId, month) => runs.isFinalized(userId, month) },

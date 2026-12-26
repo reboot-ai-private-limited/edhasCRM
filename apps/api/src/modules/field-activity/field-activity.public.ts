@@ -12,6 +12,13 @@ export type { DoctorServiceView } from './application/usecases/servicesAndGifts.
 export type { DayActivity } from './application/usecases/getDayActivity.usecase.js';
 export type { DcrSummary } from './application/usecases/getDcrSummary.usecase.js';
 
+export interface CompanySpend {
+  gifts: Array<{ date: string; userId: string | null; what: string; amountPaise: number }>;
+  services: Array<{ date: string; userId: string | null; what: string; amountPaise: number }>;
+  samples: Array<{ date: string; userId: string; productId: string; quantity: number }>;
+  committedPaise: number;
+}
+
 /**
  * The only thing another module may import from `field-activity/`. Money is whole paise, months `YYYY-MM`,
  * dates calendar days (`YYYY-MM-DD`).
@@ -49,6 +56,11 @@ export interface FieldActivityPublicContract {
   listExpenseMonthSummaries(userIds: string[], month: string): Promise<Array<{ userId: string; status: 'DRAFT' | 'SUBMITTED' | 'APPROVED' | 'REJECTED'; taPaise: number; daPaise: number; otherPaise: number; totalPaise: number }>>;
   /** One employee's expense month as they see it: its state, what is paid, and each day's TA, DA and other claims with the notes. The caller has already checked who may read it. */
   getExpenseStatement(userId: string, month: string): Promise<{ status: 'DRAFT' | 'SUBMITTED' | 'APPROVED' | 'REJECTED'; paidPaise: number; totals: { taPaise: number; daPaise: number; otherPaise: number; totalPaise: number }; days: Array<{ date: string; taPaise: number; daPaise: number; otherPaise: number; totalPaise: number; others: Array<{ amountPaise: number; remarks: string | null }> }> }>;
+  /**
+   * What company costs read (2026-12-08): gifts given, services done and samples credited, each dated the business day it happened,
+   * and what is approved but not yet given.
+   */
+  listCompanySpend(): Promise<CompanySpend>;
   /** The accepted TA and DA of each employee over a date range (both ends inclusive), paid and unpaid together, cancelled left out — the Sales Dashboard's TA and DA columns. */
   summarizeTaDaByUser(range: { from: string; to: string }): Promise<Array<{ userId: string; taPaise: number; daPaise: number }>>;
   /** The accepted expense rows in a date range, oldest day first, at most `limit` (default 2000); optionally one employee's — the report's day-by-day drill-down. */

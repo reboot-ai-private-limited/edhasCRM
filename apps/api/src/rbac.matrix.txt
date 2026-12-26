@@ -12,6 +12,7 @@ DELETE /api/field-master-data/doctors/:id/assignments/:userId  ADMIN
 DELETE /api/field-master-data/doctors/:id/photo  ADMIN
 DELETE /api/field-master-data/doctors/added/:id  FIELD
 DELETE /api/field-master-data/doctors/added/:id/photo  FIELD
+DELETE /api/finance/expenses/:id  ACCOUNTANT,ADMIN
 DELETE /api/finance/purchases/:id  ACCOUNTANT,ADMIN
 DELETE /api/hr/holidays/:id  ADMIN,HR
 DELETE /api/hr/leaves/:id/attachments/:attachmentId  FIELD
@@ -89,6 +90,8 @@ GET    /api/field-master-data/products/:id  ACCOUNTANT,ADMIN
 GET    /api/field-master-data/specialties  ADMIN
 GET    /api/field-master-data/specialties/:id  ADMIN
 GET    /api/finance/batches  ACCOUNTANT,ADMIN
+GET    /api/finance/company  ADMIN
+GET    /api/finance/expenses  ACCOUNTANT,ADMIN
 GET    /api/finance/invoice-profit/:id  ADMIN
 GET    /api/finance/purchase-defaults  ACCOUNTANT,ADMIN
 GET    /api/finance/purchases  ACCOUNTANT,ADMIN
@@ -315,6 +318,8 @@ POST   /api/field-master-data/doctors/:id/sample-allocations  ADMIN
 POST   /api/field-master-data/doctors/added  FIELD
 POST   /api/field-master-data/products  ADMIN
 POST   /api/field-master-data/specialties  ADMIN
+POST   /api/finance/expenses  ACCOUNTANT,ADMIN
+POST   /api/finance/expenses/:id/attachment  ACCOUNTANT,ADMIN
 POST   /api/finance/purchases  ACCOUNTANT,ADMIN
 POST   /api/finance/purchases/:id/attachment  ACCOUNTANT,ADMIN
 POST   /api/finance/suppliers  ACCOUNTANT,ADMIN
@@ -416,6 +421,7 @@ PUT    /api/field-master-data/chemists/added/:id  FIELD
 PUT    /api/field-master-data/doctors/:id/photo  ADMIN
 PUT    /api/field-master-data/doctors/added/:id  FIELD
 PUT    /api/field-master-data/doctors/added/:id/photo  FIELD
+PUT    /api/finance/expenses/:id  ACCOUNTANT,ADMIN
 PUT    /api/finance/purchases/:id  ACCOUNTANT,ADMIN
 PUT    /api/hr/leave-policies/:payBandId/:leaveTypeId  ADMIN
 PUT    /api/hr/leaves/:id  FIELD

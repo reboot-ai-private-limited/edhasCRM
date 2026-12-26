@@ -4,13 +4,11 @@ import type { FinanceReportDto, ProfitFigures } from '@edhas/contracts';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useState } from 'react';
-import writeXlsxFile from 'write-excel-file/browser';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { DataState } from '@/components/ui/DataState';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { Input } from '@/components/ui/Input';
-import { PageHeader } from '@/components/ui/PageHeader';
 import { StatTile } from '@/components/ui/StatTile';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/Tabs';
 import { financeApi } from '@/lib/api/endpoints/finance';
@@ -21,7 +19,30 @@ import { formatDate, formatMoney } from '@/lib/format';
 import { authedQueryOptions } from '@/lib/query/factory';
 import { keys, staleTime } from '@/lib/query/keys';
 import { useFinancialYear } from '@/lib/useFinancialYear';
-import { coveragePercent, marginPercent, PENDING_REASON, reportSheets } from '../lib/finance';
+import { CompanyView } from './CompanyView';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { coveragePercent, marginPercent, downloadSheets, PENDING_REASON, reportSheets } from '../lib/finance';
+
+/** The company's net profit, and the product sales behind it. */
+export function FinanceScreen() {
+  return (
+    <>
+      <div data-print-hide>
+        <PageHeader title="Finance" />
+      </div>
+      <Tabs defaultValue="company">
+        <div data-print-hide>
+          <TabsList>
+            <TabsTrigger value="company">Company</TabsTrigger>
+            <TabsTrigger value="products">Product sales</TabsTrigger>
+          </TabsList>
+        </div>
+        <TabsContent value="company"><CompanyView /></TabsContent>
+        <TabsContent value="products"><ProductSales /></TabsContent>
+      </Tabs>
+    </>
+  );
+}
 
 const money = (key: string, header: string, value: (r: ProfitFigures) => number): Column<ProfitFigures> => ({ key, header, numeric: true, render: (r) => formatMoney(value(r)) });
 const FIGURE_COLUMNS: Column<ProfitFigures>[] = [
@@ -45,8 +66,8 @@ function Table<T extends ProfitFigures>({ rows, lead, rowKey }: { rows: T[]; lea
 const named = <T extends { name: string }>(header: string): Column<T>[] => [{ key: 'name', header, render: (r) => <span className="font-medium">{r.name}</span> }];
 const monthName = (m: string) => new Intl.DateTimeFormat('en-IN', { timeZone: 'UTC', month: 'short', year: 'numeric' }).format(new Date(`${m}-01T00:00:00Z`));
 
-/** Profit and loss on product sales (Admin only). Organisation costs (salaries, expenses and the rest) are not in it yet. */
-export function FinanceScreen() {
+/** Profit and loss on product sales: sales without GST, less what each sold batch cost. */
+export function ProductSales() {
   const { year } = useFinancialYear();
   const fy = year ?? financialYearOf(istDate());
   // The financial year in view (April to March), narrowed by the two dates.
@@ -56,24 +77,14 @@ export function FinanceScreen() {
   const query = useQuery(authedQueryOptions({ queryKey: keys.purchases.report(range), fetch: (token, signal) => financeApi.report(token, range, signal), staleTime: staleTime.live }));
   const r = query.data;
 
-  const download = (report: FinanceReportDto) => {
-    const sheets = reportSheets(report).map((s) => ({
-      sheet: s.name,
-      data: [s.header.map((value) => ({ value, fontWeight: 'bold' as const })), ...s.rows.map((row) => row.map((v) => (v === null ? null : typeof v === 'number' ? { value: v, type: Number } : { value: v, type: String })))],
-    }));
-    void writeXlsxFile(sheets as never).toFile(`profit-loss-${range.from}-to-${range.to}.xlsx`);
-  };
+  const download = (report: FinanceReportDto) => void downloadSheets(reportSheets(report), `profit-loss-${range.from}-to-${range.to}.xlsx`);
 
   return (
     <>
-      <PageHeader
-        title="Finance: product profit and loss"
-        description="Sales without GST, less what each sold batch cost. Salaries, expenses, samples and gifts are not included."
-        actions={<Button variant="secondary" disabled={!r} onClick={() => r && download(r)}>Download Excel</Button>}
-      />
       <div className="my-4 flex flex-wrap items-center gap-3">
         <Input type="date" aria-label="From" value={range.from} onChange={(e) => setFrom(e.target.value)} className="w-44" />
         <Input type="date" aria-label="To" value={range.to} onChange={(e) => setTo(e.target.value)} className="w-44" />
+        <Button variant="secondary" className="ml-auto" disabled={!r} onClick={() => r && download(r)}>Download Excel</Button>
       </div>
       <DataState isLoading={query.isLoading} error={query.error ? toErrorState(query.error, () => void query.refetch()) : null} isEmpty={false} empty={{ title: '' }}>
         {r ? (

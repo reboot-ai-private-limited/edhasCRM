@@ -45,6 +45,8 @@ const SCOPED = [
   '/api/sales/orders',
   '/api/sales/invoices',
   '/api/finance/purchases',
+  '/api/finance/expenses',
+  '/api/finance/company',
   '/api/finance/report',
   '/api/sales/distributor-payments',
   '/api/sales/distributor-payments/totals',

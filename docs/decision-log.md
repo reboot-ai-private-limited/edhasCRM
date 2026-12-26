@@ -3384,3 +3384,10 @@ Someone already over the limit keeps everyone; they only can't take more. The em
 ## 2026-12-08: several batches on one invoice line
 
 - "Add or correct batches" on an issued invoice can split a line over several batches; their units (free included) must add up to what was supplied. Amounts and GST never change. Profit is costed per batch, the line's value shared by units. Mark Done still takes one batch per line.
+
+## 2026-12-08: company profit and loss, other expenses
+
+- Net profit = profit on product sales (batch-matched only) − expenses. Salary: finalized runs, net + deductions + employer share, less any TA/DA paid inside the run (higher than the Salary report's cost to company, which leaves the deductions out). TA/DA: accepted, by day. Gifts and services: when given or done. Samples: units credited × the product's average buy price; never bought = unknown. LBL is not costed.
+- Drafts and approved-but-not-given amounts are shown, not counted.
+- New **Other expenses** (Admin, Accountant) for rent, courier and the like. The report is Admin only.
+- Not covered: tax, depreciation, loans, supplier payments, returns, expired or damaged stock.

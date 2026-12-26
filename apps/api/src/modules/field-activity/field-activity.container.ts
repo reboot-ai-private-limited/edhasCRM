@@ -235,6 +235,26 @@ export function buildFieldActivityContainer(
       listReportedDatesForUsers: (userIds, from, to) => listReportedDates.many(userIds, from, to),
       getPaidTaDaTotal: (userId, month) => paidTaDa.execute(userId, month),
       summarizeExpenses: (range) => expenses.summarizeByMonth(range),
+      listCompanySpend: async () => {
+        const [day, allGifts, allServices, samples] = await Promise.all([
+          clock.dateConverter(),
+          gifts.list({ statuses: ['PENDING', 'DONE'] }, 100_000),
+          services.list({}, 100_000),
+          sampleRequests.list({ status: 'DONE', kind: 'SAMPLE' }, 100_000),
+        ]);
+        // An MR's own service counts toward "committed" only once approved; Admin's are approved as made.
+        let committedPaise = allGifts.filter((g) => g.status === 'PENDING').reduce((n, g) => n + g.amountPaise, 0);
+        for (const s of allServices.filter((x) => !x.doneAt)) {
+          const status = s.origin === 'ADMIN' ? 'APPROVED' : (await approvals.getForRecord(DOCTOR_SERVICE_KIND, s.id))?.status;
+          if (status === 'APPROVED') committedPaise += s.amountPaise;
+        }
+        return {
+          gifts: allGifts.flatMap((g) => (g.status === 'DONE' && g.completedAt ? [{ date: day(g.completedAt), userId: g.requestedBy, what: g.productName, amountPaise: g.amountPaise }] : [])),
+          services: allServices.flatMap((s) => (s.doneAt ? [{ date: day(s.doneAt), userId: s.origin === 'ADMIN' && s.userId === s.createdBy ? null : s.userId, what: serviceTypeTitle(s.serviceType), amountPaise: s.amountPaise }] : [])),
+          samples: samples.flatMap((r) => (r.doneAt ? r.lines.map((l) => ({ date: day(r.doneAt!), userId: r.userId, productId: l.productId, quantity: l.creditedQuantity ?? l.quantity })) : [])),
+          committedPaise,
+        };
+      },
       getExpenseStatement: async (userId, month) => {
         const st = await monthService.statement({ id: userId, role: 'FIELD' } as never, userId, month);
         return { status: st.status, paidPaise: st.paidPaise, totals: st.totals, days: st.days.map((d) => ({ date: d.date, taPaise: d.taPaise, daPaise: d.daPaise, otherPaise: d.otherPaise, totalPaise: d.totalPaise, others: d.others.map((o) => ({ amountPaise: o.amountPaise, remarks: o.remarks })) })) };

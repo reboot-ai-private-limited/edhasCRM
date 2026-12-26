@@ -8,6 +8,9 @@ import { requireRole } from '@/shared/http/authorize.middleware.js';
 import { scopeToFinancialYear } from '@/shared/http/financialYear.middleware.js';
 import { sendSuccess } from '@/shared/http/response.util.js';
 import { validate } from '@/shared/http/validate.middleware.js';
+import { COMPANY_EXPENSE_CATEGORIES } from '@edhas/contracts';
+import type { CompanyExpensesUseCase } from '../application/companyExpenses.usecase.js';
+import type { CompanyReportUseCase } from '../application/companyReport.usecase.js';
 import type { ProfitUseCase } from '../application/profit.usecase.js';
 import type { PurchasesUseCase } from '../application/purchases.usecase.js';
 import type { SuppliersUseCase } from '../application/suppliers.usecase.js';
@@ -65,6 +68,15 @@ export const purchaseBodySchema = z.object({
   roundOffPaise: z.number().int().min(-10_000).max(10_000).nullable().default(null),
 });
 
+export const companyExpenseBodySchema = z.object({
+  date: day,
+  category: z.enum(COMPANY_EXPENSE_CATEGORIES),
+  amountPaise: paise.min(1, 'Enter the amount.'),
+  paidTo: optional(120),
+  note: optional(400),
+});
+const monthsQuery = z.object({ fromMonth: month, toMonth: month });
+
 const listQuery = z.object({ supplierId: z.string().regex(/^[a-f\d]{24}$/i).optional(), from: day.optional(), to: day.optional() });
 
 const uploadOne = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_INVOICE_FILE_BYTES, files: 1 } }).single('file');
@@ -75,7 +87,7 @@ function fileUpload(req: Request, res: Response, next: NextFunction): void {
   });
 }
 
-export function buildFinanceRouter(suppliers: SuppliersUseCase, purchases: PurchasesUseCase, profit: ProfitUseCase): Router {
+export function buildFinanceRouter(suppliers: SuppliersUseCase, purchases: PurchasesUseCase, profit: ProfitUseCase, expenses: CompanyExpensesUseCase, company: CompanyReportUseCase): Router {
   const router = Router();
   router.use(authenticate());
   const office = requireRole('ADMIN', 'ACCOUNTANT');
@@ -100,8 +112,20 @@ export function buildFinanceRouter(suppliers: SuppliersUseCase, purchases: Purch
     return sendSuccess(req, res, await purchases.attach(id(req), { buffer: req.file.buffer, name: req.file.originalname }), 'The file was attached.', 201);
   }));
   router.get('/batches', office, asyncHandler(async (req, res) => sendSuccess(req, res, await profit.batches(), 'Batches bought.', 200)));
+  router.get('/expenses', office, scopeToFinancialYear({ kind: 'date', from: 'from', to: 'to', fill: false }), validate({ query: listQuery }), asyncHandler(async (req, res) => sendSuccess(req, res, await expenses.list(req.query as z.output<typeof listQuery>), 'Other expenses.', 200)));
+  router.post('/expenses', office, validate({ body: companyExpenseBodySchema }), asyncHandler(async (req, res) => sendSuccess(req, res, await expenses.create(actor(req), req.body), 'Expense saved.', 201)));
+  router.put('/expenses/:id', office, validate({ params: idParams, body: companyExpenseBodySchema }), asyncHandler(async (req, res) => sendSuccess(req, res, await expenses.update(actor(req), id(req), req.body), 'Expense saved.', 200)));
+  router.delete('/expenses/:id', office, validate({ params: idParams }), asyncHandler(async (req, res) => {
+    await expenses.remove(actor(req), id(req));
+    return sendSuccess(req, res, null, 'Expense deleted.', 200);
+  }));
+  router.post('/expenses/:id/attachment', office, fileUpload, validate({ params: idParams }), asyncHandler(async (req, res) => {
+    if (!req.file) throw AppError.badRequest('A file is required.', { field: 'file' });
+    return sendSuccess(req, res, await expenses.attach(id(req), { buffer: req.file.buffer, name: req.file.originalname }), 'The file was attached.', 201);
+  }));
   // Profit is Admin's alone.
   const admin = requireRole('ADMIN');
+  router.get('/company', admin, scopeToFinancialYear({ kind: 'month', from: 'fromMonth', to: 'toMonth', fill: true }), validate({ query: monthsQuery }), asyncHandler(async (req, res) => sendSuccess(req, res, await company.report(req.query as z.output<typeof monthsQuery>), 'Company profit and loss.', 200)));
   router.get('/report', admin, scopeToFinancialYear({ kind: 'date', from: 'from', to: 'to', fill: true }), validate({ query: listQuery }), asyncHandler(async (req, res) => sendSuccess(req, res, await profit.report(req.query as z.output<typeof listQuery>), 'Profit and loss on product sales.', 200)));
   router.get('/invoice-profit/:id', admin, validate({ params: idParams }), asyncHandler(async (req, res) => sendSuccess(req, res, await profit.invoice(id(req)), 'Profit on this invoice.', 200)));
   return router;

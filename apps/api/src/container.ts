@@ -26,6 +26,7 @@ import { PushNotifier } from '@/shared/push/pushNotifier.js';
 import { appEvents } from '@/shared/events/appEvents.js';
 import { registerPushEvents } from './pushEvents.js';
 import { registerCompositionSyncSources } from './syncSources.js';
+import { makeCostSources } from './companyCosts.js';
 import { makeOffboarding } from './offboarding.js';
 import { buildTerritoryContainer } from '@/modules/territory/territory.container.js';
 
@@ -163,7 +164,7 @@ export function buildContainers(): AppContainers {
     product: async (id) => (await fieldMasterData.contract.getProduct(id))?.name ?? null,
     distributor: async (id) => (await fieldMasterData.contract.getDistributor(id))?.name ?? null,
     user: userName,
-  });
+  }, makeCostSources(() => payroll.contract, fieldActivity.contract));
   fieldActivity.bindDayOrders((userId, date) => sales.contract.listOrders({ userId, from: date, to: date, limit: 200 }));
   const attendance = buildAttendanceContainer(identity.contract, hr.contract, planning.contract, fieldActivity.contract, config.contract);
 

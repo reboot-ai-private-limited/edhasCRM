@@ -1,4 +1,4 @@
-import type { CorrectBatchesDto, FinanceReportDto, InvoiceProfitDto, PurchaseBatchDto, PurchaseDefaultsDto, PurchaseDto, PurchaseInput, PurchaseRowDto, SupplierDto, SupplierInput } from '@edhas/contracts';
+import type { CompanyExpenseDto, CompanyExpenseInput, CompanyReportDto, CorrectBatchesDto, FinanceReportDto, InvoiceProfitDto, PurchaseBatchDto, PurchaseDefaultsDto, PurchaseDto, PurchaseInput, PurchaseRowDto, SupplierDto, SupplierInput } from '@edhas/contracts';
 import { request } from '../client';
 
 export type PurchasesQuery = { supplierId?: string; from?: string; to?: string };
@@ -21,4 +21,12 @@ export const financeApi = {
   report: (token: string, query: { from?: string; to?: string }, signal?: AbortSignal) => request<FinanceReportDto>('/finance/report', { token, query, signal }),
   invoiceProfit: (token: string, orderId: string, signal?: AbortSignal) => request<InvoiceProfitDto>(`/finance/invoice-profit/${orderId}`, { token, signal }),
   correctBatches: (token: string, orderId: string, body: CorrectBatchesDto) => request<null>(`/sales/invoices/${orderId}/batches`, { method: 'PATCH', token, body }),
+};
+
+export const companyApi = {
+  report: (token: string, query: { fromMonth: string; toMonth: string }, signal?: AbortSignal) => request<CompanyReportDto>('/finance/company', { token, query, signal }),
+  expenses: (token: string, query: { from?: string; to?: string }, signal?: AbortSignal) => request<CompanyExpenseDto[]>('/finance/expenses', { token, query, signal }),
+  saveExpense: (token: string, id: string | null, body: CompanyExpenseInput) => request<CompanyExpenseDto>(id ? `/finance/expenses/${id}` : '/finance/expenses', { method: id ? 'PUT' : 'POST', token, body }),
+  removeExpense: (token: string, id: string) => request<null>(`/finance/expenses/${id}`, { method: 'DELETE', token }),
+  attach: (token: string, id: string, body: FormData) => request<CompanyExpenseDto>(`/finance/expenses/${id}/attachment`, { method: 'POST', token, body }),
 };

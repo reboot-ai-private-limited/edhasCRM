@@ -18,6 +18,10 @@ export interface PayrollReportRow {
   netPayablePaise: number;
   /** The employer's EPF/ESI and the like for the month, from the frozen CTC breakdown; 0 on a run from before CTC existed. */
   employerContributionPaise: number;
+  /** What was cut from the employee (PF, ESI and the like): the company pays it out too. */
+  statutoryDeductionPaise: number;
+  /** TA, DA and reimbursements paid inside the run (older runs); 0 on new ones. */
+  expenseInRunPaise: number;
 }
 
 /**

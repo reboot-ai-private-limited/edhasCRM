@@ -134,7 +134,7 @@ describe('navGroupsFor', () => {
     expect(groups.find((g) => g.group === 'Sales & Distribution')?.items.map((i) => i.href)).toEqual(['/reports/sales-dashboard', '/orders', '/invoices', '/distributors', '/purchases']);
     expect(groups.find((g) => g.group === 'Reports')?.items.map((i) => i.href)).toEqual(['/reports/sales', '/reports/doctor-sales']); // the sales report is open to the Accountant and HR from 2026-11-03
     expect(groups.find((g) => g.group === 'Master data')?.items.map((i) => i.href)).toEqual(['/doctor-services', '/sample-requests', '/doctor-gifts']); // Accounts marks sample and LBL requests done (2026-11)
-    expect(groups.find((g) => g.group === 'Payouts')?.items.map((i) => i.href)).toEqual(['/expenses', '/expense-claims']);
+    expect(groups.find((g) => g.group === 'Payouts')?.items.map((i) => i.href)).toEqual(['/expenses', '/company-expenses', '/expense-claims']);
     expect(groups.find((g) => g.group === 'HR')?.items.map((i) => i.href)).toEqual(['/attendance']);
   });
 
@@ -225,6 +225,8 @@ describe('Expenses (the month table, which replaced Expense payouts and Late exp
   it('is for Admin, HR (who reviews and edits) and the Accountant (who finalizes and pays)', () => {
     for (const role of ['ADMIN', 'HR', 'ACCOUNTANT'] as const) expect(navFor(role).map((i) => i.href)).toContain('/expenses');
     expect(canOpen('HR', '/expenses/u1')).toBe(true);
+    expect(canOpen('ACCOUNTANT', '/company-expenses')).toBe(true);
+    expect(canOpen('HR', '/company-expenses')).toBe(false);
     expect(canOpen('HR', '/payroll')).toBe(true);
     expect(canOpen('HR', '/expense-claims')).toBe(false);
     expect(isRouteBuilt('/expenses')).toBe(true);
