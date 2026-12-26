@@ -17,17 +17,44 @@ export interface DoctorSalesReportDeps {
     listFieldEmployees(onlyIds?: string[]): Promise<Array<{ id: string; hqId: string | null }>>;
     getEmploymentDetails(userId: string): Promise<{ dateOfJoining: Date | null } | null>;
   };
-  territory: { getHq(hqId: string): Promise<{ name: string } | null> };
-  master: { listActiveProducts(): Promise<Array<{ id: string; name: string; sku: string; packSize?: string | null; ptsPaise: number | null }>> };
+  territory: { getHq(hqId: string): Promise<{ name: string } | null>; getPlace(placeId: string): Promise<{ name: string } | null> };
+  master: {
+    listActiveProducts(): Promise<Array<{ id: string; name: string; sku: string; packSize?: string | null; shortName?: string | null; ptsPaise: number | null }>>;
+    listAssignedDoctors(userId: string): Promise<SheetDoctorSource[]>;
+    getDoctor(doctorId: string): Promise<SheetDoctorSource | null>;
+  };
   config: ConfigReader;
+}
+
+interface SheetDoctorSource {
+  id: string;
+  name: string;
+  specialty: string;
+  address: string;
+  placeId: string;
+  mrfLakhs?: number | null;
+}
+
+export interface DoctorSalesSheetRow {
+  doctorId: string;
+  name: string;
+  specialty: string;
+  area: string;
+  address: string;
+  mrfLakhs: number | null;
+  /** Spent on the doctor in the report month. */
+  servicesPaise: number;
+  giftsPaise: number;
 }
 
 export interface DoctorSalesSheetModel {
   month: string;
   /** The financial year's months up to and including `month`. */
   months: string[];
+  /** Every active product; `name` is its short name where it has one. */
   products: Array<{ id: string; name: string; packSize: string | null; ptsPaise: number | null }>;
-  people: Array<{ person: DoctorSalesReportPersonDto; joinedOn: Date | null; business: Map<string, number[]> }>;
+  /** `doctors`: every doctor the MR holds, and any other with business this year, by area and name. */
+  people: Array<{ person: DoctorSalesReportPersonDto; joinedOn: Date | null; business: Map<string, number[]>; doctors: DoctorSalesSheetRow[] }>;
 }
 
 type Reader = { id: string; role: string };
@@ -65,7 +92,7 @@ export class DoctorSalesReport {
   async sheet(actor: Reader, month: string, userId?: string): Promise<DoctorSalesSheetModel> {
     const report = await this.read(actor, month, userId);
     const months = (await this.monthsOfYear(month)).filter((m) => m <= month);
-    const products = (await this.d.master.listActiveProducts()).map((p) => ({ id: p.id, name: p.name, packSize: p.packSize ?? null, ptsPaise: p.ptsPaise }));
+    const products = (await this.d.master.listActiveProducts()).map((p) => ({ id: p.id, name: p.shortName || p.name, packSize: p.packSize ?? null, ptsPaise: p.ptsPaise }));
     const people = await Promise.all(
       report.people.map(async (person) => {
         const lines = await this.d.sales.listDoctorSales({ fromMonth: months[0]!, toMonth: month, userIds: [person.userId], statuses: ['PENDING', 'APPROVED'] });
@@ -75,10 +102,36 @@ export class DoctorSalesReport {
           row[months.indexOf(l.month)]! += l.qty * (l.ptsPaise ?? 0);
           business.set(l.doctorId, row);
         }
-        return { person, joinedOn: (await this.d.identity.getEmploymentDetails(person.userId))?.dateOfJoining ?? null, business };
+        return { person, joinedOn: (await this.d.identity.getEmploymentDetails(person.userId))?.dateOfJoining ?? null, business, doctors: await this.sheetDoctors(person, [...business.keys()], month) };
       }),
     );
     return { month, months, products, people };
+  }
+
+  private async sheetDoctors(person: DoctorSalesReportPersonDto, soldThisYear: string[], month: string): Promise<DoctorSalesSheetRow[]> {
+    const known = new Map((await this.d.master.listAssignedDoctors(person.userId)).map((d) => [d.id, d]));
+    const others = [...new Set([...person.doctors.map((d) => d.doctorId), ...soldThisYear])].filter((id) => !known.has(id));
+    // A doctor since moved to someone else, or removed, keeps its row: the money is in the totals.
+    for (const d of await Promise.all(others.map((id) => this.d.master.getDoctor(id)))) if (d) known.set(d.id, d);
+    const ids = [...new Set([...known.keys(), ...others])];
+    const costs = ids.length ? (await this.d.sales.listDoctorCosts(ids)).filter((c) => c.month === month) : [];
+    const places = new Map<string, string>();
+    for (const id of new Set([...known.values()].map((d) => d.placeId).filter(Boolean))) places.set(id, (await this.d.territory.getPlace(id))?.name ?? '');
+    const rows = ids.map((id): DoctorSalesSheetRow => {
+      const d = known.get(id);
+      const mine = costs.filter((c) => c.doctorId === id);
+      return {
+        doctorId: id,
+        name: d?.name ?? '(removed)',
+        specialty: d?.specialty ?? '',
+        area: d ? (places.get(d.placeId) ?? '') : '',
+        address: d?.address ?? '',
+        mrfLakhs: d?.mrfLakhs ?? null,
+        servicesPaise: mine.reduce((n, c) => n + c.servicesPaise, 0),
+        giftsPaise: mine.reduce((n, c) => n + c.giftsPaise, 0),
+      };
+    });
+    return rows.sort((a, b) => a.area.localeCompare(b.area) || a.name.localeCompare(b.name));
   }
 
   /** One doctor's approved sales and cost, month by month, over the financial year holding `month`. */

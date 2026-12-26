@@ -69,6 +69,8 @@ export const getDoctorSalesReport = (month: string, userId?: string) => apiGet<D
 export const saveDoctorSales = (month: string, lines: DoctorSaleInput[]) => apiPost<{ saved: number }>('/sales/doctor-sales', { month, lines }, { auth: true });
 export const correctDoctorSales = (userId: string, month: string, reason: string, lines: DoctorSaleInput[]) =>
   apiPatch<{ changed: number }>('/sales/doctor-sales', { userId, month, reason: reason.trim(), lines }, { auth: true });
+/** A doctor's MRF in lakhs: information only, saved at once whatever the month's state. */
+export const saveDoctorMrf = (doctorId: string, mrfLakhs: number | null) => apiPatch<{ id: string; mrfLakhs: number | null }>(`/field-master-data/doctors/${doctorId}/mrf`, { mrfLakhs }, { auth: true });
 export const submitDoctorSales = (month: string) => apiPost<{ requestId: string; autoApproved: boolean }>('/sales/doctor-sales/submit', { month }, { auth: true });
 
 /** The approval request of my own month (or team report), for withdrawing it or reading why it was sent back. */

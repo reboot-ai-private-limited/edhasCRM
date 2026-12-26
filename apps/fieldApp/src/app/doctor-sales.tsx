@@ -1,26 +1,25 @@
-import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useNavigation } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, KeyboardAvoidingView, Modal, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
-import { DoctorSalesCard } from '@/components/doctor-sales-card';
+import { DoctorSalesCard, spentText } from '@/components/doctor-sales-card';
+import { DoctorSalesGrid, type GridDoctor, type GridProduct } from '@/components/doctor-sales-grid';
 import { FyBanner } from '@/components/fy-banner';
 import { MonthStepper } from '@/components/month-stepper';
 import { Notice } from '@/components/notice';
-import { OutletPicker } from '@/components/outlet-picker';
 import { PrimaryButton } from '@/components/primary-button';
 import { ReportRow } from '@/components/report-kit';
 import { ScreenShell } from '@/components/screen-shell';
 import { SecondaryFiles } from '@/components/secondary-files';
 import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
-import { CollapsibleSection, InfoCard, Pill, StatusBanner, SummaryStrip, sym } from '@/components/ui-cards';
+import { InfoCard, Pill } from '@/components/ui-cards';
 import { Spacing } from '@/constants/theme';
 import { useCurrentUser } from '@/hooks/use-current-user';
-import { useDoctorPicker } from '@/hooks/use-doctor-picker';
 import { usePlaces } from '@/hooks/use-places';
 import { useTheme } from '@/hooks/use-theme';
 import { ApiError, NetworkError } from '@/lib/api';
-import { withdrawRequest } from '@/lib/approvals';
-import { findMyDoctorSalesRequest, getDoctorSales, getDoctorTeam, saveDoctorSales, submitDoctorSales, type DoctorSalesMonth, type DoctorSalesTeam } from '@/lib/doctor-sales';
+import { findMyDoctorSalesRequest, getDoctorSales, getDoctorTeam, saveDoctorMrf, saveDoctorSales, submitDoctorSales, type DoctorSalesMonth, type DoctorSalesTeam } from '@/lib/doctor-sales';
 import { useFinancialYear } from '@/lib/financial-year';
 import { formatRupees } from '@/lib/money';
 import { getRejectionReason } from '@/lib/planning';
@@ -28,7 +27,8 @@ import { useSessionUser } from '@/lib/session';
 import { STOCK_COUNT_STATUS_ACCENT, STOCK_COUNT_STATUS_TEXT, isHeld } from '@/lib/stock-counts';
 import { useCachedSource, useOnline } from '@/offline';
 import { useCachedFetch } from '@/offline/cached-fetch';
-import { monthOf, prettyDay } from '@/offline/day';
+import { monthOf, prettyDay, prettyMonth } from '@/offline/day';
+import { useSyncNow } from '@/offline/hooks';
 import type { FieldMasterDataSnapshot } from '@/types/sync';
 
 const errorText = (err: unknown) => {
@@ -44,34 +44,35 @@ function useMonth() {
   return { fy, month, lastMonth, setMonth };
 }
 
-/** The month's doctors as typed: units by product, kept as text so a half-typed number is not lost. */
+/** The month's units as typed: by doctor, then product, kept as text so a half-typed number is not lost. */
 type Draft = Record<string, Record<string, string>>;
 const draftOf = (data: DoctorSalesMonth): Draft => Object.fromEntries(data.doctors.map((d) => [d.doctorId, Object.fromEntries(d.lines.map((l) => [l.product.id, String(l.qty)]))]));
+const NONE: Draft = {};
 
-/** An MR's month: add a doctor, tick products and type units, add the next; save, attach proof, send. Online only. */
+/** An MR's month: every doctor against every product, type the units, save, attach proof, send. A sent month is locked. Online only. */
 function Entry() {
   const online = useOnline();
   const theme = useTheme();
+  const navigation = useNavigation();
+  const sync = useSyncNow();
   const me = useSessionUser();
   const userId = me?.id ?? '';
   const { fy, month, lastMonth, setMonth } = useMonth();
   const read = useCachedFetch<DoctorSalesMonth>(`doctor-sales:${fy.year}:${userId}:${month}`, () => getDoctorSales(userId, month));
   const data = read.data?.month === month ? read.data : null;
   const master = useCachedSource<FieldMasterDataSnapshot>('fieldMasterData').data;
-  const products = (master?.products ?? []) as { id: string; name: string; sku: string; ptsPaise?: number | null }[];
   const { whereOf } = usePlaces();
-  const picker = useDoctorPicker(false, (master?.doctors ?? []).map((d) => ({ id: d.id, name: d.name, subtitle: whereOf(d) ?? undefined })));
 
-  const [edit, setEdit] = useState<{ month: string; draft: Draft; names: Record<string, string> } | null>(null);
+  const [edit, setEdit] = useState<{ month: string; draft: Draft } | null>(null);
   const dirty = edit?.month === month;
-  const draft = dirty ? edit.draft : data ? draftOf(data) : {};
-  const names = dirty ? edit.names : {};
-  const [busy, setBusy] = useState<'save' | 'submit' | 'withdraw' | null>(null);
+  const saved = useMemo(() => (data ? draftOf(data) : NONE), [data]);
+  const draft = dirty ? edit.draft : saved;
+  const [busy, setBusy] = useState<'save' | 'submit' | null>(null);
   const [msg, setMsg] = useState<{ tone: 'danger' | 'success' | 'info'; text: string } | null>(null);
-  const change = (next: Draft, more: Record<string, string> = {}) => {
-    setEdit({ month, draft: next, names: { ...names, ...more } });
-    setMsg(null);
-  };
+  const [search, setSearch] = useState('');
+  const [files, setFiles] = useState(false);
+  const [mrfSaved, setMrfSaved] = useState<Record<string, number | null>>({});
+  const [mrf, setMrf] = useState<{ id: string; text: string; error: string | null; busy: boolean } | null>(null);
 
   const held = data ? isHeld(data.status) : false;
   const rejected = data?.status === 'REJECTED';
@@ -82,17 +83,103 @@ function Entry() {
     return request ? getRejectionReason(request.id) : null;
   });
 
-  const doctorName = (id: string) => data?.doctors.find((d) => d.doctorId === id)?.name ?? names[id] ?? master?.doctors.find((d) => d.id === id)?.name ?? 'Doctor';
-  const productName = (id: string) => products.find((p) => p.id === id)?.name ?? data?.doctors.flatMap((d) => d.lines).find((l) => l.product.id === id)?.product.name ?? 'Product';
-  // A sent month keeps the price it was sent at; a draft uses today's.
-  const ptsOf = (doctorId: string, productId: string) =>
-    (held ? data?.doctors.find((d) => d.doctorId === doctorId)?.lines.find((l) => l.product.id === productId)?.ptsPaise : undefined) ?? products.find((p) => p.id === productId)?.ptsPaise ?? null;
-  const totalOf = (doctorId: string) =>
-    Object.entries(draft[doctorId] ?? {}).reduce((t, [pid, q]) => ({ units: t.units + Number(q || 0), paise: t.paise + Number(q || 0) * (ptsOf(doctorId, pid) ?? 0) }), { units: 0, paise: 0 });
-  const doctorIds = Object.keys(draft);
-  const total = doctorIds.reduce((t, id) => ({ units: t.units + totalOf(id).units, paise: t.paise + totalOf(id).paise }), { units: 0, paise: 0 });
+  // Every doctor I hold, plus any in the saved month who has since moved. A locked month lists only the doctors it has figures for.
+  const doctors = useMemo(() => {
+    const mine = (master?.doctors ?? []).map((d): GridDoctor => ({ id: d.id, name: d.name, area: whereOf(d) ?? '', mrfLakhs: d.mrfLakhs ?? null, mine: true }));
+    const gone = (data?.doctors ?? []).filter((d) => !mine.some((m) => m.id === d.doctorId)).map((d): GridDoctor => ({ id: d.doctorId, name: d.name, area: d.area, mrfLakhs: null, mine: false }));
+    return [...mine, ...gone].sort((a, b) => a.area.localeCompare(b.area) || a.name.localeCompare(b.name));
+  }, [master?.doctors, data, whereOf]);
+  const needle = search.trim().toLowerCase();
+  const shown = doctors
+    .filter((d) => (!held || saved[d.id]) && (!needle || `${d.name} ${d.area}`.toLowerCase().includes(needle)))
+    .map((d) => (d.id in mrfSaved ? { ...d, mrfLakhs: mrfSaved[d.id]! } : d));
 
-  const run = async (what: 'save' | 'submit' | 'withdraw', work: () => Promise<string>) => {
+  // Active products, plus any already in the month. A sent month keeps the price it was sent at; a draft uses today's.
+  const products = useMemo(() => {
+    const active = (master?.products ?? []).map((p): GridProduct => ({ id: p.id, name: p.shortName || p.name, packSize: p.packSize, ptsPaise: p.ptsPaise ?? null }));
+    const used = (data?.doctors ?? []).flatMap((d) => d.lines);
+    const gone = [...new Map(used.filter((l) => !active.some((p) => p.id === l.product.id)).map((l) => [l.product.id, { id: l.product.id, name: l.product.name, packSize: null, ptsPaise: l.ptsPaise }])).values()];
+    return [...active, ...gone];
+  }, [master?.products, data]);
+  const price = useMemo(() => new Map(products.map((p) => [p.id, p.ptsPaise])), [products]);
+  const ptsOf = (doctorId: string, productId: string) => (held ? data?.doctors.find((d) => d.doctorId === doctorId)?.lines.find((l) => l.product.id === productId)?.ptsPaise : undefined) ?? price.get(productId) ?? 0;
+  const amountOf = (doctorId: string) => Object.entries(draft[doctorId] ?? {}).reduce((n, [pid, q]) => n + Number(q || 0) * ptsOf(doctorId, pid), 0);
+  const lines = Object.entries(draft).flatMap(([doctorId, byProduct]) => Object.entries(byProduct).flatMap(([productId, q]) => (Number(q) > 0 ? [{ doctorId, productId, qty: Number(q) }] : [])));
+  const total = { paise: Object.keys(draft).reduce((n, id) => n + amountOf(id), 0), units: lines.reduce((n, l) => n + l.qty, 0), doctors: new Set(lines.map((l) => l.doctorId)).size };
+
+  const savedRef = useRef({ month, saved });
+  useEffect(() => {
+    savedRef.current = { month, saved };
+  }, [month, saved]);
+  const onUnits = useCallback((doctorId: string, productId: string, text: string) => {
+    setEdit((e) => {
+      const base = e?.month === savedRef.current.month ? e.draft : savedRef.current.saved;
+      return { month: savedRef.current.month, draft: { ...base, [doctorId]: { ...base[doctorId], [productId]: text } } };
+    });
+    setMsg(null);
+  }, []);
+
+  const unsaved = edit !== null;
+  useEffect(() => {
+    if (!unsaved) return;
+    return navigation.addListener('beforeRemove', (e) => {
+      e.preventDefault();
+      Alert.alert('Leave without saving?', 'The units you typed will be lost.', [
+        { text: 'Stay', style: 'cancel' },
+        { text: 'Leave', style: 'destructive', onPress: () => navigation.dispatch(e.data.action) },
+      ]);
+    });
+  }, [navigation, unsaved]);
+  const changeMonth = (next: string) => {
+    const go = () => {
+      setEdit(null);
+      setMsg(null);
+      setMonth(next);
+    };
+    if (!unsaved) return go();
+    Alert.alert('Change month without saving?', 'The units you typed will be lost.', [{ text: 'Stay', style: 'cancel' }, { text: 'Change', style: 'destructive', onPress: go }]);
+  };
+
+  const describe = (doctorId: string) => {
+    const doctor = doctors.find((d) => d.id === doctorId);
+    const d = data?.doctors.find((x) => x.doctorId === doctorId);
+    Alert.alert(doctor?.name ?? 'Doctor', [doctor?.area, d ? `This month: ${spentText(d)}` : null, d ? `This year: sales ${formatRupees(d.year.amountPaise)} · spent ${formatRupees(d.year.costPaise)}` : null].filter(Boolean).join('\n'));
+  };
+  const correction = (doctorId: string, productId: string) => data?.doctors.find((d) => d.doctorId === doctorId)?.lines.find((l) => l.product.id === productId)?.managerEdit;
+  const correctedOf = (doctorId: string) => (data?.doctors.find((d) => d.doctorId === doctorId)?.lines ?? []).filter((l) => l.managerEdit).map((l) => l.product.id).join(',');
+  const showCorrection = (doctorId: string, productId: string) => {
+    const c = correction(doctorId, productId);
+    if (c) Alert.alert(`Adjusted by ${c.by.name}`, `${c.reason}\nYou entered ${c.originalQty}.`);
+  };
+  // The grid's rows are memoised, so these keep one identity while reading the newest data.
+  const actions = useRef({ describe, showCorrection, openMrf: (_id: string) => {} });
+  useEffect(() => {
+    actions.current = {
+      describe,
+      showCorrection,
+      openMrf: (id: string) => setMrf({ id, text: String((id in mrfSaved ? mrfSaved[id] : doctors.find((d) => d.id === id)?.mrfLakhs) ?? ''), error: null, busy: false }),
+    };
+  });
+  const onDoctor = useCallback((id: string) => actions.current.describe(id), []);
+  const onMrf = useCallback((id: string) => actions.current.openMrf(id), []);
+  const onCorrected = useCallback((d: string, p: string) => actions.current.showCorrection(d, p), []);
+
+  const saveMrf = async () => {
+    if (!mrf) return;
+    const value = mrf.text.trim() === '' ? null : Number(mrf.text);
+    if (value !== null && (!/^\d*\.?\d{0,2}$/.test(mrf.text.trim()) || !Number.isFinite(value))) return setMrf({ ...mrf, error: 'Enter lakhs like 0.30, with at most two decimals.' });
+    setMrf({ ...mrf, busy: true, error: null });
+    try {
+      await saveDoctorMrf(mrf.id, value);
+      setMrfSaved((m) => ({ ...m, [mrf.id]: value }));
+      setMrf(null);
+      void sync.run();
+    } catch (err) {
+      setMrf({ ...mrf, busy: false, error: errorText(err) });
+    }
+  };
+
+  const run = async (what: 'save' | 'submit', work: () => Promise<string>) => {
     setBusy(what);
     try {
       const text = await work();
@@ -105,123 +192,80 @@ function Entry() {
     }
   };
   const store = async () => {
-    await saveDoctorSales(month, doctorIds.flatMap((doctorId) => Object.entries(draft[doctorId]!).map(([productId, q]) => ({ doctorId, productId, qty: Number(q || 0) }))));
+    await saveDoctorSales(month, lines);
     setEdit(null);
   };
   const needsFile = !data || (data.proofRequired !== false && data.attachments.length < 1);
+  const submit = () =>
+    Alert.alert(`Send ${prettyMonth(month)}?`, `${formatRupees(total.paise)} from ${total.doctors} doctor${total.doctors === 1 ? '' : 's'}. You can’t change it after this.`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Submit', onPress: () => void run('submit', async () => { if (dirty) await store(); return (await submitDoctorSales(month)).autoApproved ? 'Sent and approved.' : 'Sent to your manager.'; }) },
+    ]);
 
-  const footer =
-    data && !readOnly ? (
-      <View style={styles.stack}>
-        <ThemedText type="small" themeColor={dirty ? 'warning' : 'textSecondary'}>{`${formatRupees(total.paise)} · ${doctorIds.length} doctor${doctorIds.length === 1 ? '' : 's'}${dirty ? ' · unsaved changes' : ''}`}</ThemedText>
-        <View style={styles.footer}>
-          <View style={styles.grow}>
-            <PrimaryButton label="Save draft" variant="text" loading={busy === 'save'} disabled={!online || busy !== null || !dirty} onPress={() => void run('save', async () => { await store(); return 'Draft saved.'; })} />
-          </View>
-          <View style={styles.grow}>
-            <PrimaryButton
-              label="Submit"
-              loading={busy === 'submit'}
-              disabled={!online || busy !== null || needsFile || total.units === 0}
-              onPress={() => void run('submit', async () => { if (dirty) await store(); return (await submitDoctorSales(month)).autoApproved ? 'Sent and approved.' : 'Sent to your manager.'; })}
-            />
-          </View>
+  const footer = data ? (
+    <View style={styles.stack}>
+      <ThemedText type="small" themeColor={dirty ? 'warning' : 'textSecondary'}>{`${formatRupees(total.paise)} · ${total.units} units · ${total.doctors} doctor${total.doctors === 1 ? '' : 's'}${dirty ? ' · unsaved' : ''}${!readOnly && needsFile ? ' · attach proof to submit' : ''}`}</ThemedText>
+      <View style={styles.footer}>
+        <View style={styles.grow}>
+          <PrimaryButton label={`Proof (${data.attachments.length})`} variant="outline" onPress={() => setFiles(true)} />
         </View>
+        {!readOnly ? (
+          <>
+            <View style={styles.grow}>
+              <PrimaryButton label="Save draft" variant="outline" loading={busy === 'save'} disabled={!online || busy !== null || !dirty} onPress={() => void run('save', async () => { await store(); return 'Draft saved.'; })} />
+            </View>
+            <View style={styles.grow}>
+              <PrimaryButton label="Submit" loading={busy === 'submit'} disabled={!online || busy !== null || needsFile || total.units === 0} onPress={submit} />
+            </View>
+          </>
+        ) : null}
       </View>
-    ) : null;
+    </View>
+  ) : null;
 
   return (
-    <ScreenShell title="Doctor Sales" subtitle="Units by doctor and product" wide onRefresh={read.reload} refreshing={read.refreshing} footer={footer}>
+    <ScreenShell title="Doctor Sales" fill onRefresh={read.reload} refreshing={read.refreshing} footer={footer}>
       <FyBanner />
-      <InfoCard>
-        <View style={styles.between}>
-          <ThemedText type="smallBold">Month</ThemedText>
-          {data ? <Pill text={STOCK_COUNT_STATUS_TEXT[data.status]} accent={STOCK_COUNT_STATUS_ACCENT[data.status]} /> : null}
-        </View>
-        <MonthStepper value={month} onChange={setMonth} min={fy.firstMonth} max={lastMonth} />
-        {data && !held ? <ThemedText type="small" themeColor="textSecondary">{`Send by ${prettyDay(data.dueDate)}`}</ThemedText> : null}
-      </InfoCard>
+      <View style={styles.between}>
+        <MonthStepper value={month} onChange={changeMonth} min={fy.firstMonth} max={lastMonth} />
+        {data ? <Pill text={STOCK_COUNT_STATUS_TEXT[data.status]} accent={STOCK_COUNT_STATUS_ACCENT[data.status]} /> : null}
+      </View>
       {!online ? <Notice tone="info">You’re offline. Doctor sales are saved and sent online only.</Notice> : null}
       {read.error && online ? <Notice tone="danger">{read.error}</Notice> : null}
       {read.loading && !data ? <Notice tone="info">Loading…</Notice> : null}
-      {data?.status === 'PENDING' ? (
-        <>
-          <StatusBanner accent="amber" icon={sym('clock', 'schedule')} title="Waiting for your manager" text="Withdraw it to change it." />
-          <PrimaryButton
-            label="Withdraw"
-            variant="text"
-            loading={busy === 'withdraw'}
-            disabled={!online || busy !== null}
-            onPress={() => void run('withdraw', async () => {
-              const request = await findMyDoctorSalesRequest(userId, month);
-              if (!request) throw new Error('The request was not found.');
-              await withdrawRequest(request.id);
-              return 'Withdrawn. You can change it and send it again.';
-            })}
-          />
-        </>
-      ) : null}
-      {data?.status === 'APPROVED' ? <StatusBanner accent="green" icon={sym('checkmark.circle', 'check_circle')} title="Approved" text="This month is final." /> : null}
+      {data && !held ? <ThemedText type="small" themeColor="textSecondary">{`Send by ${prettyDay(data.dueDate)}`}</ThemedText> : null}
+      {held ? <ThemedText type="small" themeColor="textSecondary">{data?.status === 'APPROVED' ? 'Approved and locked. Only Admin can reopen it.' : 'Sent to your manager and locked.'}</ThemedText> : null}
       {rejected ? <Notice tone="danger" title="Sent back by your manager">{reason.data ?? 'Fix the figures and send the month again.'}</Notice> : null}
       {msg ? <Notice tone={msg.tone}>{msg.text}</Notice> : null}
-
-      {data && held ? <DoctorSalesCard doctors={data.doctors} totals={data.totals} /> : null}
-      {data && !held ? (
+      {data ? (
         <>
-          <SummaryStrip items={[{ label: 'Sales', value: formatRupees(total.paise), accent: 'green' }, { label: 'Units', value: total.units, accent: 'blue' }, { label: 'Doctors', value: doctorIds.length, accent: 'teal' }]} />
-          {doctorIds.map((id, index) => {
-            const rows = draft[id]!;
-            const t = totalOf(id);
-            return (
-              <CollapsibleSection key={id} icon={sym('stethoscope', 'medical_services')} accent="blue" title={doctorName(id)} count={Object.keys(rows).length} summary={`${t.units} units · ${formatRupees(t.paise)}`} defaultOpen={dirty && index === doctorIds.length - 1}>
-                {Object.entries(rows).map(([pid, q]) => (
-                  <View key={pid} style={[styles.product, { borderColor: theme.border }]}>
-                    <View style={styles.between}>
-                      <ThemedText type="smallBold" style={styles.grow} numberOfLines={1}>{productName(pid)}</ThemedText>
-                      <ThemedText type="small" themeColor="textSecondary">{ptsOf(id, pid) === null ? 'no PTS' : formatRupees(Number(q || 0) * ptsOf(id, pid)!)}</ThemedText>
-                    </View>
-                    <TextField label="Units" keyboardType="number-pad" editable={!readOnly} value={q} onChangeText={(text) => change({ ...draft, [id]: { ...rows, [pid]: text.replace(/[^0-9]/g, '') } })} />
-                  </View>
-                ))}
-                {!readOnly ? (
-                  <>
-                    <OutletPicker
-                      label="Products (tick to add or remove)"
-                      multiple
-                      searchable
-                      searchPlaceholder="Search product"
-                      emptyText="No product to choose."
-                      options={products.map((p) => ({ id: p.id, name: p.name, subtitle: p.sku }))}
-                      values={Object.keys(rows)}
-                      onChangeValues={(ids) => change({ ...draft, [id]: Object.fromEntries(ids.map((pid) => [pid, rows[pid] ?? ''])) })}
-                    />
-                    <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${doctorName(id)}`} onPress={() => { const { [id]: _gone, ...rest } = draft; change(rest); }}>
-                      <ThemedText type="smallBold" themeColor="danger">Remove this doctor</ThemedText>
-                    </Pressable>
-                  </>
-                ) : null}
-              </CollapsibleSection>
-            );
-          })}
-          {doctorIds.length === 0 ? <Notice tone="info">No doctor added yet. Add one below, then tick the products.</Notice> : null}
-          {!readOnly ? (
-            <OutletPicker
-              label="+ Add doctor"
-              searchable
-              avatars
-              searchPlaceholder="Search doctor or area"
-              emptyText="No doctor found."
-              options={picker.options.filter((o) => !draft[o.id])}
-              onSearch={picker.search}
-              onEndReached={picker.more}
-              loading={picker.loading}
-              value={null}
-              onChange={(id) => change({ ...draft, [id]: {} }, { [id]: picker.find(id)?.name ?? 'Doctor' })}
-            />
-          ) : null}
+          <TextInput accessibilityLabel="Search doctor or area" placeholder="Search doctor or area" placeholderTextColor={theme.placeholder} value={search} onChangeText={setSearch} style={[styles.search, { color: theme.text, borderColor: theme.border, backgroundColor: theme.background }]} />
+          {shown.length === 0 ? (
+            <Notice tone="info">{doctors.length === 0 ? 'No doctor is assigned to you yet.' : 'No doctor found.'}</Notice>
+          ) : (
+            <DoctorSalesGrid doctors={shown} products={products} units={draft} amountOf={amountOf} correctedOf={correctedOf} editable={!readOnly} onUnits={onUnits} onDoctor={onDoctor} onMrf={onMrf} onCorrected={onCorrected} />
+          )}
         </>
       ) : null}
-      {data ? <SecondaryFiles month={month} scope="DOCTOR" optional={data.proofRequired === false} files={data.attachments} canEdit={!readOnly} online={online} onChanged={read.reload} /> : null}
+
+      <Modal visible={files} transparent animationType="fade" onRequestClose={() => setFiles(false)}>
+        <View style={styles.backdrop}>
+          <View style={[styles.sheet, { backgroundColor: theme.background }]}>
+            <ScrollView>{data ? <SecondaryFiles month={month} scope="DOCTOR" optional={data.proofRequired === false} files={data.attachments} canEdit={!readOnly} online={online} onChanged={read.reload} /> : null}</ScrollView>
+            <PrimaryButton label="Close" variant="text" onPress={() => setFiles(false)} />
+          </View>
+        </View>
+      </Modal>
+      <Modal visible={mrf !== null} transparent animationType="fade" onRequestClose={() => setMrf(null)}>
+        <KeyboardAvoidingView behavior="padding" style={styles.backdrop}>
+          <View style={[styles.sheet, { backgroundColor: theme.background }]}>
+            <ThemedText type="smallBold">{doctors.find((d) => d.id === mrf?.id)?.name}</ThemedText>
+            <TextField label="MRF (in lakhs)" keyboardType="decimal-pad" autoFocus value={mrf?.text ?? ''} error={mrf?.error ?? undefined} onChangeText={(text) => setMrf((m) => (m ? { ...m, text, error: null } : m))} />
+            <PrimaryButton label="Save" loading={mrf?.busy} disabled={!online} onPress={() => void saveMrf()} />
+            <PrimaryButton label="Cancel" variant="text" onPress={() => setMrf(null)} />
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </ScreenShell>
   );
 }
@@ -262,5 +306,7 @@ const styles = StyleSheet.create({
   grow: { flex: 1 },
   between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two },
   footer: { flexDirection: 'row', gap: Spacing.three },
-  product: { gap: Spacing.one, borderWidth: 1, borderRadius: Spacing.two, padding: Spacing.two },
+  search: { borderWidth: 1, borderRadius: Spacing.two, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, fontSize: 16 },
+  backdrop: { flex: 1, justifyContent: 'center', padding: Spacing.three, backgroundColor: 'rgba(0,0,0,0.5)' },
+  sheet: { borderRadius: Spacing.three, padding: Spacing.three, gap: Spacing.two, maxHeight: '80%' },
 });

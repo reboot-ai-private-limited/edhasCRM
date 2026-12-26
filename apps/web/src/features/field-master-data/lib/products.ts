@@ -7,6 +7,7 @@ export const SKU_MAX = 60;
 export const CATEGORY_MAX = 100;
 export const COMPOSITION_MAX = 300;
 export const PACK_MAX = 40;
+export const SHORT_MAX = 20;
 export const DIVISION_MAX = 100;
 export const HSN_PATTERN = /^\d{4,8}$/;
 
@@ -19,6 +20,8 @@ export interface ProductDraft {
   composition: string;
   type: string;
   packSize: string;
+  /** Column heading in doctor-wise sales; optional. */
+  shortName: string;
   pts: string;
   ptr: string;
   mrp: string;
@@ -28,7 +31,7 @@ export interface ProductDraft {
   division: string;
 }
 
-export const EMPTY_PRODUCT: ProductDraft = { name: '', sku: '', category: '', composition: '', type: '', packSize: '', pts: '', ptr: '', mrp: '', gst: '', hsn: '', division: '' };
+export const EMPTY_PRODUCT: ProductDraft = { name: '', sku: '', category: '', composition: '', type: '', packSize: '', shortName: '', pts: '', ptr: '', mrp: '', gst: '', hsn: '', division: '' };
 
 export function productToDraft(product: ProductDto): ProductDraft {
   return {
@@ -38,6 +41,7 @@ export function productToDraft(product: ProductDto): ProductDraft {
     composition: product.composition ?? '',
     type: product.type ?? '',
     packSize: product.packSize ?? '',
+    shortName: product.shortName ?? '',
     pts: product.ptsPaise === null ? '' : paiseToRupees(product.ptsPaise),
     ptr: product.ptrPaise === null ? '' : paiseToRupees(product.ptrPaise),
     mrp: product.mrpPaise === null ? '' : paiseToRupees(product.mrpPaise),
@@ -71,6 +75,7 @@ function problems(draft: ProductDraft, required: boolean, hsnRequired = required
   const composition = squash(draft.composition);
   const packSize = squash(draft.packSize);
   const division = squash(draft.division);
+  const shortName = squash(draft.shortName);
   const hsn = draft.hsn.trim();
   const pts = price(draft.pts);
   const ptr = price(draft.ptr);
@@ -87,7 +92,7 @@ function problems(draft: ProductDraft, required: boolean, hsnRequired = required
           : {};
 
   return {
-    clean: { name, sku, category, composition, packSize, division, hsn, ptsPaise: pts.paise, ptrPaise: ptr.paise, mrpPaise: mrp.paise },
+    clean: { name, sku, category, composition, packSize, shortName, division, hsn, ptsPaise: pts.paise, ptrPaise: ptr.paise, mrpPaise: mrp.paise },
     errors: {
       name: name === '' ? 'Enter a name.' : name.length > NAME_MAX ? `Keep the name to ${NAME_MAX} characters.` : undefined,
       sku:
@@ -112,6 +117,7 @@ function problems(draft: ProductDraft, required: boolean, hsnRequired = required
       mrp: mrp.error ?? needed(draft.mrp.trim(), 'Enter the MRP.'),
       gst: draft.gst === '' ? needed('', 'Choose the GST.') : isGst(draft.gst) ? undefined : 'Choose the GST from the list.',
       hsn: hsn === '' ? (hsnRequired ? 'Enter the HSN/SAC.' : undefined) : HSN_PATTERN.test(hsn) ? undefined : 'HSN/SAC is 4 to 8 digits.',
+      shortName: shortName.length > SHORT_MAX ? `Keep the short name to ${SHORT_MAX} characters.` : undefined,
       division: division.length > DIVISION_MAX ? `Keep the division to ${DIVISION_MAX} characters.` : undefined,
     },
   };
@@ -120,7 +126,7 @@ function problems(draft: ProductDraft, required: boolean, hsnRequired = required
 export function buildProduct(draft: ProductDraft): BuildResult<CreateProductDto> {
   const { clean, errors } = problems(draft, true);
   if (Object.values(errors).some(Boolean)) return fail(errors);
-  const { division, ptsPaise, ptrPaise, mrpPaise, ...rest } = clean;
+  const { division, shortName, ptsPaise, ptrPaise, mrpPaise, ...rest } = clean;
   return {
     ok: true,
     body: {
@@ -131,6 +137,7 @@ export function buildProduct(draft: ProductDraft): BuildResult<CreateProductDto>
       ptrPaise: ptrPaise as number,
       mrpPaise: mrpPaise as number,
       ...(division !== '' && { division }),
+      ...(shortName !== '' && { shortName }),
     },
   };
 }
@@ -156,6 +163,7 @@ export function buildProductUpdate(original: ProductDto, draft: ProductDraft): B
       ...(clean.mrpPaise !== null && clean.mrpPaise !== original.mrpPaise && { mrpPaise: clean.mrpPaise }),
       ...(isGst(draft.gst) && Number(draft.gst) !== original.gstPercent && { gstPercent: Number(draft.gst) as GstRate }),
       ...(clean.hsn !== '' && clean.hsn !== (original.hsn ?? '') && { hsn: clean.hsn }),
+      ...(changed(draft.shortName, before.shortName) && { shortName: clean.shortName === '' ? null : clean.shortName }),
       ...(changed(draft.division, before.division) && { division: clean.division === '' ? null : clean.division }),
     },
   };

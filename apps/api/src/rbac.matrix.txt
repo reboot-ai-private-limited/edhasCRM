@@ -254,6 +254,7 @@ PATCH  /api/field-activity/expense-months/rows/:id  ADMIN,HR
 PATCH  /api/field-master-data/chemists/:id  ADMIN
 PATCH  /api/field-master-data/distributors/:id  ACCOUNTANT,ADMIN
 PATCH  /api/field-master-data/doctors/:id  ADMIN
+PATCH  /api/field-master-data/doctors/:id/mrf  ADMIN,FIELD
 PATCH  /api/field-master-data/doctors/:id/review  ADMIN,FIELD
 PATCH  /api/field-master-data/doctors/:id/sample-allocations/:productId  ADMIN
 PATCH  /api/field-master-data/doctors/:id/targets  ADMIN,FIELD

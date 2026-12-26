@@ -50,6 +50,7 @@ import {
   reviewDoctorBodySchema,
   updateDoctorBodySchema,
   updateDoctorTargetsBodySchema,
+  updateDoctorMrfBodySchema,
   updateProductBodySchema,
 } from './field-master-data.schemas.js';
 
@@ -94,6 +95,7 @@ doc('patch', '/chemists/{id}', 'Admin: edit a chemist, including correcting its 
 doc('get', '/doctors', 'Admin: list doctors', { query: listDoctorsQuerySchema });
 doc('post', '/doctors', 'Admin: add a doctor on a route, with a map-picked location', { body: createDoctorBodySchema });
 doc('patch', '/doctors/{id}/targets', 'Manager or Admin: set a doctor’s monthly visit frequency (1–6), date of birth and anniversary', { params: idParamsSchema, body: updateDoctorTargetsBodySchema });
+doc('patch', '/doctors/{id}/mrf', 'The MR holding the doctor, or Admin: set its MRF in lakhs (information only)', { params: idParamsSchema, body: updateDoctorMrfBodySchema });
 doc('get', '/doctors/mine', 'Field staff: the doctors assigned to me, on routes I still have', { query: listAssignedDoctorsQuerySchema });
 doc('get', '/doctors/team', 'Managers: the doctors of everyone in my downline', { query: teamDoctorsQuerySchema });
 doc('get', '/doctors/assigned', 'Admin: the doctors assigned to one employee, as that employee sees them', { query: employeeDoctorsQuerySchema });
@@ -214,6 +216,7 @@ function doctorsRouter(c: DoctorHandlers): Router {
   router.delete('/:id', admin, validate({ params: idParamsSchema }), c.remove);
   router.get('/:id/impact', admin, validate({ params: idParamsSchema }), c.impact);
   router.patch('/:id/targets', requireRole('ADMIN', 'FIELD'), validate({ params: idParamsSchema, body: updateDoctorTargetsBodySchema }), c.updateTargets);
+  router.patch('/:id/mrf', requireRole('ADMIN', 'FIELD'), validate({ params: idParamsSchema, body: updateDoctorMrfBodySchema }), c.updateMrf);
   router.get('/:id/assignments', admin, validate({ params: idParamsSchema }), c.listAssignments);
   router.post('/:id/assignments', admin, validate({ params: idParamsSchema, body: assignDoctorBodySchema }), c.assign);
   router.get('/:id/sample-allocations', requireRole('ADMIN', 'FIELD'), validate({ params: idParamsSchema }), c.listSamples);

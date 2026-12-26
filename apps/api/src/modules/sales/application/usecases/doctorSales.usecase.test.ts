@@ -156,3 +156,16 @@ describe(`doctor-wise sales (${DOCTOR_SALES_KIND})`, () => {
     await expect(new SubmitDoctorTeamUseCase().execute(asm, MONTH)).rejects.toThrow(/Not needed/);
   });
 });
+
+describe('a sent month stays locked', () => {
+  it('is writable again after the deadline only while Admin has it reopened', async () => {
+    await save();
+    await submit();
+    now = new Date('2027-01-20T10:00:00+05:30');
+    const request = requests.get(`mr1:${MONTH}`)!;
+    await expect(save(4)).rejects.toThrow();
+    request.status = 'REOPENED';
+    await makeDoctorSalesStatusHandler(lines, deps.teams)({ recordId: `mr1:${MONTH}`, status: 'REOPENED' }, {} as never);
+    await expect(save(4)).resolves.toEqual({ saved: 1 });
+  });
+});

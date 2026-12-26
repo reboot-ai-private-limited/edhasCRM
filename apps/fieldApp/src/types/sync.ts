@@ -171,6 +171,8 @@ export type FieldMasterDataSnapshot = {
     anniversary?: string | null;
     /** How many visits a month the MR should make (1–4); `null` = no target. */
     visitFrequency?: number | null;
+    /** MRF in lakhs, for information. Absent from older servers. */
+    mrfLakhs?: number | null;
     /** The doctor's photo, or `null` (show initials). Absent from older servers. */
     photoUrl?: string | null;
   }[];
@@ -199,6 +201,7 @@ export type FieldMasterDataSnapshot = {
     name: string;
     sku: string;
     packSize: string | null;
+    shortName?: string | null;
     ptsPaise?: number | null;
     ptrPaise?: number | null;
     mrpPaise?: number | null;

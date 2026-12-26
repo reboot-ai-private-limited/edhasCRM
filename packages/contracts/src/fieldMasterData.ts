@@ -50,6 +50,8 @@ export interface ProductDto {
   type: ProductType | null;
   /** As printed on the pack, e.g. `10×10`. */
   packSize: string | null;
+  /** Column heading in doctor-wise sales. Absent from older servers. */
+  shortName?: string | null;
   ptsPaise: number | null;
   ptrPaise: number | null;
   mrpPaise: number | null;
@@ -66,6 +68,7 @@ export interface CreateProductDto {
   composition: string;
   type: ProductType;
   packSize: string;
+  shortName?: string;
   ptsPaise: number;
   ptrPaise: number;
   mrpPaise: number;
@@ -82,6 +85,8 @@ export interface UpdateProductDto {
   composition?: string;
   type?: ProductType;
   packSize?: string;
+  /** `null` clears it. */
+  shortName?: string | null;
   ptsPaise?: number;
   ptrPaise?: number;
   mrpPaise?: number;
@@ -187,6 +192,8 @@ export interface DoctorDto {
   dateOfBirth: string | null;
   anniversary: string | null;
   /** Visits per month the MR should make (1–4); `null` = no target. */
+  /** MRF in lakhs, for information. */
+  mrfLakhs?: number | null;
   visitFrequency: number | null;
   /** What the geofence compares against. `null` until set. */
   location: GeoPoint | null;

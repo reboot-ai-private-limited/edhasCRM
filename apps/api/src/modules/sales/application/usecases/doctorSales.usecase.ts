@@ -39,9 +39,13 @@ export interface DoctorSalesDeps {
   late?: SalesLateGate | undefined;
 }
 
-/** The month is open to this person by the doctor-sales deadline day; a late permission for secondary sales opens it too. */
-export async function assertDoctorMonthOpen(d: Pick<DoctorSalesDeps, 'clock' | 'stock' | 'config' | 'late'>, actor: Actor, month: string, userId: string): Promise<void> {
-  await assertMonthOpenForEntry(d, actor, month, userId, await d.clock.doctorSalesDeadlineDay());
+/**
+ * The month is open to this person by the doctor-sales deadline day; a late permission for secondary sales opens it too, and so does Admin
+ * reopening the sent month (otherwise a month reopened after the deadline could never be sent again).
+ */
+export async function assertDoctorMonthOpen(d: Pick<DoctorSalesDeps, 'clock' | 'stock' | 'config' | 'late'> & { approvals?: DoctorSalesDeps['approvals'] | undefined }, actor: Actor, month: string, userId: string): Promise<void> {
+  const [request] = (await d.approvals?.listForRecords(DOCTOR_SALES_KIND, [mrReportRecordId(userId, month)])) ?? [];
+  await assertMonthOpenForEntry(d, actor, month, userId, await d.clock.doctorSalesDeadlineDay(), request?.status === 'REOPENED');
 }
 
 async function dueDateOf(clock: SalesClock, month: string): Promise<string> {
@@ -129,7 +133,7 @@ export class SaveDoctorSalesUseCase {
     for (const l of input.lines) if (!Number.isInteger(l.qty) || l.qty < 0 || l.qty > MAX_QTY) throw new StockRefusal(STOCK_CODES.invalidPayload, 'Quantities are whole units.');
     const mine = await this.d.lines.listByUser(actor.id, input.month);
     const held = mine.find((r) => r.status === 'PENDING' || r.status === 'APPROVED');
-    if (held) throw new StockRefusal(STOCK_CODES.secondaryLocked, `This month is ${held.status === 'PENDING' ? 'waiting for approval' : 'approved'}. Withdraw it, or ask your manager to reopen it, before changing it.`);
+    if (held) throw new StockRefusal(STOCK_CODES.secondaryLocked, `This month is ${held.status === 'PENDING' ? 'waiting for approval, so it cannot be changed. Your manager can send it back.' : 'approved, so it cannot be changed. Ask Admin to reopen it.'}`);
     const lines = input.lines.filter((l) => l.qty > 0);
     // A doctor already in the month stays editable even if it has since been given to someone else.
     const already = new Set(mine.map((r) => r.doctorId));

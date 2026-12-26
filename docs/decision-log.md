@@ -3428,3 +3428,11 @@ Someone already over the limit keeps everyone; they only can't take more. The em
 - Pay rights: Admin changes anyone's. HR changes field staff and the Accountant, never their own, another HR's or an Admin's (CTC, On payroll, bank, draft adjustments).
 - Only an Admin changes an office account's email (reset codes go there). Field staff emails stay editable by HR.
 - `GET /payroll/me` is open to every role; the web has "My payslips" and "My messages". The field app is unchanged.
+
+## 2026-12-08: doctor-wise sales as a sheet, MRF, locked once sent
+
+- The MR's phone shows every assigned doctor against every product; the doctor column is fixed and only products scroll sideways.
+- Each doctor has an MRF in lakhs, editable by the MR at any time. It is information only.
+- Products have an optional short name for column headings.
+- A sent month is locked: no Withdraw. The manager may send back a waiting one; only Admin reopens an approved one, also after the deadline.
+- The Excel follows the company's chart, with area and road in place of the clinic name.

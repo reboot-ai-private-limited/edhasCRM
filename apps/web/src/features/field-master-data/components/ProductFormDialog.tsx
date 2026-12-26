@@ -47,6 +47,9 @@ export function ProductFormDialog({ product, onClose }: { product?: ProductDto |
       <FormField label="Brand" htmlFor="product-name" error={errors['name']} hint="The product's brand name, e.g. XYZ-500.">
         <Input id="product-name" value={draft.name} onChange={(e) => set('name')(e.target.value)} aria-invalid={invalid('name')} />
       </FormField>
+      <FormField label="Short name" htmlFor="product-short" error={errors['shortName']} hint="Optional. Column heading in doctor-wise sales, e.g. BN.">
+        <Input id="product-short" value={draft.shortName} onChange={(e) => set('shortName')(e.target.value)} aria-invalid={invalid('shortName')} />
+      </FormField>
       <FormField label="SKU" htmlFor="product-sku" error={errors['sku']} hint="Unique. Capital letters and spaces do not make a different SKU.">
         <Input id="product-sku" value={draft.sku} onChange={(e) => set('sku')(e.target.value)} aria-invalid={invalid('sku')} />
       </FormField>

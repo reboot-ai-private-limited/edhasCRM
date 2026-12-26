@@ -70,7 +70,7 @@ export function buildSalesContainer(users: UserDirectoryPort, master: FieldMaste
   const secondaryRollups = new MongoSecondaryRollupAdapter();
   const doctorLines = new MongoDoctorSaleAdapter();
   const doctorTeams = new MongoDoctorTeamReportAdapter();
-  const attachmentDeps = { doctorLines, users, sales: employeeSales, stock, lines: secondaryLines, files: secondaryFiles, storage: new CloudinarySecondaryFileStorage(), clock, config, late };
+  const attachmentDeps = { doctorLines, users, sales: employeeSales, stock, lines: secondaryLines, files: secondaryFiles, storage: new CloudinarySecondaryFileStorage(), clock, config, late, approvals };
   const distributorHistory = new MongoDistributorHistoryAdapter();
 
   const access = new OutletAccess(master);
@@ -114,6 +114,8 @@ export function buildSalesContainer(users: UserDirectoryPort, master: FieldMaste
   };
   approvals.registerKind({
     kind: DOCTOR_SALES_KIND,
+    // A sent month is locked: only the manager sending it back, or Admin reopening it, unlocks it.
+    submitterMayWithdraw: false,
     finalApproverRoles: ['HR', 'ADMIN'],
     overrideRoles: ['HR', 'ADMIN'],
     managerOnly: true,

@@ -1,3 +1,4 @@
+import type { SalesApprovalsPort } from '../../domain/approvals.port.js';
 import { logger } from '@/shared/logging/logger.js';
 import type { ConfigReader } from '@/shared/config/readConfig.js';
 import { PROOF_FILE_MESSAGE, PROOF_MIME, cleanFileName, detectProofKind } from '../../domain/proofFile.js';
@@ -29,6 +30,8 @@ interface Deps {
   late?: SalesLateGate | undefined;
   /** Doctor-wise sales' rows: what locks a `DOCTOR` file. */
   doctorLines?: DoctorSaleRepositoryPort | undefined;
+  /** Tells whether Admin has reopened a doctor-sales month. */
+  approvals?: SalesApprovalsPort | undefined;
 }
 
 /**
@@ -41,7 +44,7 @@ async function assertMayChange(d: Deps, actor: Actor, userId: string, month: str
   if (scope === 'DOCTOR') {
     await assertDoctorMonthOpen(d, actor, month, userId);
     const sent = actor.id === userId ? (await d.doctorLines?.listByUser(userId, month))?.find((r) => r.status === 'PENDING' || r.status === 'APPROVED') : undefined;
-    if (sent) throw new StockRefusal(STOCK_CODES.secondaryLocked, `This month is ${sent.status === 'PENDING' ? 'waiting for approval' : 'approved'}. Withdraw it, or ask your manager to reopen it, before changing its files.`);
+    if (sent) throw new StockRefusal(STOCK_CODES.secondaryLocked, `This month is ${sent.status === 'PENDING' ? 'waiting for approval' : 'approved'}, so its files cannot be changed.`);
     return;
   }
   await assertMonthOpenForEntry(d, actor, month, userId);

@@ -314,6 +314,7 @@ export interface FieldMasterDataSnapshot {
     qualification: string;
     dateOfBirth: string | null;
     anniversary: string | null;
+    mrfLakhs?: number | null;
     visitFrequency: number | null;
     location: GeoPoint | null;
   }>;
@@ -354,6 +355,7 @@ export interface FieldMasterDataSnapshot {
     composition: string | null;
     type: string | null;
     packSize: string | null;
+    shortName?: string | null;
     ptsPaise: number | null;
     ptrPaise: number | null;
     mrpPaise: number | null;

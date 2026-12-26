@@ -13,6 +13,8 @@ export interface Product {
   type: ProductType | null;
   /** As printed on the pack, e.g. `10×10`. */
   packSize: string | null;
+  /** The column heading in doctor-wise sales (BN, DM…); the name is shown when empty. */
+  shortName?: string | null;
   /** Price to stockist, retailer and the printed MRP, whole paise. `null` on a product saved before they existed. */
   ptsPaise: number | null;
   ptrPaise: number | null;

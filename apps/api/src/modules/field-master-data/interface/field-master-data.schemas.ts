@@ -44,6 +44,7 @@ export const createProductBodySchema = z.object({
   category: z.string().trim().min(1).max(100),
   ...productFields,
   division: z.string().trim().min(1).max(100).optional(),
+  shortName: z.string().trim().min(1).max(20).optional(),
 });
 export const updateProductBodySchema = z
   .object({
@@ -60,6 +61,7 @@ export const updateProductBodySchema = z
     hsn: productFields.hsn.optional(),
     /** `null` clears it. */
     division: z.string().trim().min(1).max(100).nullable().optional(),
+    shortName: z.string().trim().min(1).max(20).nullable().optional(),
     status: statusSchema.optional(),
   })
   .refine((b) => Object.keys(b).length > 0, { message: 'Nothing to change.' });
@@ -178,6 +180,8 @@ const nothingToChange = (b: object) => Object.keys(b).length > 0;
 export const updateDoctorBodySchema = doctorChangeObject.refine(nothingToChange, { message: 'Nothing to change.' });
 /** A manager (or Admin) correcting a doctor that is waiting for approval: any detail but the status. */
 export const reviewDoctorBodySchema = doctorChangeObject.omit({ status: true }).refine(nothingToChange, { message: 'Nothing to change.' });
+/** The doctor's MRF in lakhs, for information only; `null` clears it. */
+export const updateDoctorMrfBodySchema = z.object({ mrfLakhs: z.number().min(0).max(100000).multipleOf(0.01).nullable() });
 /** Manager/Admin: only the visit target and the two dates. */
 export const updateDoctorTargetsBodySchema = z
   .object({

@@ -34,6 +34,7 @@ import type { DistributorRetirement } from '../application/distributorRetirement
 import type { RemoveDistributorDocumentUseCase, UploadDistributorDocumentUseCase } from '../application/usecases/distributorDocuments.usecase.js';
 import type { UpdateDistributorUseCase } from '../application/usecases/updateDistributor.usecase.js';
 import type { UpdateDoctorTargetsUseCase } from '../application/usecases/updateDoctorTargets.usecase.js';
+import type { UpdateDoctorMrfUseCase } from '../application/usecases/updateDoctorMrf.usecase.js';
 import type { ReviewPendingDoctorUseCase } from '../application/usecases/reviewPendingDoctor.usecase.js';
 import type { DoctorRetirement } from '../application/doctorRetirement.js';
 import type { RemoveDoctorPhotoUseCase, SetDoctorPhotoUseCase } from '../application/usecases/doctorPhoto.usecase.js';
@@ -174,7 +175,7 @@ export function makeAddedChemistControllers(addedChemists: AddedChemists): Added
 }
 
 export type DoctorHandlers = Record<
-  | 'list' | 'create' | 'get' | 'update' | 'impact' | 'remove' | 'review' | 'updateTargets' | 'mine' | 'team' | 'assignedTo' | 'listAssignments' | 'assign' | 'unassign' | 'added' | 'addDoctor' | 'editAdded' | 'discardAdded' | 'setPhoto' | 'removePhoto' | 'listSamples' | 'issueSample' | 'adjustSample',
+  | 'list' | 'create' | 'get' | 'update' | 'impact' | 'remove' | 'review' | 'updateTargets' | 'updateMrf' | 'mine' | 'team' | 'assignedTo' | 'listAssignments' | 'assign' | 'unassign' | 'added' | 'addDoctor' | 'editAdded' | 'discardAdded' | 'setPhoto' | 'removePhoto' | 'listSamples' | 'issueSample' | 'adjustSample',
   RequestHandler
 >;
 
@@ -185,6 +186,7 @@ export function makeDoctorControllers(u: {
   update: UpdateDoctorUseCase;
   review: ReviewPendingDoctorUseCase;
   updateTargets: UpdateDoctorTargetsUseCase;
+  updateMrf: UpdateDoctorMrfUseCase;
   assigned: ListAssignedDoctorsUseCase;
   listAssignments: ListDoctorAssignmentsUseCase;
   assign: AssignDoctorUseCase;
@@ -222,6 +224,9 @@ export function makeDoctorControllers(u: {
     ),
     updateTargets: asyncHandler(async (req, res) =>
       sendSuccess(req, res, await u.updateTargets.execute(actorOf(req), requiredParam(req.params, 'id'), req.body), 'Visit target updated.', 200),
+    ),
+    updateMrf: asyncHandler(async (req, res) =>
+      sendSuccess(req, res, await u.updateMrf.execute(actorOf(req), requiredParam(req.params, 'id'), req.body.mrfLakhs), 'MRF saved.', 200),
     ),
     mine: asyncHandler(async (req, res) => {
       const query = req.query as unknown as z.output<typeof listAssignedDoctorsQuerySchema>;

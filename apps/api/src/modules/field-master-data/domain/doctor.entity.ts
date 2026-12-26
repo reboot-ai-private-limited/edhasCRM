@@ -42,6 +42,8 @@ export interface Doctor {
   anniversary: string | null;
   /** Visits the MR should make per month (1–4); `null` = no target, so no missed-call tracking. */
   visitFrequency: number | null;
+  /** The doctor's MRF in lakhs, kept by the MR for information; never used in a calculation. */
+  mrfLakhs?: number | null;
   /** `null` until set — the geofence check can't run for it. */
   location: GeoPoint | null;
   /** The MR phone's GPS when they added the Doctor; kept when Admin corrects `location`. `null` for Admin-added. */
