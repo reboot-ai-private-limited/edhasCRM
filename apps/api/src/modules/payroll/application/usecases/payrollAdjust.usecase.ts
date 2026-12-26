@@ -1,3 +1,4 @@
+import { appEvents } from '@/shared/events/appEvents.js';
 import { randomUUID } from 'node:crypto';
 import { AppError } from '@/shared/errors/AppError.js';
 import type { PayrollRunRepositoryPort } from '../../domain/payroll.repository.port.js';
@@ -86,6 +87,7 @@ export class PayPayrollUseCase {
     await this.clock.assertMonthOpen(run.month);
     if (run.status !== 'FINALIZED') throw new PayrollRefusal(PAYROLL_CODES.notFinalized, 'Only a finalized payroll run can be marked paid.');
     if (!(await this.runs.markPaid(runId, actor.id, this.clock.now(), input.reference?.trim() || null))) throw new PayrollRefusal(PAYROLL_CODES.alreadyPaid, 'This payroll run is already marked paid.');
+    appEvents.emit('payroll.paid', { userId: run.userId, month: run.month });
     return (await this.runs.findById(runId)) ?? run;
   }
 }

@@ -47,6 +47,8 @@ const SCOPED = [
   '/api/finance/purchases',
   '/api/finance/expenses',
   '/api/finance/company',
+  '/api/incentives/eligible',
+  '/api/incentives/records',
   '/api/finance/report',
   '/api/sales/distributor-payments',
   '/api/sales/distributor-payments/totals',
@@ -110,6 +112,8 @@ const BY_ID = [
   '/api/inbox/messages/:id/recipients', // one mail's recipients (2026-11-27)
 ];
 const TIMELESS = [
+  '/api/incentives/slabs', // a rule, not a dated record
+  '/api/incentives/mine', // the employee's own incentives, all years
   '/api/finance/batches', // every batch ever bought, whatever the year in view
   '/api/finance/suppliers', // the supplier master, not a dated record
   '/api/finance/purchase-defaults', // settings a new purchase starts with

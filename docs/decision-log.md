@@ -3406,3 +3406,11 @@ Someone already over the limit keeps everyone; they only can't take more. The em
 - Purchased totals on Finance and Purchases; stock bought is not taken off the profit.
 - "Other expenses" is now "Company’s other costs", to keep it apart from employees' expenses.
 - Supplier, purchase and company-cost forms mark required and optional fields and show errors on the field.
+
+## 2026-12-08: Sales incentive
+
+- Slabs per pay grade, with per-employee slabs or "none". The highest slab reached pays its rate on all achieved sales (approved secondary at PTS) for a target period.
+- Admin, HR or Accountant approve or reject; figures are frozen then. A month is never in two incentives.
+- Paid with a salary month (lines on the run) or separately. TDS, PF, other cut and employer PF are typed by hand, default 0.
+- Finance cost "Incentives": full amount plus employer PF, in the period's last month; taken out of Salary.
+- The employee is notified; `GET /incentives/mine` returns only their own. The field app screen is not built yet.

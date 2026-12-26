@@ -37,6 +37,11 @@ export interface AppEvents {
   'sample.request.done': { userId: string; requestId: string; kind: 'SAMPLE' | 'LBL'; lines: Array<{ productName: string; credited: number }> };
   /** Admin or Accounts accepted or rejected an employee's gift request. */
   'gift.request.reviewed': { userId: string; giftId: string; giftName: string; accepted: boolean; reason: string | null };
+  /** A sales incentive was approved, or reached the employee. `amountPaise` is after cuts. */
+  'incentive.approved': { userId: string; incentiveId: string; amountPaise: number; fromMonth: string; toMonth: string };
+  'incentive.paid': { userId: string; incentiveId: string; amountPaise: number; fromMonth: string; toMonth: string };
+  /** A salary run was marked paid. */
+  'payroll.paid': { userId: string; month: string };
   /** A compliance block was cleared. */
   'user.unblocked': { userId: string; by: string };
 }

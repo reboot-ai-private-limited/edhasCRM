@@ -79,7 +79,25 @@ export function buildReportsContainer(
   const teamOverview = new TeamOverviewReport(salesDashboard, fieldActivity, attendance);
   const doctorSales = new DoctorSalesReport({ sales, identity, territory, master, config });
   return {
-    contract: { readTeamOverview: (input) => teamOverview.read(input) },
+    contract: {
+      readTeamOverview: (input) => teamOverview.read(input),
+      readAchievement: async (userId, fromMonth, toMonth) => {
+        const report = await employeeSales.read({ actor: { id: userId, role: 'ADMIN' }, userId, from: fromMonth, to: toMonth });
+        const isManager = report.team !== null && report.team !== undefined;
+        const waitingMonths: string[] = [];
+        const lines = isManager ? [] : await achievement.lines([userId], fromMonth, toMonth);
+        for (let month = fromMonth; month <= toMonth; month = nextMonth(month)) {
+          const approved = isManager ? (await achievement.rollupStatuses([userId], month)).get(userId) === 'APPROVED' : lines.some((l) => l.month === month);
+          if (!approved) waitingMonths.push(month);
+        }
+        return { targetPaise: report.totals.targetPaise, achievedPaise: report.totals.secondaryPaise, waitingMonths };
+      },
+    },
     buildRouter: () => buildReportsRouter(makeReportsControllers(orders, salesReport, stockReport, taDaReport, dcrReport, salaryReport, salesDashboard, employeeSales, doctorVisits, teamOverview, salesBreakdown, secondarySheet, monthlyWork, tourPlan, callPerformance, doctorSales)),
   };
 }
+
+const nextMonth = (month: string): string => {
+  const [y, m] = month.split('-').map(Number) as [number, number];
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
+};

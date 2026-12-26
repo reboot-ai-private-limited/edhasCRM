@@ -1,3 +1,4 @@
+import type { PayrollAdjustment } from '../../domain/payrollRun.entity.js';
 import { appEvents } from '@/shared/events/appEvents.js';
 import { logger } from '@/shared/logging/logger.js';
 import { assertTimeZone, businessDate } from '@/shared/time/businessTime.js';
@@ -61,6 +62,8 @@ export class GeneratePayrollUseCase {
     private readonly hr: HrPort,
     private readonly attendance: AttendancePort,
     private readonly clock: PayrollClock,
+    /** The incentive lines due on an employee's run for a month. */
+    private readonly incentiveLines: (userId: string, month: string) => Promise<IncentiveLine[]> = async () => [],
   ) {}
 
   async execute(actor: Actor, input: { month: string; userIds?: string[] | undefined }): Promise<GenerateOutcome[]> {
@@ -120,7 +123,7 @@ export class GeneratePayrollUseCase {
     // The month day by day, as payroll saw it: what each day was and how much of it the rules charge. HR's changes to this draft (if it has any)
     // are kept through a regeneration and re-applied to the new figures.
     const days = await this.dayRows(userId, month);
-    const adjustments = (await this.runs.findByUserMonth(userId, month))?.adjustments ?? [];
+    const adjustments = withIncentives((await this.runs.findByUserMonth(userId, month))?.adjustments ?? [], await this.incentiveLines(userId, month), actor, this.clock.now());
     // EPF, ESI and professional tax, on the full contract salary: leave and absent days do not reduce them. The net is brought to a whole rupee.
     const deductionLines = deductionLinesOf(ctc.lines);
     const statutory = statutoryTakenPaise(deductionLines.reduce((n, l) => n + l.amountPaise, 0), baseSalaryPaise, deduction, absentDeduction);
@@ -232,4 +235,21 @@ export class ListMyPayslipsUseCase {
   execute(userId: string, range: { month?: string | undefined; fromMonth?: string | undefined; toMonth?: string | undefined }): Promise<PayrollRun[]> {
     return this.runs.list({ ...range, userId, status: 'FINALIZED' }, LIMIT);
   }
+}
+
+export interface IncentiveLine {
+  id: string;
+  amountPaise: number;
+  label: string;
+  reason: string;
+}
+
+const isIncentive = (a: PayrollAdjustment) => a.id.startsWith('incentive:');
+
+/** HR's own adjustments, with the incentive lines replaced by the ones due now: never twice, and gone once cancelled. */
+export function withIncentives(adjustments: PayrollAdjustment[], lines: IncentiveLine[], actor: { id: string; role: string }, at: Date): PayrollAdjustment[] {
+  return [
+    ...adjustments.filter((a) => !isIncentive(a)),
+    ...lines.map((l): PayrollAdjustment => ({ id: l.id, kind: 'AMOUNT', date: null, ruleDays: null, setDays: null, amountPaise: l.amountPaise, label: l.label, days: null, outcome: null, reason: l.reason, by: actor.id, byRole: actor.role, at })),
+  ];
 }

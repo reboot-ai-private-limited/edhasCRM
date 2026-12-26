@@ -24,6 +24,7 @@ DELETE /api/identity/users/:id/documents/:documentId  ADMIN,HR
 DELETE /api/identity/users/:id/photo  ADMIN,HR
 DELETE /api/inbox/messages/:id  ADMIN,HR
 DELETE /api/inbox/messages/:id/permanent  ADMIN,HR
+DELETE /api/incentives/slabs/:scope/:refId  ADMIN,HR
 DELETE /api/marketing/doctors/:doctorId/visuals/:visualId  ADMIN,FIELD
 DELETE /api/marketing/targets/:id  ADMIN,HR
 DELETE /api/marketing/visuals/:id  ADMIN
@@ -131,6 +132,10 @@ GET    /api/inbox  ANY
 GET    /api/inbox/messages  ADMIN,HR
 GET    /api/inbox/messages/:id/recipients  ADMIN,HR
 GET    /api/inbox/unread-count  ANY
+GET    /api/incentives/eligible  ACCOUNTANT,ADMIN,HR
+GET    /api/incentives/mine  FIELD
+GET    /api/incentives/records  ACCOUNTANT,ADMIN,HR
+GET    /api/incentives/slabs  ACCOUNTANT,ADMIN,HR
 GET    /api/late-grants  ACCOUNTANT,ADMIN,FIELD,HR
 GET    /api/late-grants/eligible  ADMIN,FIELD
 GET    /api/late-grants/kinds  ACCOUNTANT,ADMIN,FIELD,HR
@@ -263,6 +268,7 @@ PATCH  /api/identity/pay-bands/:id  ADMIN
 PATCH  /api/identity/pay-components/:id  ADMIN
 PATCH  /api/identity/roles/:id  ADMIN
 PATCH  /api/identity/users/:id  ADMIN,HR
+PATCH  /api/incentives/records/:id/cuts  ACCOUNTANT,ADMIN,HR
 PATCH  /api/marketing/campaigns/:id  ADMIN
 PATCH  /api/marketing/targets/:id  ADMIN,HR
 PATCH  /api/marketing/visuals/:id  ADMIN
@@ -369,6 +375,10 @@ POST   /api/inbox/messages  ADMIN,HR
 POST   /api/inbox/messages/clear-notifications  ADMIN,HR
 POST   /api/inbox/read-all  ANY
 POST   /api/inbox/remove  ANY
+POST   /api/incentives/approve  ACCOUNTANT,ADMIN,HR
+POST   /api/incentives/records/:id/cancel  ACCOUNTANT,ADMIN,HR
+POST   /api/incentives/records/:id/pay  ACCOUNTANT,ADMIN
+POST   /api/incentives/reject  ACCOUNTANT,ADMIN,HR
 POST   /api/late-grants  ADMIN,FIELD
 POST   /api/late-grants/:id/revoke  ADMIN,FIELD
 POST   /api/late-grants/bulk  ADMIN,FIELD
@@ -428,6 +438,7 @@ PUT    /api/hr/leaves/:id  FIELD
 PUT    /api/identity/auth/push-token  ANY
 PUT    /api/identity/employee-drafts/:id/photo  ADMIN,HR
 PUT    /api/identity/users/:id/photo  ADMIN,HR
+PUT    /api/incentives/slabs  ADMIN,HR
 PUT    /api/sync/drafts  FIELD
 PUT    /api/territory/route-ticks/user/:userId  ADMIN
 PUT    /api/territory/users/:userId/coverage  ADMIN,HR

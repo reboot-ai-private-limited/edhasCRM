@@ -1,6 +1,8 @@
 /** What the other modules hand Finance for the company's costs; the composition root fills it. */
 export type CostSourcesPort = (range: { fromMonth: string; toMonth: string }) => Promise<{
-  runs: Array<{ userId: string; month: string; status: 'DRAFT' | 'FINALIZED'; netPayablePaise: number; statutoryDeductionPaise: number; employerContributionPaise: number; expenseInRunPaise: number; bonusPaise: number }>;
+  runs: Array<{ userId: string; month: string; status: 'DRAFT' | 'FINALIZED'; netPayablePaise: number; statutoryDeductionPaise: number; employerContributionPaise: number; expenseInRunPaise: number; bonusPaise: number; incentivePaise: number }>;
+  /** Approved and paid sales incentives, full amount with the employer's PF share, by the month they reward. */
+  incentives: Array<{ userId: string; month: string; amountPaise: number }>;
   /** Accepted TA, DA and claims of the range, by employee and month. */
   expenses: Array<{ userId: string; month: string; taPaise: number; daPaise: number; reimbursementPaise: number }>;
   /** All time; the report keeps what falls in its months. */

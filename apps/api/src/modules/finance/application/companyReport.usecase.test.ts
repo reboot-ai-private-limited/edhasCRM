@@ -10,7 +10,7 @@ const sale = (batchNo: string | null, salesPaise: number) => ({ orderId: 'o', in
 const sales: SalesLinesPort = async () => [sale('B1', 2000), sale(null, 700), { ...sale('B1', 900), date: '2026-03-31' }];
 const expenses = { list: async () => [{ date: '2026-06-02', category: 'RENT', amountPaise: 100, paidTo: null }] } as unknown as CompanyExpenseRepositoryPort;
 const names: FinanceNamesPort = { product: async () => 'Powder', distributor: async () => 'D', user: async () => 'Asha', doctor: async () => 'Dr Sen' };
-const run = (status: 'DRAFT' | 'FINALIZED') => ({ userId: 'u', month: '2026-05', status, netPayablePaise: 1000, statutoryDeductionPaise: 120, employerContributionPaise: 130, expenseInRunPaise: 50, bonusPaise: 70 });
+const run = (status: 'DRAFT' | 'FINALIZED') => ({ userId: 'u', month: '2026-05', status, netPayablePaise: 1000, statutoryDeductionPaise: 120, employerContributionPaise: 130, expenseInRunPaise: 50, bonusPaise: 70, incentivePaise: 0 });
 const sources: CostSourcesPort = async () => ({
   runs: [run('FINALIZED'), run('DRAFT')],
   expenses: [{ userId: 'u', month: '2026-05', taPaise: 30, daPaise: 20, reimbursementPaise: 0 }],
@@ -20,6 +20,7 @@ const sources: CostSourcesPort = async () => ({
   given: [{ date: '2026-05-02', doctorId: 'dr', productId: 'p', quantity: 1 }],
   doctorSales: [{ doctorId: 'dr', salesPaise: 5000 }],
   committedPaise: 500,
+  incentives: [],
 });
 
 describe('company profit and loss', () => {
@@ -29,7 +30,7 @@ describe('company profit and loss', () => {
     // Sales without a cost are shown but not in the profit; March is outside.
     expect(r.totals).toMatchObject({ salesPaise: 2700, pendingSalesPaise: 700, goodsPaise: 500, grossPaise: 1500 });
     // Salary 1000 + 120 + 130 − 50 inside the run; drafts and out-of-range gifts left out; samples at 100 a unit.
-    expect(r.totals.costs).toEqual({ SALARY: 1200, TADA: 50, GIFT: 40, SERVICE: 0, SAMPLE: 200, OTHER: 100 });
+    expect(r.totals.costs).toEqual({ SALARY: 1200, INCENTIVE: 0, TADA: 50, GIFT: 40, SERVICE: 0, SAMPLE: 200, OTHER: 100 });
     expect(r.totals.netPaise).toBe(1500 - 1590);
     expect(r).toMatchObject({ draftSalaryPaise: 1200, committedPaise: 500, unknownSampleUnits: 3 });
     expect(r.employees.find((e) => e.id === null)).toMatchObject({ name: 'Company', expensesPaise: 140 });

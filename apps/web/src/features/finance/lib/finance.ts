@@ -93,7 +93,7 @@ export function statementBlocks(r: CompanyReportDto): StatementBlock[] {
   });
   return [
     block('Sales', 'Product profit', t.grossPaise, [['Sales (without GST)', t.salesPaise], ['No cost yet', -t.pendingSalesPaise], ['Goods cost', -t.goodsPaise]]),
-    block('Salary', 'Total', t.costs.SALARY, [['Take-home', s.takeHomePaise], ['PF, ESI and cuts', s.deductionsPaise], ['Employer’s share', s.employerPaise]]),
+    block('Salary and incentive', 'Total', t.costs.SALARY + t.costs.INCENTIVE, [['Incentives', t.costs.INCENTIVE], ['Take-home', s.takeHomePaise], ['PF, ESI and cuts', s.deductionsPaise], ['Employer’s share', s.employerPaise]]),
     block('Travel and claims', 'Total', t.costs.TADA, [['TA', s.taPaise], ['DA', s.daPaise], ['Other claims', s.claimsPaise]]),
     block('Doctors and company', 'Total', t.costs.GIFT + t.costs.SERVICE + t.costs.SAMPLE + t.costs.OTHER, [
       ['Doctor gifts', t.costs.GIFT],
@@ -138,8 +138,8 @@ export function financeSheets(r: CompanyReportDto, sales: FinanceReportDto, boug
     },
     {
       name: 'People',
-      header: ['Name', 'Salary', 'TA', 'DA', 'Claims', 'Gifts', 'Services', 'Samples', 'Other', 'Total cost', 'Sales', 'No cost yet', 'Product profit', 'Profit or loss'],
-      rows: r.employees.map((e) => [e.name, rupees(e.costs.SALARY), rupees(e.taPaise), rupees(e.daPaise), rupees(e.claimsPaise), rupees(e.costs.GIFT), rupees(e.costs.SERVICE), rupees(e.costs.SAMPLE), rupees(e.costs.OTHER), rupees(e.expensesPaise), rupees(e.salesPaise), rupees(e.pendingSalesPaise), rupees(e.grossPaise), rupees(e.netPaise)]),
+      header: ['Name', 'Salary', 'Incentive', 'TA', 'DA', 'Claims', 'Gifts', 'Services', 'Samples', 'Other', 'Total cost', 'Sales', 'No cost yet', 'Product profit', 'Profit or loss'],
+      rows: r.employees.map((e) => [e.name, rupees(e.costs.SALARY), rupees(e.costs.INCENTIVE), rupees(e.taPaise), rupees(e.daPaise), rupees(e.claimsPaise), rupees(e.costs.GIFT), rupees(e.costs.SERVICE), rupees(e.costs.SAMPLE), rupees(e.costs.OTHER), rupees(e.expensesPaise), rupees(e.salesPaise), rupees(e.pendingSalesPaise), rupees(e.grossPaise), rupees(e.netPaise)]),
     },
     { name: 'Doctors', header: ['Doctor', 'Sales reported', 'Gifts', 'Services', 'Samples', 'Spent', 'Sales less spent'], rows: r.doctors.map((d) => [d.name, rupees(d.salesPaise), rupees(d.giftsPaise), rupees(d.servicesPaise), rupees(d.samplesPaise), rupees(doctorSpend(d)), rupees(d.salesPaise - doctorSpend(d))]) },
     ...productSheets,

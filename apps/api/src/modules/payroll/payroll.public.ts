@@ -24,6 +24,8 @@ export interface PayrollReportRow {
   expenseInRunPaise: number;
   /** Money added by hand (bonus, incentive, arrears), already in the net. */
   bonusPaise: number;
+  /** Sales incentive on the run, after its cuts: counted as Incentives, not salary. */
+  incentivePaise: number;
 }
 
 /**
@@ -39,4 +41,8 @@ export interface PayrollPublicContract {
   listRunsForReport(range: { fromMonth: string; toMonth: string }): Promise<PayrollReportRow[]>;
   /** Whether this employee's salary run for the month (`YYYY-MM`) is finalized: HR locks that month's leave on it. */
   isMonthFinalized(userId: string, month: string): Promise<boolean>;
+  /** Where an employee's salary for a month stands. `paidOn` is the calendar day it was marked paid. */
+  getRunState(userId: string, month: string): Promise<{ finalized: boolean; paidOn: string | null }>;
+  /** Puts the incentive lines due now on a draft run; nothing to do with no run, refused on a finalized one. */
+  syncIncentiveLines(userId: string, month: string): Promise<void>;
 }

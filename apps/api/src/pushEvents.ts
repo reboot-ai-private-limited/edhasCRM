@@ -73,6 +73,14 @@ export function registerPushEvents(inbox: InboxPublicContract, config: ConfigRea
     });
   });
 
+  for (const kind of ['approved', 'paid'] as const) {
+    appEvents.on(`incentive.${kind}`, async (e) => {
+      const period = e.fromMonth === e.toMonth ? monthName(e.fromMonth) : `${monthName(e.fromMonth)} to ${monthName(e.toMonth)}`;
+      const amount = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(e.amountPaise / 100);
+      await send(e.userId, kind === 'paid' ? 'Incentive received' : 'Incentive approved', `${amount} for ${period}.`, { type: `INCENTIVE_${kind.toUpperCase()}`, route: '/incentives', recordId: e.incentiveId });
+    });
+  }
+
   appEvents.on('submit.exception.granted', async (e) => {
     const { timeZone } = await readBusinessDay(config);
     const until = new Intl.DateTimeFormat('en-GB', { timeZone, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(e.expiresAt);

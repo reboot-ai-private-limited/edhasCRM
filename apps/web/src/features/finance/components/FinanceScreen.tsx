@@ -26,7 +26,7 @@ import { doctorSpend, downloadSheets, financeSheets, marginPercent, PENDING_REAS
 import { CompanyCharts, monthName } from './CompanyCharts';
 
 /** The screen each cost is recorded on. */
-const SOURCE: Record<CostKind, string> = { SALARY: '/payroll', TADA: '/expenses', GIFT: '/doctor-gifts', SERVICE: '/doctor-services', SAMPLE: '/sample-requests', OTHER: '/company-expenses' };
+const SOURCE: Record<CostKind, string> = { SALARY: '/payroll', INCENTIVE: '/incentives', TADA: '/expenses', GIFT: '/doctor-gifts', SERVICE: '/doctor-services', SAMPLE: '/sample-requests', OTHER: '/company-expenses' };
 
 const money = (key: string, header: string, value: (r: ProfitFigures) => number): Column<ProfitFigures> => ({ key, header, numeric: true, render: (r) => formatMoney(value(r)) });
 const FIGURE_COLUMNS: Column<ProfitFigures>[] = [
@@ -183,6 +183,7 @@ function Report({ r, s, bought }: { r: CompanyReportDto; s: FinanceReportDto; bo
                     columns={[
                       { key: 'name', header: 'Name', render: (e) => <span className="font-medium">{e.name}</span> },
                       amount<Person>('salary', 'Salary', (e) => e.costs.SALARY),
+                      amount<Person>('incentive', 'Incentive', (e) => e.costs.INCENTIVE),
                       amount<Person>('ta', 'TA', (e) => e.taPaise),
                       amount<Person>('da', 'DA', (e) => e.daPaise),
                       amount<Person>('claims', 'Claims', (e) => e.claimsPaise),

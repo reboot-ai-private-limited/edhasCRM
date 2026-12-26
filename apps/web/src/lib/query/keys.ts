@@ -11,6 +11,12 @@ import { getFinancialYear } from '../financial-year';
 const fy = () => getFinancialYear() ?? 'current';
 
 export const keys = {
+  incentives: {
+    all: () => ['incentives', fy()] as const,
+    eligible: () => [...keys.incentives.all(), 'eligible'] as const,
+    records: () => [...keys.incentives.all(), 'records'] as const,
+    slabs: () => [...keys.incentives.all(), 'slabs'] as const,
+  },
   purchases: {
     all: () => ['purchases', fy()] as const,
     list: (query: object) => [...keys.purchases.all(), 'list', query] as const,

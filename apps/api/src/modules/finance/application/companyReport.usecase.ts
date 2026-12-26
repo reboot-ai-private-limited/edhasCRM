@@ -69,12 +69,13 @@ export class CompanyReportUseCase {
     let draftSalaryPaise = 0;
     for (const r of source.runs) {
       // An older run may carry TA/DA, which is counted from the expenses themselves.
-      const amountPaise = r.netPayablePaise + r.statutoryDeductionPaise + r.employerContributionPaise - r.expenseInRunPaise;
-      const parts = { takeHomePaise: r.netPayablePaise - r.expenseInRunPaise, deductionsPaise: r.statutoryDeductionPaise, employerPaise: r.employerContributionPaise, bonusPaise: r.bonusPaise };
+      const amountPaise = r.netPayablePaise + r.statutoryDeductionPaise + r.employerContributionPaise - r.expenseInRunPaise - r.incentivePaise;
+      const parts = { takeHomePaise: r.netPayablePaise - r.expenseInRunPaise - r.incentivePaise, deductionsPaise: r.statutoryDeductionPaise, employerPaise: r.employerContributionPaise, bonusPaise: r.bonusPaise };
       if (r.status === 'FINALIZED') costs.push({ kind: 'SALARY', date: r.month, userId: r.userId, what: 'Salary', amountPaise, parts });
       else draftSalaryPaise += amountPaise;
     }
     for (const e of source.expenses) costs.push({ kind: 'TADA', date: e.month, userId: e.userId, what: 'TA, DA and claims', amountPaise: e.taPaise + e.daPaise + e.reimbursementPaise, parts: { taPaise: e.taPaise, daPaise: e.daPaise, claimsPaise: e.reimbursementPaise } });
+    for (const i of source.incentives) costs.push({ kind: 'INCENTIVE', date: i.month, userId: i.userId, what: 'Sales incentive', amountPaise: i.amountPaise });
     for (const g of source.gifts) costs.push({ kind: 'GIFT', date: g.date, userId: g.userId, what: g.what, amountPaise: g.amountPaise });
     for (const s of source.services) costs.push({ kind: 'SERVICE', date: s.date, userId: s.userId, what: s.what, amountPaise: s.amountPaise });
     let unknownSampleUnits = 0;

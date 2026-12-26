@@ -15,7 +15,7 @@ describe('finance figures', () => {
 describe('the statement', () => {
   it('comes down from sales to the profit or loss, line by line', () => {
     const split = { takeHomePaise: 100, deductionsPaise: 20, employerPaise: 30, bonusPaise: 10, taPaise: 5, daPaise: 5, claimsPaise: 0, other: { RENT: 40, COURIER: 0, UTILITIES: 0, OFFICE: 0, MARKETING: 0, PROFESSIONAL: 0, BANK: 0, OTHER: 0 } };
-    const totals = { salesPaise: 1000, pendingSalesPaise: 200, goodsPaise: 500, grossPaise: 300, costs: { SALARY: 150, TADA: 10, GIFT: 1, SERVICE: 2, SAMPLE: 3, OTHER: 40 }, expensesPaise: 206, netPaise: 94, split };
+    const totals = { salesPaise: 1000, pendingSalesPaise: 200, goodsPaise: 500, grossPaise: 300, costs: { SALARY: 150, INCENTIVE: 0, TADA: 10, GIFT: 1, SERVICE: 2, SAMPLE: 3, OTHER: 40 }, expensesPaise: 206, netPaise: 94, split };
     const lines = statement({ totals } as never);
     const taken = lines.filter((l) => !l.total && !l.part).reduce((n, l) => n + l.paise, 0);
     expect(taken).toBe(94);

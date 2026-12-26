@@ -94,6 +94,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { label: 'Expenses', href: '/expenses', alsoOpens: ['/expense-months', '/expense-payouts', '/late-expenses'], icon: Receipt, group: 'Payouts', roles: ['ADMIN', 'HR', 'ACCOUNTANT'] },
   { label: 'Company’s other costs', href: '/company-expenses', icon: Receipt, group: 'Payouts', roles: ['ADMIN', 'ACCOUNTANT'] },
   { label: 'Payroll', href: '/payroll', icon: Banknote, group: 'Payouts', roles: ['ADMIN', 'HR'] },
+  { label: 'Incentives', href: '/incentives', icon: Award, group: 'Payouts', roles: ['ADMIN', 'HR', 'ACCOUNTANT'] },
   { label: 'Expense claims', href: '/expense-claims', icon: CalendarRange, group: 'Payouts', roles: ['ADMIN', 'ACCOUNTANT'] },
 
   { label: 'Finance (P&L)', href: '/finance', icon: IndianRupee, group: 'Reports', roles: ['ADMIN'] },

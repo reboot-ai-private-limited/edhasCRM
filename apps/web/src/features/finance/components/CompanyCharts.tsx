@@ -8,7 +8,7 @@ import { formatMoney } from '@/lib/format';
 
 // Fixed order, one colour per kind of cost whatever is shown; checked for colour-blind separation.
 const GOODS = '#257de0';
-const COLOR: Record<CostKind, string> = { SALARY: '#f47230', TADA: '#00b894', GIFT: '#f2a600', SERVICE: '#ee7fac', SAMPLE: '#008a17', OTHER: '#6a4ce2' };
+const COLOR: Record<CostKind, string> = { SALARY: '#f47230', INCENTIVE: '#d03b6f', TADA: '#00b894', GIFT: '#f2a600', SERVICE: '#ee7fac', SAMPLE: '#008a17', OTHER: '#6a4ce2' };
 const PROFIT = '#52514e';
 
 export const monthName = (m: string) => new Intl.DateTimeFormat('en-IN', { timeZone: 'UTC', month: 'short', year: '2-digit' }).format(new Date(`${m}-01T00:00:00Z`));

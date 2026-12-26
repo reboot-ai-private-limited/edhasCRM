@@ -17,6 +17,8 @@ import { buildPlanningContainer } from '@/modules/planning/planning.container.js
 import { buildRemindersContainer } from '@/modules/reminders/reminders.container.js';
 import { buildReportsContainer } from '@/modules/reports/reports.container.js';
 import { buildFinanceContainer } from '@/modules/finance/finance.container.js';
+import { buildIncentivesContainer } from '@/modules/incentives/incentives.container.js';
+import { makeIncentiveSources } from './incentiveSources.js';
 import { buildSalesContainer } from '@/modules/sales/sales.container.js';
 import { buildSyncContainer } from '@/modules/sync/sync.container.js';
 import { env } from '@/config/env.js';
@@ -48,6 +50,7 @@ export interface AppContainers {
   fieldMasterData: ReturnType<typeof buildFieldMasterDataContainer>;
   sales: ReturnType<typeof buildSalesContainer>;
   finance: ReturnType<typeof buildFinanceContainer>;
+  incentives: ReturnType<typeof buildIncentivesContainer>;
   marketing: ReturnType<typeof buildMarketingContainer>;
   payroll: ReturnType<typeof buildPayrollContainer>;
   attendance: ReturnType<typeof buildAttendanceContainer>;
@@ -165,7 +168,9 @@ export function buildContainers(): AppContainers {
     distributor: async (id) => (await fieldMasterData.contract.getDistributor(id))?.name ?? null,
     doctor: async (id) => (await fieldMasterData.contract.getDoctor(id))?.name ?? null,
     user: userName,
-  }, makeCostSources(() => payroll.contract, fieldActivity.contract, () => sales.contract));
+  }, makeCostSources(() => payroll.contract, fieldActivity.contract, () => sales.contract, (range) => incentives.contract.costs(range)));
+  // Sales incentives (2026-12-08). Its reads of the modules built below it are made when asked.
+  const incentives = buildIncentivesContainer(makeIncentiveSources(identity.contract, config.contract, () => marketing.contract, () => reports.contract, () => payroll.contract));
   fieldActivity.bindDayOrders((userId, date) => sales.contract.listOrders({ userId, from: date, to: date, limit: 200 }));
   const attendance = buildAttendanceContainer(identity.contract, hr.contract, planning.contract, fieldActivity.contract, config.contract);
 
@@ -238,6 +243,8 @@ export function buildContainers(): AppContainers {
   registerCompositionSyncSources({ sync: sync.contract, territory: territory.contract, config: config.contract });
 
   registerPushEvents(inbox.contract, config.contract);
+  payroll.bindIncentives((userId, month) => incentives.contract.salaryLines(userId, month));
+  appEvents.on('payroll.paid', (e) => incentives.contract.salaryPaid(e.userId, e.month));
   // Someone else changed an employee's records (a decision, a reopen, an exception, an amend): their phone's next pull is fresh, not
   // the copy saved up to a minute ago (2026-11-28).
   const fresh = (userId: string) => sync.forgetSnapshots(userId);
@@ -254,5 +261,5 @@ export function buildContainers(): AppContainers {
     await lateGrants.contract.gate.closeForPeriod(userId, [...kinds], month);
   });
 
-  return { health, config, lateGrants, identity, territory, approval, planning, hr, inbox, team, reminders, documents, fieldMasterData, sync, fieldActivity, sales, finance, marketing, payroll, attendance, reports };
+  return { health, config, lateGrants, identity, territory, approval, planning, hr, inbox, team, reminders, documents, fieldMasterData, sync, fieldActivity, sales, finance, incentives, marketing, payroll, attendance, reports };
 }
