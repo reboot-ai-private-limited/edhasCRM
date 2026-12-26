@@ -157,13 +157,15 @@ export class SalesDashboardReport {
           }
           return { submitted, approved };
         };
-        const routeIds = [...new Set(plans.flatMap((pl) => pl.routeIds))];
+        // The places worked at in the range; a day without places still names its routes.
+        const worked = plans.flatMap((pl) => (pl.places ? [pl.places.workAt === 'FROM' ? pl.places.fromPlaceName : pl.places.toPlaceName] : []));
+        const routeIds = [...new Set(plans.filter((pl) => !pl.places).flatMap((pl) => pl.routeIds))];
         const f = figureOf(p.id);
         return {
           employee: { id: p.id, name: p.name, employeeCode: p.employeeCode },
           designation: p.designation,
           zone: await nameOfZone(p.zoneId),
-          routes: await Promise.all(routeIds.map(nameOfRoute)),
+          routes: [...new Set([...worked, ...(await Promise.all(routeIds.map(nameOfRoute)))])],
           workingDays: working.length,
           plan: count(new Map(plans.map((pl) => [pl.date, pl.status]))),
           dcr: count(new Map(dcrs.map((d) => [d.reportDate, d.status]))),

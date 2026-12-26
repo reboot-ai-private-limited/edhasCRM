@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 
+import { PlaceFilter } from '@/components/place-filter';
+import { usePlaces } from '@/hooks/use-places';
 import { outletPlaceId, placeName } from '@/lib/places';
 import { FormField } from '@/components/form-field';
 import { NumberedRow } from '@/components/numbered-row';
@@ -83,6 +85,8 @@ function MyChemistsScreen() {
   const { records } = useRecords(['NEW_CHEMIST']);
   const canAdd = mayAddChemist(false, usePublicFlags());
   const [search, setSearch] = useState('');
+  const [atPlace, setAtPlace] = useState('');
+  const { places: knownPlaces, placeIdOf } = usePlaces();
   const term = useDebounced(search.trim().toLowerCase(), 300);
   const [shown, setShown] = useState({ term: '', count: PAGE });
   const count = shown.term === term ? shown.count : PAGE; // a new search starts from the first 20 again
@@ -346,6 +350,7 @@ function MyChemistsScreen() {
     });
   }
   for (const c of master.data?.chemists ?? []) {
+    if (atPlace && placeIdOf(c) !== atPlace) continue;
     if (!matches(term, c.name, c.address, c.phone)) continue;
     rows.push({
       key: c.id,
@@ -474,6 +479,7 @@ function MyChemistsScreen() {
         {canAdd ? <PrimaryButton label="+ Add chemist" style={styles.newButton} onPress={() => start('new')} /> : null}
       </View>
 
+      <PlaceFilter places={knownPlaces.filter((p) => (master.data?.chemists ?? []).some((x) => placeIdOf(x) === p.id))} value={atPlace} onChange={setAtPlace} />
       <TextField label="Search by name, address or phone" value={search} onChangeText={setSearch} autoCapitalize="none" autoCorrect={false} />
       {loadError ? <Notice tone="danger">{loadError}</Notice> : null}
       {!master.loaded ? <Skeleton cards={3} lines={2} /> : null}

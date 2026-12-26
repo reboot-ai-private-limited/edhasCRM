@@ -12,6 +12,9 @@ import type { NamedRoute } from './planning';
  * Lists page with `page` / `pageSize` and answer `{ items, page, pageSize, total, totalPages }` unless noted. Money is whole paise.
  * Reads follow the financial year in view (`fy: true`) except the approvals badge, which is current work.
  */
+/** A planned day's places by name; absent from older servers, null on a day planned by routes. */
+export type DayPlaces = { fromPlaceId: string; toPlaceId: string; fromPlaceName: string; toPlaceName: string; workAt: 'FROM' | 'TO' | null; returnDay: boolean | null };
+
 export type TeamScopeFilter = 'all' | 'direct' | 'indirect';
 
 export type Paged<T> = { items: T[]; page: number; pageSize: number; total: number; totalPages: number };
@@ -123,7 +126,7 @@ export type PlanPerson = { id: string; name: string; designation: string | null;
 /** One person on a day: where they go, which doctors by name and which were called, what else they did, where the report stands. */
 export type BoardRow = {
   user: TeamUser;
-  plan: { status: string; workingType: string; routes: NamedRoute[]; workWith: PlanPerson[]; remarks: string | null; fromTourPlan?: boolean; deadlinePassed?: boolean } | null;
+  plan: { status: string; workingType: string; routes: NamedRoute[]; workWith: PlanPerson[]; remarks: string | null; fromTourPlan?: boolean; deadlinePassed?: boolean; places?: DayPlaces | null } | null;
   doctors: { planned: DoctorLine[]; alsoVisited: DoctorLine[] };
   chemistCalls: number;
   followups: number;
@@ -145,7 +148,7 @@ export const getAllTeamDay = (p: { date: string; scope?: TeamScopeFilter; filter
 
 export type TeamMemberDay = {
   date: string;
-  plan: { status: string; workingType: string; routes: NamedRoute[]; workWith: PlanPerson[]; remarks: string | null; changedFromMonthly: boolean } | null;
+  plan: { status: string; workingType: string; routes: NamedRoute[]; workWith: PlanPerson[]; remarks: string | null; changedFromMonthly: boolean; places?: DayPlaces | null } | null;
   doctors: { planned: DoctorLine[]; alsoVisited: DoctorLine[] };
   /** `id` (2026-11-28): the report, to open it; absent from older servers. */
   report: { id?: string | null; status: string; doctorCalls: number; chemistCalls: number; followups: number } | null;

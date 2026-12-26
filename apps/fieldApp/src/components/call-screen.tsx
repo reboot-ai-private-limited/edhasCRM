@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Linking, StyleSheet, Switch, View } from 'react-native';
 
+import { usePlaces } from '@/hooks/use-places';
 import { FormField } from '@/components/form-field';
 import { GeofenceBadge } from '@/components/geofence-badge';
 import { Notice } from '@/components/notice';
@@ -24,11 +25,11 @@ import { useFinancialYear } from '@/lib/financial-year';
 import { confirmRemove, removeDayRecord } from '@/lib/day-records';
 import { LocationCard } from '@/components/location-card';
 import { callLocationProblem, useLocationReading } from '@/hooks/use-location-reading';
-import { isFieldDay, routeTypeLabel, workingTypeLabel, workPlaceOf } from '@/lib/planning';
+import { isFieldDay, workingTypeLabel, workPlaceOf } from '@/lib/planning';
 import { createRecord, notAtLocationReason, refreshNow, saveCall, serverGeofence, useOnline, useRecords, type CallPayload, type OutboxRecord } from '@/offline';
 import { useCachedSource } from '@/offline/cache';
 import { useCachedFetch } from '@/offline/cached-fetch';
-import type { FieldActivitySnapshot, FieldMasterDataSnapshot, PlanningSnapshot, TerritorySnapshot } from '@/types/sync';
+import type { FieldActivitySnapshot, FieldMasterDataSnapshot, PlanningSnapshot } from '@/types/sync';
 import { formatRupees } from '@/lib/money';
 
 type Subject = 'DOCTOR' | 'CHEMIST';
@@ -58,12 +59,8 @@ export function CallScreen({ subject }: { subject: Subject }) {
   const gate = useDayGate();
   const master = useCachedSource<FieldMasterDataSnapshot>('fieldMasterData');
   const planning = useCachedSource<PlanningSnapshot>('planning');
-  const territory = useCachedSource<TerritorySnapshot>('territory');
   const online = useOnline();
-  /** "Ex-station" etc.: the route type the server stamps on the call, read from the cached routes. */
-  const routeTypeOf = (routeId: string | undefined) =>
-    routeTypeLabel(territory.data?.routes.find((r) => r.id === routeId)?.routeType);
-  const routeName = useMemo(() => new Map((territory.data?.routes ?? []).map((r) => [r.id, r.name])), [territory.data]);
+  const { whereOf } = usePlaces();
   const reportSent = useReportSent(gate.today);
   const { records } = useRecords([kind]);
   // Gifts Admin allocated (or accepted for a request) for the chosen doctor, still to hand over: each can be marked given as part of this call (the same GIFT_DONE record the Gifts screen sends).
@@ -283,7 +280,7 @@ export function CallScreen({ subject }: { subject: Subject }) {
         <OutletPicker
           label={isDoctor ? 'Doctor' : 'Chemist'}
           options={outlets.map((o) => {
-            const routeLabel = routeName.get(o.routeId);
+            const place = whereOf(outletById.get(o.id) ?? o);
             const full = outletById.get(o.id);
             const clinic = full && 'clinicName' in full && full.clinicName ? ` · ${full.clinicName}` : '';
             const soon = tooSoon(o.id);
@@ -292,7 +289,7 @@ export function CallScreen({ subject }: { subject: Subject }) {
               name: o.name,
               photoUrl: isDoctor ? (callDoctorById.get(o.id)?.photoUrl ?? null) : null,
               disabled: soon !== null,
-              subtitle: `${soon ? `${soon.short} · ` : ''}${routeLabel ? `(${routeLabel}) · ` : ''}${full && 'mrLabel' in full && full.mrLabel ? `${full.mrLabel} · ` : ''}${full && 'specialty' in full ? `${full.specialty}${clinic} · ${full.address}` : (full?.address ?? '')}${
+              subtitle: `${soon ? `${soon.short} · ` : ''}${place ? `${place} · ` : ''}${full && 'mrLabel' in full && full.mrLabel ? `${full.mrLabel} · ` : ''}${full && 'specialty' in full ? `${full.specialty}${clinic} · ${full.address}` : (full?.address ?? '')}${
                 full && 'visitFrequency' in full && full.visitFrequency ? ` · ${madeBy.has(o.id) ? `${madeBy.get(o.id)} of ${full.visitFrequency}` : full.visitFrequency} visits${madeBy.has(o.id) ? ' this month' : ' a month'}` : ''
               }${calledIds.has(o.id) ? ' · called today' : ''}`,
             };
@@ -428,7 +425,7 @@ export function CallScreen({ subject }: { subject: Subject }) {
                 <View style={styles.grow}>
                   <ThemedText type="smallBold">{who?.name ?? `Unknown ${noun}`}</ThemedText>
                   <ThemedText type="small" themeColor="textSecondary">
-                    {[plan ? workingTypeLabel(plan.workingType) : null, routeTypeOf(who?.routeId), STATUS_TEXT[r.status]].filter(Boolean).join(' · ')}
+                    {[plan ? workingTypeLabel(plan.workingType) : null, whereOf(who), STATUS_TEXT[r.status]].filter(Boolean).join(' · ')}
                   </ThemedText>
                 </View>
               </View>

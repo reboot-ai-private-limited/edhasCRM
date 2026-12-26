@@ -117,7 +117,7 @@ export interface FieldDaysPort {
 }
 
 export interface PlanningPort {
-  listDailyPlanDays(userId: string, from: string, to: string): Promise<Array<{ date: string; status: string; routeIds: string[] }>>;
+  listDailyPlanDays(userId: string, from: string, to: string): Promise<Array<{ date: string; status: string; routeIds: string[]; places?: DayPlaces | null }>>;
 }
 
 /** Planning's view of which doctors were planned and missed in a month. */

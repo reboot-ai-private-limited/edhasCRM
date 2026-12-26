@@ -2,6 +2,8 @@ import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 
+import { PlaceFilter } from '@/components/place-filter';
+import { usePlaces } from '@/hooks/use-places';
 import {
   DateField,
   EMPTY_PARTS,
@@ -55,6 +57,8 @@ export default function TeamDoctorsScreen() {
     typeof preset === 'string' && preset !== '' ? preset : null,
   );
   const [search, setSearch] = useState('');
+  const [atPlace, setAtPlace] = useState('');
+  const { places, whereOf } = usePlaces();
   const term = useDebounced(search, 300);
   const [doctors, setDoctors] = useState<TeamDoctor[] | null>(null);
   const [paging, setPaging] = useState({ page: 0, totalPages: 1, total: 0 });
@@ -74,7 +78,7 @@ export default function TeamDoctorsScreen() {
       if (!online) return;
       setLoading(true);
       try {
-        const res = await listTeamDoctors(userId, term.trim() || undefined, page);
+        const res = await listTeamDoctors(userId, term.trim() || undefined, page, atPlace || undefined);
         setDoctors((prev) => (page === 1 || !prev ? res.items : [...prev, ...res.items]));
         setPaging({ page: res.page, totalPages: res.totalPages, total: res.total });
         setLoadError(null);
@@ -84,7 +88,7 @@ export default function TeamDoctorsScreen() {
         setLoading(false);
       }
     },
-    [userId, online, term],
+    [userId, online, term, atPlace],
   );
 
   const pickPerson = (id: string | null) => {
@@ -236,6 +240,7 @@ export default function TeamDoctorsScreen() {
         </CardSection>
       ) : null}
 
+      <PlaceFilter places={places} value={atPlace} onChange={setAtPlace} />
       <TextField
         label="Search the doctor, or an MR’s name or code"
         value={search}
@@ -268,7 +273,7 @@ export default function TeamDoctorsScreen() {
               <View style={styles.grow}>
                 <ThemedText type="smallBold">{d.name}</ThemedText>
                 <ThemedText type="small" themeColor="textSecondary">
-                  {[d.specialty, d.clinicName].filter(Boolean).join(' · ')}
+                  {[d.specialty, d.clinicName, whereOf(d)].filter(Boolean).join(' · ')}
                 </ThemedText>
                 {d.assignedTo ? (
                   <ThemedText type="small" themeColor="textSecondary">
@@ -281,7 +286,7 @@ export default function TeamDoctorsScreen() {
                 accent={d.visitFrequency ? 'green' : 'slate'}
               />
             </View>
-            {d.routeNotHeld ? <Pill text="Route not held by this MR" accent="amber" /> : null}
+            {d.routeNotHeld ? <Pill text="Place not held by this MR" accent="amber" /> : null}
             {d.phone ? (
               <PrimaryButton
                 label={d.phone}

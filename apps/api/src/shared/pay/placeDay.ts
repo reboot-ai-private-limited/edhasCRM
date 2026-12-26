@@ -49,3 +49,14 @@ export function placesText(p: DayPlaces): string {
   const back = p.returnDay == null ? '' : ` · Return day: ${p.returnDay ? 'Yes' : 'No'}`;
   return `${p.fromPlaceName} → ${p.toPlaceName} · Working at ${p.workAt === 'FROM' ? p.fromPlaceName : p.toPlaceName}${back}`;
 }
+
+/** A day's places by name from its stored ids; null for a day without two places, or one whose names can't be found. */
+export async function namedDayPlaces(
+  day: { fromPlaceId?: string | null | undefined; toPlaceId?: string | null | undefined; workAt?: 'FROM' | 'TO' | null | undefined; returnDay?: boolean | null | undefined },
+  getPlace: (placeId: string) => Promise<{ name: string } | null>,
+): Promise<DayPlaces | null> {
+  const { fromPlaceId, toPlaceId } = day;
+  if (!fromPlaceId || !toPlaceId) return null;
+  const [from, to] = await Promise.all([getPlace(fromPlaceId), getPlace(toPlaceId)]);
+  return from && to ? { fromPlaceId, toPlaceId, fromPlaceName: from.name, toPlaceName: to.name, workAt: day.workAt ?? null, returnDay: day.returnDay ?? null } : null;
+}

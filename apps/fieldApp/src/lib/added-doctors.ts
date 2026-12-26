@@ -96,6 +96,7 @@ export const reviewDoctor = (id: string, body: ReviewDoctorBody) => apiPatch<unk
 export type TeamDoctor = {
   id: string;
   routeId: string;
+  placeId?: string;
   name: string;
   address: string;
   location: GeoPoint | null;
@@ -128,9 +129,9 @@ export const listDoctorSamples = (doctorId: string) =>
   apiGet<{ productId: string; quantityRemaining: number }[]>(`/field-master-data/doctors/${doctorId}/sample-allocations`);
 
 /** One page (20) of the team's doctors; `userId` narrows it to one person, left out it is the whole team. */
-export const listTeamDoctors = (userId: string | null, search: string | undefined, page: number) =>
+export const listTeamDoctors = (userId: string | null, search: string | undefined, page: number, placeId?: string) =>
   apiGet<Page<TeamDoctor> & { page: number; totalPages: number }>(
-    `/field-master-data/doctors/team?page=${page}&pageSize=20${userId ? `&userId=${userId}` : ''}${search ? `&search=${encodeURIComponent(search)}` : ''}`,
+    `/field-master-data/doctors/team?page=${page}&pageSize=20${userId ? `&userId=${userId}` : ''}${search ? `&search=${encodeURIComponent(search)}` : ''}${placeId ? `&placeId=${placeId}` : ''}`,
   );
 
 /** A doctor row for the service request picker, from either feed. */

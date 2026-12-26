@@ -1,3 +1,4 @@
+import { namedDayPlaces, type DayPlaces } from '@/shared/pay/placeDay.js';
 import { buildPaginatedResult, type PaginatedResult } from '@/shared/http/pagination.js';
 import type { NamedPerson, TeamDayActivity, TeamDirectoryPort, TeamFieldActivityPort, TeamHrPort, TeamMasterPort, TeamPlanningPort, TeamPlanRoute, TeamRoutesPort, TeamSalesPort } from '../../domain/ports.js';
 import { mapInChunks } from '../inChunks.js';
@@ -34,6 +35,8 @@ export interface TeamDayRow {
     status: string;
     workingType: string;
     routes: TeamPlanRoute[];
+    /** The day's places (2026-12-08); null on a day planned by routes. */
+    places?: DayPlaces | null;
     workWith: NamedPerson[];
     remarks: string | null;
     /** Still the draft the Tour Plan wrote: nobody has sent it. The phone shows its routes as the Tour Plan's and no status. */
@@ -126,7 +129,7 @@ export class TeamDayUseCase {
       const visited = planned.filter((d) => d.visited).length;
       return {
         user: { id: m.id, employeeCode: m.employeeCode, name: m.name, depth: m.depth },
-        plan: day && { status: day.status, workingType: day.workingType, routes: await routesOf(day.routeIds), workWith: await this.directory.namePeople(day.workWith ?? []), remarks: day.remarks ?? null, fromTourPlan: day.status === 'DRAFT', deadlinePassed },
+        plan: day && { status: day.status, workingType: day.workingType, routes: await routesOf(day.routeIds), places: await namedDayPlaces(day, async (id) => (await this.routes.getPlace?.(id)) ?? null), workWith: await this.directory.namePeople(day.workWith ?? []), remarks: day.remarks ?? null, fromTourPlan: day.status === 'DRAFT', deadlinePassed },
         doctors: { planned, alsoVisited },
         chemistCalls: a?.chemistCalls.length ?? 0,
         followups: a?.followups ?? 0,

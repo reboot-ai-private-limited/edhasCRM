@@ -1,11 +1,12 @@
 import { useMemo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { usePlaces } from '@/hooks/use-places';
 import { Spacing } from '@/constants/theme';
 import { useCallDoctors } from '@/hooks/use-call-doctors';
 import { useTheme } from '@/hooks/use-theme';
 import { useCachedSource } from '@/offline/cache';
-import type { FieldMasterDataSnapshot, TerritorySnapshot } from '@/types/sync';
+import type { FieldMasterDataSnapshot } from '@/types/sync';
 
 import { DoctorAvatar } from './doctor-avatar';
 import { OutletPicker, type OutletOption } from './outlet-picker';
@@ -45,13 +46,12 @@ type Props = {
 export function PlanDoctorsPicker({ routeIds, toPlaceId, limitToRoutes, onlyIds, picked, onChange, disabled, readOnly, tooSoon, calledIds }: Props) {
   const theme = useTheme();
   const master = useCachedSource<FieldMasterDataSnapshot>('fieldMasterData');
-  const territory = useCachedSource<TerritorySnapshot>('territory');
   const { isManager, doctors: callDoctors, byId: callDoctorById } = useCallDoctors();
+  const { whereOf } = usePlaces();
 
   const { pickRows, options } = useMemo(() => {
     // Where the day works decides its doctors: its working place (To, or From on a day that ends back home), or for an older day its routes.
     const onDay = (d: { routeId: string; placeId?: string | undefined }) => (toPlaceId ? d.placeId === toPlaceId : routeIds.includes(d.routeId));
-    const routeName = new Map((territory.data?.routes ?? []).map((r) => [r.id, r.name]));
     const doctors = master.data?.doctors ?? [];
     const row = (id: string) => {
       const d = callDoctorById.get(id);
@@ -60,7 +60,7 @@ export function PlanDoctorsPicker({ routeIds, toPlaceId, limitToRoutes, onlyIds,
         // The team list may not have reached the phone yet, so for a manager a missing doctor isn't "no longer yours".
         name: d?.name ?? (isManager ? 'Team member’s doctor' : 'Doctor (no longer yours)'),
         photoUrl: d?.photoUrl ?? null,
-        sub: d ? [d.mrLabel, d.specialty, routeName.get(d.routeId)].filter(Boolean).join(' · ') : '',
+        sub: d ? [d.mrLabel, d.specialty, whereOf(d)].filter(Boolean).join(' · ') : '',
       };
     };
     const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
@@ -91,7 +91,7 @@ export function PlanDoctorsPicker({ routeIds, toPlaceId, limitToRoutes, onlyIds,
       .map((id) => ({ id, name: 'Team member’s doctor', photoUrl: null, sub: 'From the people you work with' }));
     const mine = readOnly ? onRoutes.filter((r) => picked.includes(r.id)) : onRoutes;
     return { options: [], pickRows: [...mine, ...others] };
-  }, [master.data, territory.data, routeIds, toPlaceId, limitToRoutes, onlyIds, picked, readOnly, isManager, callDoctors, callDoctorById, tooSoon]);
+  }, [master.data, routeIds, toPlaceId, limitToRoutes, onlyIds, picked, readOnly, isManager, callDoctors, callDoctorById, tooSoon, whereOf]);
 
   if (readOnly && pickRows.length === 0) return null;
 

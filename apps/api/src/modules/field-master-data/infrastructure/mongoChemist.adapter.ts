@@ -69,11 +69,12 @@ export class MongoChemistAdapter implements ChemistRepositoryPort {
     return docs.map(toChemist);
   }
 
-  async listActiveAmong(ids: string[], filter: { search?: string | undefined; routeId?: string | undefined; alsoIds?: string[] | undefined }, page: PageQuery): Promise<PaginatedResult<Chemist>> {
+  async listActiveAmong(ids: string[], filter: { search?: string | undefined; routeId?: string | undefined; placeId?: string | undefined; alsoIds?: string[] | undefined }, page: PageQuery): Promise<PaginatedResult<Chemist>> {
     const valid = [...new Set(ids)].filter((id) => Types.ObjectId.isValid(id));
     if (valid.length === 0) return buildPaginatedResult([], 0, page);
     const query: Record<string, unknown> = { _id: { $in: valid.map((id) => new Types.ObjectId(id)) }, status: 'active' };
     if (filter.routeId) query['routeId'] = new Types.ObjectId(filter.routeId);
+    if (filter.placeId) query['placeId'] = new Types.ObjectId(filter.placeId);
     if (filter.search) {
       const byName = { name: new RegExp(escapeRegex(filter.search), 'i') };
       const also = (filter.alsoIds ?? []).filter((id) => Types.ObjectId.isValid(id)).map((id) => new Types.ObjectId(id));

@@ -1,7 +1,9 @@
 
 import { rupeesCell, toCsv } from './csv';
 import { STATUS_TEXT, type ExpenseStatement } from './expense-months';
+import { dayWhere } from './places';
 import { workingTypeLabel } from './planning';
+import type { DayPlaces } from './team-section';
 import { slug } from './slug';
 
 /**
@@ -46,12 +48,12 @@ export const teamFileName = (what: 'expenses' | 'secondary', month: string) => `
 
 /** A person's month of Daily Plans, one row per day (oldest first), with the day's report status, for a manager's download. */
 export function dailyPlansCsv(
-  days: { date: string; plan: { status: string; workingType: string; routes: { name: string }[]; workWith: { label: string }[]; remarks: string | null } | null; doctors: { planned: { name: string }[]; alsoVisited: { name: string }[] }; report: { status: string } | null }[],
+  days: { date: string; plan: { status: string; workingType: string; routes: { name: string }[]; places?: DayPlaces | null; workWith: { label: string }[]; remarks: string | null } | null; doctors: { planned: { name: string }[]; alsoVisited: { name: string }[] }; report: { status: string } | null }[],
 ): string {
   const rows = [...days].sort((a, b) => a.date.localeCompare(b.date)).map((d) => [
     d.date,
     d.plan ? workingTypeLabel(d.plan.workingType as never) : '',
-    d.plan?.routes.map((r) => r.name).join('; ') ?? '',
+    (d.plan?.places ? dayWhere(d.plan.places) : d.plan?.routes.map((r) => r.name).join('; ')) ?? '',
     d.plan?.workWith.map((p) => p.label).join('; ') ?? '',
     d.doctors.planned.map((x) => x.name).join('; '),
     d.doctors.alsoVisited.map((x) => x.name).join('; '),
@@ -59,5 +61,5 @@ export function dailyPlansCsv(
     d.report ? d.report.status : 'No report',
     d.plan?.remarks ?? '',
   ]);
-  return toCsv(['Date', 'Working type', 'Routes', 'Works with', 'Doctors planned', 'Also visited', 'Daily plan', 'Daily report', 'Remarks'], rows);
+  return toCsv(['Date', 'Working type', 'Places', 'Works with', 'Doctors planned', 'Also visited', 'Daily plan', 'Daily report', 'Remarks'], rows);
 }

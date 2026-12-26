@@ -1,3 +1,4 @@
+import { dayWhere } from '@/lib/places';
 import { Alert } from '@/lib/alert';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -57,7 +58,8 @@ export default function AmendPlanScreen() {
     };
   }, [id, online]);
 
-  const noRoutes = plan !== null && plan.routeIds.length === 0;
+  // A day with places keeps them (a day spent at one place has no route).
+  const noRoutes = plan !== null && plan.routeIds.length === 0 && !plan.toPlaceId;
   const unchanged = plan !== null && workingType === plan.workingType && remarks.trim() === (plan.remarks ?? '').trim();
 
   async function save() {
@@ -78,7 +80,7 @@ export default function AmendPlanScreen() {
     try {
       await amendDailyPlan(
         plan.id,
-        { workingType, workWith: plan.workWith, routeIds: isFieldDay(workingType) ? plan.routeIds : [], remarks: remarks.trim() || null },
+        { workingType, workWith: plan.workWith, routeIds: isFieldDay(workingType) ? plan.routeIds : [], ...(isFieldDay(workingType) ? { fromPlaceId: plan.fromPlaceId ?? null, toPlaceId: plan.toPlaceId ?? null, workAt: plan.workAt ?? null, returnDay: plan.returnDay ?? null } : {}), remarks: remarks.trim() || null },
         reason,
       );
       Alert.alert('Plan amended', 'The employee will see the change and your reason.', [{ text: 'OK', onPress: () => router.back() }]);
@@ -99,7 +101,7 @@ export default function AmendPlanScreen() {
         <>
           <ThemedText type="smallBold">{`${who ? `${who} · ` : ''}${prettyDay(plan.planDate)}`}</ThemedText>
           <ThemedText type="small" themeColor="textSecondary">
-            {`Now: ${workingTypeLabel(plan.workingType as WorkingType)}${plan.routeIds.length ? ` · ${plan.routeIds.length} route${plan.routeIds.length === 1 ? '' : 's'}` : ''}`}
+            {`Now: ${workingTypeLabel(plan.workingType as WorkingType)}${dayWhere(plan) ? ` · ${dayWhere(plan)}` : ''}`}
           </ThemedText>
 
           <ThemedText type="smallBold">Working type</ThemedText>
@@ -116,10 +118,10 @@ export default function AmendPlanScreen() {
             />
           </FormField>
           {isFieldDay(workingType) && !noRoutes ? (
-            <ThemedText type="small" themeColor="textSecondary">Routes stay as they are.</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">The day’s places stay as they are.</ThemedText>
           ) : null}
           {!isFieldDay(workingType) && plan.routeIds.length > 0 ? (
-            <ThemedText type="small" themeColor="textSecondary">Routes are cleared for this working type.</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">The day’s places are cleared for this working type.</ThemedText>
           ) : null}
 
           <TextField

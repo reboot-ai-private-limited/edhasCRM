@@ -70,6 +70,7 @@ export class ListChemistAssignmentsUseCase {
 }
 
 export interface TeamChemistFilter extends PageQuery {
+  placeId?: string | undefined;
   search?: string | undefined;
   routeId?: string | undefined;
   userId?: string | undefined;
@@ -100,7 +101,7 @@ export class ListTeamChemistsUseCase {
     // The search finds a Chemist by its own name, or by the name or code of an MR who holds it.
     const holderHits = term ? new Set(await this.users.findUserIdsByName(term, { restrictTo: people })) : new Set<string>();
     const alsoIds = rows.filter((r) => holderHits.has(r.userId)).map((r) => r.chemistId);
-    const result = await this.chemists.listActiveAmong(ids, { ...(rest.routeId && { routeId: rest.routeId }), ...(term && { search: term, alsoIds }) }, { page, pageSize });
+    const result = await this.chemists.listActiveAmong(ids, { ...(rest.routeId && { routeId: rest.routeId }), ...(rest.placeId && { placeId: rest.placeId }), ...(term && { search: term, alsoIds }) }, { page, pageSize });
     const forThese = await this.assignments.listActiveForChemists(result.items.map((c) => c.id));
     const summaries = new Map((await this.users.getUserSummaries([...new Set(forThese.map((a) => a.userId))])).map((u) => [u.id, u]));
     const holders = (chemistId: string) =>

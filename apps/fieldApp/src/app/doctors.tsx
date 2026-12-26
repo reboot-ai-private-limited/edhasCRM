@@ -2,6 +2,8 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 
+import { PlaceFilter } from '@/components/place-filter';
+import { usePlaces } from '@/hooks/use-places';
 import { ChoiceChips } from '@/components/choice-chips';
 import { DoctorAvatar } from '@/components/doctor-avatar';
 import { NumberedRow } from '@/components/numbered-row';
@@ -59,6 +61,8 @@ function MyDoctorsScreen() {
   const { records } = useRecords(['NEW_DOCTOR']);
   const added = useCachedFetch<AddedDoctor[]>('doctors-added', listAddedDoctors, records.filter((r) => r.status === 'SYNCED').length);
   const [search, setSearch] = useState('');
+  const [atPlace, setAtPlace] = useState('');
+  const { places, placeIdOf } = usePlaces();
   const term = useDebounced(search.trim().toLowerCase(), 300);
   // "Not called this month" (2026-11-28, moved here from the DCR report): the server's list of your doctors with no call on a sent report.
   const [filter, setFilter] = useState<'all' | 'notCalled'>('all');
@@ -149,6 +153,7 @@ function MyDoctorsScreen() {
     });
   }
   for (const d of master.data?.doctors ?? []) {
+    if (atPlace && placeIdOf(d) !== atPlace) continue;
     if (!matches(term, d.name, d.clinicName, d.specialty, d.phone)) continue;
     if (filter === 'notCalled' && !notCalled.has(d.id)) continue;
     rows.push({
@@ -195,6 +200,7 @@ function MyDoctorsScreen() {
         {canAdd ? <PrimaryButton label="+ Add doctor" style={styles.newButton} onPress={() => router.push({ pathname: '/add-doctor', params: { new: '1' } })} /> : null}
       </View>
 
+      <PlaceFilter places={places.filter((p) => (master.data?.doctors ?? []).some((x) => placeIdOf(x) === p.id))} value={atPlace} onChange={setAtPlace} />
       <TextField label="Search by name, clinic, speciality or phone" value={search} onChangeText={setSearch} autoCapitalize="none" autoCorrect={false} />
       <ChoiceChips
         options={[

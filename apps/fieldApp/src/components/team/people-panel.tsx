@@ -71,12 +71,18 @@ function Tile({ label, value, accent, active, onPress }: { label: string; value:
   );
 }
 
+/** Where they work that day; an older plan names its routes. */
+const placeWorked = (plan: NonNullable<BoardRow['plan']>) =>
+  plan.places
+    ? `${plan.places.workAt === 'FROM' ? plan.places.fromPlaceName : plan.places.toPlaceName}${plan.places.returnDay ? ' · return day' : ''}`
+    : plan.routes.map((r) => r.name).join(', ') || 'No place';
+
 /** The day in one grey line: where, with whom, calls, the report. */
 function dayLine(row: BoardRow): string {
   if (row.onLeave) return 'On leave';
   const plan = row.plan;
   const field = plan ? !['MEETING', 'CONFERENCE', 'STRIKE'].includes(plan.workingType) : false;
-  const where = plan ? (field ? plan.routes.map((r) => r.name.split(' to ').pop() ?? r.name).join(', ') || 'No place' : plan.workingType.replace(/_/g, ' ').toLowerCase()) : 'No plan';
+  const where = plan ? (field ? placeWorked(plan) : plan.workingType.replace(/_/g, ' ').toLowerCase()) : 'No plan';
   const calls = callsOf(row);
   return [
     where,

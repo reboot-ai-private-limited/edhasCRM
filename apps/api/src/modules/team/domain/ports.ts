@@ -67,6 +67,10 @@ export interface TeamPlanningPort {
     userId: string,
     planDate: string,
   ): Promise<{
+    fromPlaceId?: string | null;
+    toPlaceId?: string | null;
+    workAt?: 'FROM' | 'TO' | null;
+    returnDay?: boolean | null;
     status: string;
     workingType: string;
     routeIds: string[];
