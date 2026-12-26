@@ -56,6 +56,8 @@ const SCOPED = [
   '/api/sales/secondary-report',
   '/api/sales/doctor-sales',
   '/api/sales/doctor-sales/team',
+  '/api/sales/doctor-sales/impact',
+  '/api/sales/doctor-sales/sheet',
   '/api/sales/secondary-rollup',
   '/api/sales/secondary-stock',
   '/api/sales/stock-counts/impact',
