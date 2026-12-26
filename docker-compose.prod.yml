@@ -44,7 +44,9 @@ services:
     depends_on: [api]
     restart: unless-stopped
     healthcheck:
-      test: ['CMD', 'wget', '-qO-', 'http://localhost:3001/login']
+      # 127.0.0.1, not localhost: busybox wget resolves localhost to ::1 first, and the Next
+      # standalone server listens on IPv4 only (HOSTNAME=0.0.0.0), so the check was refused.
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:3001/login']
       interval: 15s
       timeout: 5s
       retries: 5
