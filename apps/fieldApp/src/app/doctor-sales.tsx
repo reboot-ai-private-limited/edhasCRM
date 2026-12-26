@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Keyboard, KeyboardAvoidingView, Modal, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
 import { DoctorSalesCard, spentText } from '@/components/doctor-sales-card';
-import { DoctorSalesEditor } from '@/components/doctor-sales-editor';
+import { SheetEditor } from '@/components/sheet-editor';
 import { DoctorSalesGrid, type GridCell, type GridDoctor, type GridItem, type GridProduct } from '@/components/doctor-sales-grid';
 import { FyBanner } from '@/components/fy-banner';
 import { MonthStepper } from '@/components/month-stepper';
@@ -244,7 +244,7 @@ function Entry() {
   const footer = data ? (
     <View style={styles.stack}>
       {selected && cellDoctor && cellProduct && !readOnly ? (
-        <DoctorSalesEditor doctor={cellDoctor.name} product={cellProduct.name} value={draft[selected.doctorId]?.[selected.productId] ?? ''} amountPaise={amounts[selected.doctorId] ?? 0} onChange={(text) => onUnits(selected.doctorId, selected.productId, text)} onMove={move} onDone={() => { setSelected(null); Keyboard.dismiss(); }} />
+        <SheetEditor title={`${cellProduct.name} · ${cellDoctor.name}`} subtitle={`Doctor total ${formatRupees(amounts[selected.doctorId] ?? 0)}`} value={draft[selected.doctorId]?.[selected.productId] ?? ''} onChange={(text) => onUnits(selected.doctorId, selected.productId, text)} onMove={move} onDone={() => { setSelected(null); Keyboard.dismiss(); }} />
       ) : null}
       <ThemedText type="small" themeColor={dirty ? 'warning' : 'textSecondary'}>{`${formatRupees(total.paise)} · ${total.units} units · ${total.doctors} doctor${total.doctors === 1 ? '' : 's'}${dirty ? ' · unsaved' : ''}${!readOnly && needsFile ? ' · attach proof to submit' : ''}`}</ThemedText>
       <View style={styles.footer}>

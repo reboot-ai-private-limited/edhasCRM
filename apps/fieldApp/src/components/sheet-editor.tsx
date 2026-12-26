@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Spacing } from '@/constants/theme';
@@ -12,11 +12,17 @@ import { ThemedText } from './themed-text';
  */
 export function SheetEditor({ title, subtitle, value, onChange, onMove, onDone }: { title: string; subtitle: string; value: string; onChange: (text: string) => void; onMove: (step: -1 | 1) => void; onDone: () => void }) {
   const theme = useTheme();
-  // Moving to another cell selects its number, so typing replaces it.
+  const input = useRef<TextInput>(null);
+  // Moving to another cell selects its number, so typing replaces it. Only then: the selection is never held, so a second digit adds to the first.
   const key = `${title}|${subtitle}`;
-  const [at, setAt] = useState<{ key: string; selection: { start: number; end: number } | undefined }>({ key, selection: { start: 0, end: value.length } });
-  if (at.key !== key) setAt({ key, selection: { start: 0, end: value.length } });
-  const selection = at.key === key ? at.selection : { start: 0, end: value.length };
+  const length = useRef(value.length);
+  useEffect(() => {
+    length.current = value.length;
+  });
+  useEffect(() => {
+    const timer = setTimeout(() => input.current?.setSelection(0, length.current), 40);
+    return () => clearTimeout(timer);
+  }, [key]);
   return (
     <View style={[styles.bar, { borderColor: theme.border, backgroundColor: theme.backgroundElement }]}>
       <View style={styles.label}>
@@ -28,12 +34,11 @@ export function SheetEditor({ title, subtitle, value, onChange, onMove, onDone }
       </Pressable>
       <TextInput
         accessibilityLabel="Units"
+        ref={input}
         autoFocus
         keyboardType="number-pad"
         maxLength={6}
         value={value}
-        selection={selection}
-        onSelectionChange={() => at.selection && setAt({ key, selection: undefined })}
         onChangeText={(t) => onChange(t.replace(/[^0-9]/g, ''))}
         style={[styles.input, { color: theme.text, borderColor: theme.primary, backgroundColor: theme.background }]}
       />
