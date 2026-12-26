@@ -133,7 +133,26 @@ export function buildContainers(): AppContainers {
   );
 
   // Tier 4 — Sales & Orders: monthly stock counts at Chemists and Distributors (Field Master Data), who may see whose (Identity), the daily push (Sync).
-  const sales = buildSalesContainer(identity.contract, fieldMasterData.contract, sync.contract, approval.contract, config.contract, { hasUsable: async (userId, kind, month) => (await lateGrants.contract.gate.findUsable(userId, kind, month)) !== null });
+  const sales = buildSalesContainer(identity.contract, fieldMasterData.contract, sync.contract, approval.contract, config.contract, { hasUsable: async (userId, kind, month) => (await lateGrants.contract.gate.findUsable(userId, kind, month)) !== null }, {
+    doctors: {
+      describe: async (doctorId) => {
+        const d = await fieldMasterData.contract.getDoctor(doctorId);
+        const area = d?.placeId ? ((await territory.contract.getPlace(d.placeId))?.name ?? '') : '';
+        return { name: d?.name ?? '(removed)', specialty: d?.specialty ?? '', clinicName: d?.clinicName ?? null, area };
+      },
+      isMine: (userId, doctorId) => fieldMasterData.contract.isAssignedToDoctor(userId, doctorId),
+    },
+    // Approved services count in the month they were asked for, accepted gifts in the month they were allotted.
+    costs: {
+      list: async (doctorIds) => {
+        const timeZone = (await config.contract.get('BUSINESS_TIMEZONE')) || 'Asia/Kolkata';
+        const monthOf = (at: Date) => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit' }).format(at);
+        const services = (await fieldActivity.contract.listServicesForDoctors(doctorIds)).filter((s) => s.status === 'APPROVED').map((s) => ({ doctorId: s.doctorId, month: monthOf(s.createdAt), servicesPaise: s.amountPaise, giftsPaise: 0 }));
+        const gifts = (await fieldActivity.contract.listGiftsForDoctors(doctorIds)).filter((g) => g.status === 'PENDING' || g.status === 'DONE').map((g) => ({ doctorId: g.doctorId, month: monthOf(g.allocatedAt), servicesPaise: 0, giftsPaise: g.amountPaise }));
+        return [...services, ...gifts];
+      },
+    },
+  });
 
   // Tier 5 — Attendance: each day of a field employee's month as holiday, off, leave, strike, present or absent. Reads Identity, HR, Planning, Field Activity and Config; owns no data.
   fieldActivity.bindDayOrders((userId, date) => sales.contract.listOrders({ userId, from: date, to: date, limit: 200 }));

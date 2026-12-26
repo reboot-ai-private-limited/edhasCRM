@@ -24,8 +24,8 @@ export async function assertMayAct(users: UserDirectoryPort, actor: Actor, userI
  * The month must have started, its financial year be open, and (for anyone but Admin) its stock deadline not have passed unless Admin reopened
  * it. The one window every entry of a month's secondary obeys: the figures and their files.
  */
-export async function assertMonthOpenForEntry(deps: { clock: SalesClock; stock: MonthlyStockRepositoryPort; config: ConfigReader; late?: SalesLateGate | undefined }, actor: Actor, month: string, subjectUserId: string): Promise<void> {
-  const window = monthWindow(month, deps.clock.now(), await deps.clock.deadlineDay(), await deps.clock.timeZone(), await deps.clock.dayStart());
+export async function assertMonthOpenForEntry(deps: { clock: SalesClock; stock: MonthlyStockRepositoryPort; config: ConfigReader; late?: SalesLateGate | undefined }, actor: Actor, month: string, subjectUserId: string, deadlineDay?: number): Promise<void> {
+  const window = monthWindow(month, deps.clock.now(), deadlineDay ?? (await deps.clock.deadlineDay()), await deps.clock.timeZone(), await deps.clock.dayStart());
   if (window === 'FUTURE') throw new StockRefusal(STOCK_CODES.monthNotStarted, `${month} has not started yet.`);
   if (window === 'CLOSED' && actor.role !== 'ADMIN' && !(await deps.stock.isUnlocked(month)) && !(await deps.late?.hasUsable(subjectUserId, 'SECONDARY_SALES', month))) {
     throw new StockRefusal(STOCK_CODES.monthClosed, `The deadline for ${month} has passed. Ask an Admin to reopen it.`);

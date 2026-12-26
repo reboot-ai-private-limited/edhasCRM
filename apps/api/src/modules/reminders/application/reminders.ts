@@ -434,6 +434,7 @@ const DIGEST_ORDER: Array<[string, string, string]> = [
   ['LEAVE', 'leave request', 'leave requests'],
   ['DCR', 'daily report', 'daily reports'],
   ['SECONDARY_SALES', 'secondary-sales month', 'secondary-sales months'],
+  ['DOCTOR_SALES', 'doctor-sales month', 'doctor-sales months'],
   ['NEW_DOCTOR', 'new doctor', 'new doctors'],
   ['NEW_CHEMIST', 'new chemist', 'new chemists'],
   ['DOCTOR_SERVICE', 'doctor service', 'doctor services'],

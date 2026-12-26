@@ -180,6 +180,8 @@ GET    /api/sales/distributor-payments/balances  ACCOUNTANT,ADMIN
 GET    /api/sales/distributor-payments/outstanding  ACCOUNTANT,ADMIN
 GET    /api/sales/distributor-payments/totals  ACCOUNTANT,ADMIN
 GET    /api/sales/distributor-statement  ACCOUNTANT,ADMIN
+GET    /api/sales/doctor-sales  ADMIN,FIELD
+GET    /api/sales/doctor-sales/team  ADMIN,FIELD
 GET    /api/sales/invoices  ACCOUNTANT,ADMIN
 GET    /api/sales/invoices/:id  ACCOUNTANT,ADMIN
 GET    /api/sales/monthly-stock  ADMIN,FIELD
@@ -251,6 +253,7 @@ PATCH  /api/marketing/targets/:id  ADMIN,HR
 PATCH  /api/marketing/visuals/:id  ADMIN
 PATCH  /api/planning/daily/:id/amend  ADMIN,FIELD,HR
 PATCH  /api/planning/monthly/:id/amend  ADMIN,FIELD,HR
+PATCH  /api/sales/doctor-sales  ADMIN,FIELD
 PATCH  /api/sales/orders/:id  ACCOUNTANT,ADMIN
 PATCH  /api/sales/orders/:id/invoice-number  ACCOUNTANT,ADMIN
 PATCH  /api/sales/secondary-stock  ADMIN,FIELD
@@ -370,6 +373,9 @@ POST   /api/planning/monthly/:id/submit  FIELD
 POST   /api/sales/distributor-payments  ACCOUNTANT,ADMIN
 POST   /api/sales/distributor-payments/:id/cancel  ACCOUNTANT,ADMIN
 POST   /api/sales/distributor-statement  ADMIN
+POST   /api/sales/doctor-sales  FIELD
+POST   /api/sales/doctor-sales/submit  FIELD
+POST   /api/sales/doctor-sales/team/submit  FIELD
 POST   /api/sales/employee-secondary/attachments  ADMIN,FIELD
 POST   /api/sales/monthly-stock  ADMIN,FIELD
 POST   /api/sales/monthly-stock/unlock  ADMIN

@@ -14,11 +14,12 @@ import type { CancelPaymentUseCase, DistributorBalancesUseCase, ListPaymentsUseC
 import type { ReadSecondaryReportUseCase } from '../application/usecases/secondaryReport.usecase.js';
 import type { ReadSecondaryRollupUseCase, SubmitSecondaryRollupUseCase } from '../application/usecases/secondaryRollup.usecase.js';
 import type { EditSecondaryStockUseCase, ReadSecondaryStockUseCase, SaveSecondaryStockUseCase, SubmitSecondaryStockUseCase } from '../application/usecases/secondaryStock.usecase.js';
+import type { EditDoctorSalesUseCase, ReadDoctorSalesUseCase, ReadDoctorTeamUseCase, SaveDoctorSalesUseCase, SubmitDoctorSalesUseCase, SubmitDoctorTeamUseCase } from '../application/usecases/doctorSales.usecase.js';
 import type { DeleteSecondaryMonthUseCase } from '../application/usecases/deleteSecondaryMonth.usecase.js';
 import type { AddSecondaryAttachmentUseCase, RemoveSecondaryAttachmentUseCase } from '../application/usecases/secondaryAttachments.usecase.js';
 import type { ReadStatementUseCase, SaveStatementUseCase } from '../application/usecases/stockStatement.usecase.js';
 import type { UnlockMonthUseCase } from '../application/usecases/unlockMonth.usecase.js';
-import type { secondaryReportQuerySchema, editSecondaryStockBodySchema, saveSecondaryStockBodySchema, submitStockCountsBodySchema, stockCountsQuerySchema, secondaryAttachmentBodySchema, cancelPaymentBodySchema, listMonthlyStockQuerySchema, listPaymentsQuerySchema, paymentTotalsQuerySchema, recordPaymentBodySchema, saveStatementBodySchema, statementQuerySchema, listOrdersQuerySchema, missingQuerySchema, monthlyStockBodySchema, placeOrderBodySchema, placeOrderForBodySchema, editOrderBodySchema, completeOrderBodySchema, listInvoicesQuerySchema, setInvoiceNumberBodySchema, unlockBodySchema } from './sales.schemas.js';
+import type { secondaryReportQuerySchema, editSecondaryStockBodySchema, saveSecondaryStockBodySchema, submitStockCountsBodySchema, stockCountsQuerySchema, secondaryAttachmentBodySchema, saveDoctorSalesBodySchema, editDoctorSalesBodySchema, cancelPaymentBodySchema, listMonthlyStockQuerySchema, listPaymentsQuerySchema, paymentTotalsQuerySchema, recordPaymentBodySchema, saveStatementBodySchema, statementQuerySchema, listOrdersQuerySchema, missingQuerySchema, monthlyStockBodySchema, placeOrderBodySchema, placeOrderForBodySchema, editOrderBodySchema, completeOrderBodySchema, listInvoicesQuerySchema, setInvoiceNumberBodySchema, unlockBodySchema } from './sales.schemas.js';
 
 function actorOf(req: Request): Actor {
   if (!req.user) throw AppError.unauthenticated();
@@ -39,7 +40,7 @@ async function refusing<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
-export type SalesHandlers = Record<'recordStock' | 'listStock' | 'unlockMonth' | 'missingStock' | 'placeOrder' | 'placeOrderFor' | 'editOrder' | 'listOrders' | 'getOrder' | 'completeOrder' | 'setInvoiceNumber' | 'listInvoices' | 'getInvoice' | 'cancelOrder' | 'recordPayment' | 'listPayments' | 'paymentTotals' | 'distributorBalances' | 'distributorOutstanding' | 'cancelPayment' | 'readStatement' | 'saveStatement' | 'addSecondaryAttachment' | 'removeSecondaryAttachment' | 'secondaryReport' | 'saveSecondaryStock' | 'editSecondaryStock' | 'submitSecondaryRollup' | 'readSecondaryRollup' | 'submitSecondaryStock' | 'readSecondaryStock' | 'stockCountsImpact' | 'deleteStockCounts', RequestHandler>;
+export type SalesHandlers = Record<'recordStock' | 'listStock' | 'unlockMonth' | 'missingStock' | 'placeOrder' | 'placeOrderFor' | 'editOrder' | 'listOrders' | 'getOrder' | 'completeOrder' | 'setInvoiceNumber' | 'listInvoices' | 'getInvoice' | 'cancelOrder' | 'recordPayment' | 'listPayments' | 'paymentTotals' | 'distributorBalances' | 'distributorOutstanding' | 'cancelPayment' | 'readStatement' | 'saveStatement' | 'addSecondaryAttachment' | 'removeSecondaryAttachment' | 'secondaryReport' | 'saveSecondaryStock' | 'editSecondaryStock' | 'submitSecondaryRollup' | 'readSecondaryRollup' | 'submitSecondaryStock' | 'readSecondaryStock' | 'stockCountsImpact' | 'deleteStockCounts' | 'readDoctorSales' | 'saveDoctorSales' | 'editDoctorSales' | 'submitDoctorSales' | 'readDoctorTeam' | 'submitDoctorTeam', RequestHandler>;
 
 export function makeSalesControllers(u: {
   record: RecordMonthlyStockUseCase;
@@ -72,6 +73,12 @@ export function makeSalesControllers(u: {
   submitSecondaryStock: SubmitSecondaryStockUseCase;
   readSecondaryStock: ReadSecondaryStockUseCase;
   deleteStockCounts: DeleteSecondaryMonthUseCase;
+  readDoctorSales: ReadDoctorSalesUseCase;
+  saveDoctorSales: SaveDoctorSalesUseCase;
+  editDoctorSales: EditDoctorSalesUseCase;
+  submitDoctorSales: SubmitDoctorSalesUseCase;
+  readDoctorTeam: ReadDoctorTeamUseCase;
+  submitDoctorTeam: SubmitDoctorTeamUseCase;
 }): SalesHandlers {
   return {
     recordStock: asyncHandler(async (req, res) => {
@@ -151,11 +158,29 @@ export function makeSalesControllers(u: {
     deleteStockCounts: asyncHandler(async (req, res) =>
       sendSuccess(req, res, await refusing(() => u.deleteStockCounts.execute(actorOf(req), req.query as unknown as z.output<typeof stockCountsQuerySchema>)), 'The month\'s distributor counts were deleted.', 200),
     ),
+    readDoctorSales: asyncHandler(async (req, res) =>
+      sendSuccess(req, res, await refusing(() => u.readDoctorSales.execute(actorOf(req), req.query as unknown as z.output<typeof stockCountsQuerySchema>)), 'The month\'s doctor-wise sales.', 200),
+    ),
+    saveDoctorSales: asyncHandler(async (req, res) =>
+      sendSuccess(req, res, await refusing(() => u.saveDoctorSales.execute(actorOf(req), req.body as z.output<typeof saveDoctorSalesBodySchema>)), 'Saved as a draft.', 200),
+    ),
+    editDoctorSales: asyncHandler(async (req, res) =>
+      sendSuccess(req, res, await refusing(() => u.editDoctorSales.execute(actorOf(req), req.body as z.output<typeof editDoctorSalesBodySchema>)), 'The figures were corrected.', 200),
+    ),
+    submitDoctorSales: asyncHandler(async (req, res) =>
+      sendSuccess(req, res, await refusing(() => u.submitDoctorSales.execute(actorOf(req), (req.body as z.output<typeof submitStockCountsBodySchema>).month)), 'The month was sent.', 200),
+    ),
+    readDoctorTeam: asyncHandler(async (req, res) =>
+      sendSuccess(req, res, await refusing(() => u.readDoctorTeam.execute(actorOf(req), req.query as unknown as z.output<typeof stockCountsQuerySchema>)), 'The team\'s doctor-wise sales.', 200),
+    ),
+    submitDoctorTeam: asyncHandler(async (req, res) =>
+      sendSuccess(req, res, await refusing(() => u.submitDoctorTeam.execute(actorOf(req), (req.body as z.output<typeof submitStockCountsBodySchema>).month)), 'The team report was sent.', 200),
+    ),
     addSecondaryAttachment: asyncHandler(async (req, res) => {
       if (!req.file) throw AppError.badRequest('A file is required.', { field: 'file' });
       const body = req.body as z.output<typeof secondaryAttachmentBodySchema>;
       const actor = actorOf(req);
-      const file = await refusing(() => u.addSecondaryAttachment.execute(actor, { userId: body.userId ?? actor.id, month: body.month, file: { buffer: req.file!.buffer, name: req.file!.originalname } }));
+      const file = await refusing(() => u.addSecondaryAttachment.execute(actor, { userId: body.userId ?? actor.id, month: body.month, scope: body.scope, file: { buffer: req.file!.buffer, name: req.file!.originalname } }));
       return sendSuccess(req, res, file, 'The file was attached.', 201);
     }),
     removeSecondaryAttachment: asyncHandler(async (req, res) => {

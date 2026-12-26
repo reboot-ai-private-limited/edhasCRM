@@ -29,6 +29,7 @@ export const APPROVAL_KIND_ROUTING: Readonly<Record<string, ApprovalKindRouting>
   MONTHLY_PLAN: { label: 'Monthly plan', managerOnly: 'always', chain: 'Not offered yet: the employee cannot log days until the top manager approves.', autoApprove: true },
   EXPENSE_MONTH: { label: 'Monthly expenses', managerOnly: 'always', chain: 'Not offered yet: the approval deadline is only checked at the top.', autoApprove: true },
   SECONDARY_SALES: { label: 'Secondary sales', managerOnly: 'always', chain: 'A manager’s team report needs the MR reports approved first.', autoApprove: 'A manager’s team report is built from approved MR reports.' },
+  DOCTOR_SALES: { label: 'Doctor-wise sales', managerOnly: 'always', chain: 'A manager’s team total is built from approved MR reports.', autoApprove: true },
   LEAVE: { label: 'Leave', managerOnly: 'optional', chain: 'HR still gives the final approval, which a chain does not have yet.', autoApprove: 'Leave balances and payroll depend on a real decision.' },
   NEW_DOCTOR: { label: 'New doctor', managerOnly: 'always', chain: true, autoApprove: true },
   NEW_CHEMIST: { label: 'New chemist', managerOnly: 'always', chain: true, autoApprove: true },

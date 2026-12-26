@@ -27,7 +27,16 @@ export class SalesClock {
   }
 
   deadlineDay(): Promise<number> {
-    return readConfig(this.config, 'MONTHLY_STOCK_DEADLINE_DAY', (v) => {
+    return this.dayOfMonth('MONTHLY_STOCK_DEADLINE_DAY');
+  }
+
+  /** Doctor-wise sales have their own day (2026-12-08). */
+  doctorSalesDeadlineDay(): Promise<number> {
+    return this.dayOfMonth('DOCTOR_SALES_DEADLINE_DAY');
+  }
+
+  private dayOfMonth(key: string): Promise<number> {
+    return readConfig(this.config, key, (v) => {
       const n = Number(v);
       if (!/^\d+$/.test(v) || n < 1 || n > 28) throw new RangeError(`Not a whole number from 1 to 28: ${v}`);
       return n;

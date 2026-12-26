@@ -3348,3 +3348,11 @@ Someone already over the limit keeps everyone; they only can't take more. The em
 
 - Doctor services and gifts return `doctorPlace` and show it on the phone, web admin, approval rows and the Excel (last column "Area").
 - A salary slip saves as `salary-slip-<name>-<month>-<year>.pdf` on phone and web (the web through the page title).
+
+## 2026-12-08: doctor-wise sales
+
+- An MR records, per month, units per product sold through each of their doctors; value is units × PTS, frozen when sent. Proof file required.
+- Approved by the MR's manager; a manager sends a team report (the sum of approved MR reports) to their own manager. `DOCTOR_SALES_APPROVAL_REQUIRED` off approves at once.
+- Due by `DOCTOR_SALES_DEADLINE_DAY` (default 7) of the next month; a secondary-sales late permission opens it too.
+- Cost beside sales: approved doctor services (month asked) + accepted gifts (month allotted).
+- Does not count toward targets or achievement.

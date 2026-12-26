@@ -41,13 +41,13 @@ describe('ListConfigUseCase', () => {
   it('offers every approval in each approval list, in the Approvals screen’s order, and says why one cannot be chosen', async () => {
     const list = await build(seeded()).execute('ADMIN');
     const choices = (key: string) => list.find((s) => s.key === key)?.choices ?? [];
-    const kinds = ['DAILY_PLAN', 'DCR', 'MONTHLY_PLAN', 'EXPENSE_MONTH', 'SECONDARY_SALES', 'LEAVE', 'NEW_DOCTOR', 'NEW_CHEMIST', 'DOCTOR_SERVICE'];
+    const kinds = ['DAILY_PLAN', 'DCR', 'MONTHLY_PLAN', 'EXPENSE_MONTH', 'SECONDARY_SALES', 'DOCTOR_SALES', 'LEAVE', 'NEW_DOCTOR', 'NEW_CHEMIST', 'DOCTOR_SERVICE'];
     for (const key of ['APPROVAL_MANAGER_ONLY_KINDS', 'APPROVAL_FULL_CHAIN_KINDS', 'APPROVAL_AUTO_APPROVE_KINDS']) expect(choices(key).map((c) => c.value), key).toEqual(kinds);
     const open = (key: string) => choices(key).filter((c) => c.disabledReason === undefined).map((c) => c.value);
     // Only the approvals with a final HR/Admin stage can be told to end at the manager.
     expect(open('APPROVAL_MANAGER_ONLY_KINDS')).toEqual(['DCR', 'LEAVE']);
     expect(open('APPROVAL_FULL_CHAIN_KINDS')).toEqual(['NEW_DOCTOR', 'NEW_CHEMIST', 'DOCTOR_SERVICE']);
-    expect(open('APPROVAL_AUTO_APPROVE_KINDS')).toEqual(['DAILY_PLAN', 'DCR', 'MONTHLY_PLAN', 'EXPENSE_MONTH', 'NEW_DOCTOR', 'NEW_CHEMIST', 'DOCTOR_SERVICE']);
+    expect(open('APPROVAL_AUTO_APPROVE_KINDS')).toEqual(['DAILY_PLAN', 'DCR', 'MONTHLY_PLAN', 'EXPENSE_MONTH', 'DOCTOR_SALES', 'NEW_DOCTOR', 'NEW_CHEMIST', 'DOCTOR_SERVICE']);
     expect(choices('APPROVAL_FULL_CHAIN_KINDS').find((c) => c.value === 'LEAVE')).toMatchObject({ label: 'Leave', disabledReason: expect.stringMatching(/final approval/) });
     expect(list.filter((s) => s.type !== 'KIND_LIST').every((s) => s.choices === null)).toBe(true);
   });

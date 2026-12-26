@@ -13,6 +13,7 @@ const KINDS: Record<string, { label: string; route: string }> = {
   DCR: { label: 'daily report', route: '/dcr' },
   EXPENSE_MONTH: { label: 'monthly expenses', route: '/expenses' },
   SECONDARY_SALES: { label: 'secondary sales', route: '/secondary' },
+  DOCTOR_SALES: { label: 'doctor-wise sales', route: '/doctor-sales' },
   NEW_DOCTOR: { label: 'new doctor', route: '/doctors' },
   NEW_CHEMIST: { label: 'new chemist', route: '/chemists' },
   DOCTOR_SERVICE: { label: 'doctor service', route: '/services' },

@@ -1,0 +1,83 @@
+/** Doctor-wise sales (2026-12-08): units an MR sold through each of their doctors in a month, valued at PTS, beside what was spent on that doctor. */
+export type DoctorSalesStatus = 'DRAFT' | 'PENDING' | 'APPROVED' | 'REJECTED';
+
+/** What was spent on a doctor: approved services and accepted gifts. */
+export interface DoctorCostDto {
+  servicesPaise: number;
+  giftsPaise: number;
+  costPaise: number;
+}
+
+export interface DoctorSalesLineDto {
+  product: { id: string; name: string; sku: string };
+  qty: number;
+  /** Frozen when the month is sent; the current PTS while it is a draft; `null` for a product with none. */
+  ptsPaise: number | null;
+  amountPaise: number;
+  managerEdit: { by: { id: string; name: string }; at: string; reason: string; originalQty: number } | null;
+}
+
+export interface DoctorSalesDoctorDto {
+  doctorId: string;
+  name: string;
+  specialty: string;
+  clinicName: string | null;
+  area: string;
+  qty: number;
+  amountPaise: number;
+  /** This month's cost, and sales and cost from the start of the financial year up to this month. */
+  cost: DoctorCostDto;
+  year: DoctorCostDto & { amountPaise: number };
+  lines: DoctorSalesLineDto[];
+}
+
+export interface DoctorSalesTotalsDto extends DoctorCostDto {
+  qty: number;
+  amountPaise: number;
+}
+
+export interface DoctorSalesAttachmentDto {
+  id: string;
+  url: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+}
+
+/** One MR's month. */
+export interface DoctorSalesMonthDto {
+  userId: string;
+  month: string;
+  status: 'NOT_ENTERED' | DoctorSalesStatus;
+  /** The last day it can be sent (`YYYY-MM-DD`). */
+  dueDate: string;
+  doctors: DoctorSalesDoctorDto[];
+  totals: DoctorSalesTotalsDto;
+  attachments: DoctorSalesAttachmentDto[];
+}
+
+export interface DoctorSalesSourceDto {
+  mrUserId: string;
+  name: string;
+  employeeCode: string;
+  status: string;
+  qty: number;
+  amountPaise: number;
+}
+
+/** A manager's month: the approved reports of the MRs below, added up by doctor and product. */
+export interface DoctorSalesTeamDto {
+  userId: string;
+  month: string;
+  status: 'NOT_SUBMITTED' | DoctorSalesStatus;
+  dueDate: string;
+  mrCount: number;
+  approvedMrCount: number;
+  /** An MR report changed after this was sent. */
+  outOfDate: boolean;
+  canSubmit: boolean;
+  requestId: string | null;
+  doctors: DoctorSalesDoctorDto[];
+  totals: DoctorSalesTotalsDto;
+  sources: DoctorSalesSourceDto[];
+}

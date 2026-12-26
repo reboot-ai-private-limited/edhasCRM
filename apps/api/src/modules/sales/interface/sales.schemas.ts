@@ -181,4 +181,12 @@ export const submitStockCountsBodySchema = z.object({ month: monthSchema });
 /** Whose month of distributor counts, and which month (the caller's own when `userId` is left out is not allowed: say whose). */
 export const stockCountsQuerySchema = z.object({ userId: objectIdSchema, month: monthSchema });
 /** The text fields sent beside the file (multipart): the month, and whose it is (the caller's own when left out). */
-export const secondaryAttachmentBodySchema = z.object({ month: monthSchema, userId: objectIdSchema.optional() });
+export const secondaryAttachmentBodySchema = z.object({ month: monthSchema, userId: objectIdSchema.optional(), scope: z.enum(['DOCTOR']).optional() });
+
+/** Doctor-wise sales: units per doctor and product. */
+const doctorSaleLines = z
+  .array(z.object({ doctorId: objectIdSchema, productId: objectIdSchema, qty: qtySchemaWhole }))
+  .max(5000)
+  .refine((ls) => new Set(ls.map((l) => `${l.doctorId}|${l.productId}`)).size === ls.length, { message: 'A doctor and product appear twice.' });
+export const saveDoctorSalesBodySchema = z.object({ month: monthSchema, lines: doctorSaleLines });
+export const editDoctorSalesBodySchema = z.object({ userId: objectIdSchema, month: monthSchema, reason: z.string().trim().min(3).max(300), lines: doctorSaleLines });
