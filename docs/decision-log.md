@@ -3356,3 +3356,4 @@ Someone already over the limit keeps everyone; they only can't take more. The em
 - Due by `DOCTOR_SALES_DEADLINE_DAY` (default 7) of the next month; a secondary-sales late permission opens it too.
 - Cost beside sales: approved doctor services (month asked) + accepted gifts (month allotted).
 - Does not count toward targets or achievement.
+- 2026-12-08: `DOCTOR_SALES_PROOF_REQUIRED` (default on) says whether a proof file is needed to send doctor-wise sales.

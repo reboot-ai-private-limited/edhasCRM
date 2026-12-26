@@ -175,6 +175,7 @@ export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
   integer('MONTHLY_STOCK_DEADLINE_DAY', 'SALES', 'Monthly stock deadline day', 'Day of the next month by which a month’s opening and closing stock counts must be entered (5 = the 5th of the following month).', 5, 1, 28),
 
   integer('DOCTOR_SALES_DEADLINE_DAY', 'SALES', 'Doctor-wise sales deadline day', 'Day of the next month by which a month’s doctor-wise sales must be sent (7 = the 7th of the following month).', 7, 1, 28),
+  toggle('DOCTOR_SALES_PROOF_REQUIRED', 'SALES', 'Doctor-wise sales need a proof file', 'Whether an MR must attach at least one photo or PDF before sending doctor-wise sales. Off: files can still be attached.', true),
   toggle('LATE_STOCK_GRANT_BY_MANAGER', 'SALES', 'Managers can allow late stock and secondary', 'Whether a manager (not just Admin) may let someone in their team enter a month’s stock counts or secondary sales (and their files) after the deadline.', false),
   integer('LATE_STOCK_GRANT_VALID_HOURS', 'SALES', 'Late stock/secondary exception lasts', 'Hours a late stock or secondary exception stays usable after it is granted.', 72, 1, 744, 'hours'),
   integer('LATE_STOCK_GRANT_MAX_HOURS', 'SALES', 'Longest late stock/secondary exception', 'The furthest ahead (in hours from now) an Admin or manager can set the end of a late stock or secondary exception.', 336, 1, 8760, 'hours'),

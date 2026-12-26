@@ -108,7 +108,7 @@ function Entry() {
     await saveDoctorSales(month, doctorIds.flatMap((doctorId) => Object.entries(draft[doctorId]!).map(([productId, q]) => ({ doctorId, productId, qty: Number(q || 0) }))));
     setEdit(null);
   };
-  const needsFile = !data || data.attachments.length < 1;
+  const needsFile = !data || (data.proofRequired !== false && data.attachments.length < 1);
 
   const footer =
     data && !readOnly ? (
@@ -221,7 +221,7 @@ function Entry() {
           ) : null}
         </>
       ) : null}
-      {data ? <SecondaryFiles month={month} scope="DOCTOR" files={data.attachments} canEdit={!readOnly} online={online} onChanged={read.reload} /> : null}
+      {data ? <SecondaryFiles month={month} scope="DOCTOR" optional={data.proofRequired === false} files={data.attachments} canEdit={!readOnly} online={online} onChanged={read.reload} /> : null}
     </ScreenShell>
   );
 }

@@ -36,6 +36,8 @@ export type DoctorSalesMonth = {
   doctors: DoctorSalesDoctor[];
   totals: DoctorSalesTotals;
   attachments: SecondaryAttachment[];
+  /** Absent from an older server: a file is needed. */
+  proofRequired?: boolean;
 };
 export type DoctorSalesTeam = {
   userId: string;

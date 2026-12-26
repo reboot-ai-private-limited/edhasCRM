@@ -54,6 +54,8 @@ export interface DoctorSalesMonthDto {
   doctors: DoctorSalesDoctorDto[];
   totals: DoctorSalesTotalsDto;
   attachments: DoctorSalesAttachmentDto[];
+  /** Whether a file must be attached before the month can be sent (a system setting). */
+  proofRequired: boolean;
 }
 
 export interface DoctorSalesSourceDto {

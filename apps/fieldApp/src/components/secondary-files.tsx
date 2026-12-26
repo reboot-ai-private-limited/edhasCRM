@@ -13,7 +13,7 @@ import { ThemedText } from './themed-text';
 import { InfoCard } from './ui-cards';
 
 const errorText = (err: unknown) =>
-  err instanceof ApiError || err instanceof NetworkError ? err.message : 'Something went wrong. Please try again.';
+  err instanceof ApiError || err instanceof NetworkError ? err.message : `Something went wrong${err instanceof Error ? `: ${err.message}` : ''}. Please try again.`;
 
 /** One file: a thumbnail for a picture, a "PDF" tile for a document. Tapping opens it. */
 function Thumb({ file }: { file: SecondaryAttachment }) {
@@ -47,6 +47,7 @@ export function SecondaryFiles({
   onChanged,
   forUserId,
   scope,
+  optional,
 }: {
   month: string;
   files: SecondaryAttachment[];
@@ -56,6 +57,8 @@ export function SecondaryFiles({
   forUserId?: string;
   /** `DOCTOR`: proof of doctor-wise sales. */
   scope?: 'DOCTOR';
+  /** No file is needed to submit. */
+  optional?: boolean;
   /** Called after an upload or a removal, so the month can be read again. */
   onChanged: () => void;
 }) {
@@ -86,16 +89,24 @@ export function SecondaryFiles({
     setProblems([]);
     setDone(null);
     if (!online) return setProblems(['You’re offline. Connect to the internet to attach files.']);
-    const picked = await pickProofFiles();
-    if (picked) await upload(picked.files, picked.errors);
+    try {
+      const picked = await pickProofFiles();
+      if (picked) await upload(picked.files, picked.errors);
+    } catch (err) {
+      setProblems([`Couldn’t open your files: ${err instanceof Error ? err.message : String(err)}`]);
+    }
   };
 
   const photo = async () => {
     setProblems([]);
     setDone(null);
     if (!online) return setProblems(['You’re offline. Connect to the internet to attach files.']);
-    const taken = await takeProofPhoto();
-    if (taken) await upload(taken.file ? [taken.file] : [], taken.error ? [taken.error] : []);
+    try {
+      const taken = await takeProofPhoto();
+      if (taken) await upload(taken.file ? [taken.file] : [], taken.error ? [taken.error] : []);
+    } catch (err) {
+      setProblems([`Couldn’t open the camera: ${err instanceof Error ? err.message : String(err)}`]);
+    }
   };
 
   const remove = async (f: SecondaryAttachment) => {
@@ -117,7 +128,7 @@ export function SecondaryFiles({
   return (
     <InfoCard>
       <ThemedText type="smallBold">{`Proof files${files.length > 0 ? ` (${files.length})` : ''}`}</ThemedText>
-      {files.length === 0 && canEdit ? (
+      {files.length === 0 && canEdit && !optional ? (
         <ThemedText type="small" themeColor="danger">
           At least one file is needed to submit.
         </ThemedText>

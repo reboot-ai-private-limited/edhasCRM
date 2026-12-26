@@ -60,7 +60,7 @@ beforeEach(() => {
   lines = new FakeLines();
   master = new FakeMaster();
   master.prices = { prod1: { pts: 1000 } };
-  settings = { BUSINESS_TIMEZONE: 'Asia/Kolkata', DAY_START_TIME: '00:00', FY_START_MONTH: 'APRIL', FY_CLOSED_YEARS: 'NONE', MONTHLY_STOCK_DEADLINE_DAY: '5', DOCTOR_SALES_DEADLINE_DAY: '7' };
+  settings = { BUSINESS_TIMEZONE: 'Asia/Kolkata', DAY_START_TIME: '00:00', FY_START_MONTH: 'APRIL', FY_CLOSED_YEARS: 'NONE', MONTHLY_STOCK_DEADLINE_DAY: '5', DOCTOR_SALES_DEADLINE_DAY: '7', DOCTOR_SALES_PROOF_REQUIRED: 'true' };
   autoApproveOn = false;
   now = new Date('2026-12-07T10:00:00+05:30');
   requests = new Map();
@@ -121,6 +121,13 @@ describe(`doctor-wise sales (${DOCTOR_SALES_KIND})`, () => {
     expect(month.totals).toEqual({ qty: 3, amountPaise: 3000, servicesPaise: 500, giftsPaise: 200, costPaise: 700 });
     expect(month.doctors[0]).toMatchObject({ area: 'Dinhata', year: { amountPaise: 3000, costPaise: 700 } });
     expect(month.dueDate).toBe('2026-12-07');
+  });
+
+  it('sends without a file once proof is switched off', async () => {
+    settings.DOCTOR_SALES_PROOF_REQUIRED = 'false';
+    proof = 0;
+    await save();
+    expect(await submit()).toMatchObject({ sent: 1 });
   });
 
   it('lets a manager correct pending units, keeping the MR’s figure', async () => {

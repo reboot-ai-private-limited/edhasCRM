@@ -7,7 +7,7 @@ All under `/api/sales`, signed in. Types: `packages/contracts/src/doctorSales.ts
 | `GET /doctor-sales?userId&month` | One MR's month (MR, managers above, Admin) |
 | `POST /doctor-sales {month, lines:[{doctorId, productId, qty}]}` | MR saves a draft; the lines **replace** the month |
 | `PATCH /doctor-sales {userId, month, reason, lines}` | Manager corrects units while pending |
-| `POST /doctor-sales/submit {month}` | MR sends; needs a proof file |
+| `POST /doctor-sales/submit {month}` | MR sends; needs a proof file unless `proofRequired` is false |
 | `GET /doctor-sales/team?userId&month` | Manager's team month |
 | `POST /doctor-sales/team/submit {month}` | Manager sends the team report |
 

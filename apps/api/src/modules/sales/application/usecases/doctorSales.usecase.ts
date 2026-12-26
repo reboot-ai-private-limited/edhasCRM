@@ -1,6 +1,6 @@
 import type { ApprovalStatus } from '@/modules/approval/approval.public.js';
 import type { DoctorSalesDoctorDto, DoctorSalesMonthDto, DoctorSalesTeamDto, DoctorSalesTotalsDto } from '@edhas/contracts';
-import { readConfig, type ConfigReader } from '@/shared/config/readConfig.js';
+import { parseBoolean, readConfig, type ConfigReader } from '@/shared/config/readConfig.js';
 import type { TransactionContext, TransactionRunnerPort } from '@/shared/db/transaction.port.js';
 import { logger } from '@/shared/logging/logger.js';
 import { addDays, daysInMonth, formatCalendarDate, parseCalendarMonth } from '@/shared/time/businessTime.js';
@@ -140,6 +140,8 @@ export class SaveDoctorSalesUseCase {
   }
 }
 
+const proofRequired = (config: ConfigReader): Promise<boolean> => readConfig(config, 'DOCTOR_SALES_PROOF_REQUIRED', parseBoolean);
+
 /** The MR sends the month: prices are frozen and it goes to their manager, or is approved at once when Admin lists doctor-wise sales under “no approver”. */
 export class SubmitDoctorSalesUseCase {
   constructor(private readonly d: DoctorSalesDeps) {}
@@ -149,7 +151,7 @@ export class SubmitDoctorSalesUseCase {
     await assertDoctorMonthOpen(this.d, actor, month, actor.id);
     const open = (await this.d.lines.listByUser(actor.id, month)).filter((r) => r.status === 'DRAFT' || r.status === 'REJECTED');
     if (open.length === 0) throw new StockRefusal(STOCK_CODES.secondaryNothingToSend, 'There are no doctor sales to send for this month.');
-    if ((await this.d.files.list(actor.id, month, 'DOCTOR')).length === 0) throw new StockRefusal(STOCK_CODES.attachmentRequired, 'Attach at least one file as proof before you submit.');
+    if ((await proofRequired(this.d.config)) && (await this.d.files.list(actor.id, month, 'DOCTOR')).length === 0) throw new StockRefusal(STOCK_CODES.attachmentRequired, 'Attach at least one file as proof before you submit.');
     const pts = new Map<string, number | null>();
     for (const id of new Set(open.map((r) => r.productId))) pts.set(id, (await this.d.master.getProduct(id))?.ptsPaise ?? null);
     return this.d.transactions.run(async (ctx) => {
@@ -201,7 +203,7 @@ export class ReadDoctorSalesUseCase {
     const priced = rows.map((r) => (r.status === 'DRAFT' ? { ...r, ptsPaise: null } : r));
     const { doctors, totals } = await summarise(this.d, input.month, priced, await earlierThisYear(this.d, input.month, [input.userId]));
     const files = await this.d.files.list(input.userId, input.month, 'DOCTOR');
-    return { userId: input.userId, month: input.month, status, dueDate: await dueDateOf(this.d.clock, input.month), doctors, totals, attachments: files.map((f) => ({ id: f.id, url: f.url, fileName: f.fileName, mimeType: f.mimeType, sizeBytes: f.sizeBytes })) };
+    return { userId: input.userId, month: input.month, status, dueDate: await dueDateOf(this.d.clock, input.month), proofRequired: await proofRequired(this.d.config), doctors, totals, attachments: files.map((f) => ({ id: f.id, url: f.url, fileName: f.fileName, mimeType: f.mimeType, sizeBytes: f.sizeBytes })) };
   }
 }
 

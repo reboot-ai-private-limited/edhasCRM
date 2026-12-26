@@ -7,7 +7,7 @@ const cost = { servicesPaise: 500, giftsPaise: 200, costPaise: 700 };
 const doctor = { doctorId: 'd1', name: 'Dr A', specialty: 'GP', clinicName: 'City', area: 'Dinhata', qty: 3, amountPaise: 3000, cost, year: { ...cost, amountPaise: 5000 }, lines: [{ product: { id: 'p1', name: 'BN', sku: 'BN' }, qty: 3, ptsPaise: 1000, amountPaise: 3000, managerEdit: null }] };
 const deps: DoctorSalesReportDeps = {
   sales: {
-    readDoctorMonth: async (userId, month) => ({ userId, month, status: 'APPROVED', dueDate: '', doctors: [doctor], totals: { qty: 3, amountPaise: 3000, ...cost }, attachments: [] }),
+    readDoctorMonth: async (userId, month) => ({ userId, month, status: 'APPROVED', dueDate: '', doctors: [doctor], totals: { qty: 3, amountPaise: 3000, ...cost }, attachments: [], proofRequired: true }),
     listDoctorSales: async () => [{ userId: 'mr1', doctorId: 'd1', month: '2026-04', qty: 2, ptsPaise: 1000 }, { userId: 'mr1', doctorId: 'd1', month: '2026-05', qty: 3, ptsPaise: 1000 }],
     listDoctorCosts: async () => [],
   },
