@@ -23,6 +23,7 @@ export const planDaySchema = z.object({
   toPlaceId: objectIdSchema.nullish().transform((v) => v ?? null),
   /** Which end the person works at (2026-12-04); absent or null means the To place. */
   workAt: z.enum(WORK_AT).nullish().transform((v) => v ?? null),
+  returnDay: z.boolean().nullish().transform((v) => v ?? null),
   remarks: z.string().trim().max(1000).nullish().transform((v) => v || null),
 });
 

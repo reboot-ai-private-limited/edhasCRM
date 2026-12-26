@@ -73,7 +73,7 @@ export function monthRows<T extends Pick<MonthlyPlanEntryDto, 'planDate'>>(
 }
 
 /** A day while it is being edited: a plan entry whose `returnDate` may be unset. */
-export type DraftDay = Pick<MonthlyPlanEntryDto, 'workingType' | 'workWith' | 'routeIds' | 'remarks' | 'dayKind' | 'fromPlaceId' | 'toPlaceId' | 'workAt'> & { returnDate: string | null };
+export type DraftDay = Pick<MonthlyPlanEntryDto, 'workingType' | 'workWith' | 'routeIds' | 'remarks' | 'dayKind' | 'fromPlaceId' | 'toPlaceId' | 'workAt' | 'returnDay'> & { returnDate: string | null };
 
 /** A day planned From → To (2026-11-26), rather than by a list of routes (older days). */
 export const hasPlaces = (day: Pick<DraftDay, 'fromPlaceId' | 'toPlaceId'>) => Boolean(day.fromPlaceId || day.toPlaceId);
@@ -84,7 +84,7 @@ export const isFieldDay = (t: DraftDay['workingType']) => t === 'FIELD_WORK' || 
 
 /** A day after its working type changed: a type that isn't a field day drops its routes, colleagues and trip, as the phone does. */
 export const clearedForType = (day: DraftDay): DraftDay =>
-  isFieldDay(day.workingType) ? day : { ...day, routeIds: [], workWith: [], returnDate: null, fromPlaceId: null, toPlaceId: null, workAt: null };
+  isFieldDay(day.workingType) ? day : { ...day, routeIds: [], workWith: [], returnDate: null, fromPlaceId: null, toPlaceId: null, workAt: null, returnDay: null };
 
 export const draftsOf = (entries: readonly MonthlyPlanEntryDto[]): Record<string, DraftDay> =>
   Object.fromEntries(entries.map(({ planDate, ...day }) => [planDate, { ...day, returnDate: day.returnDate ?? null }]));
@@ -99,6 +99,7 @@ const sameDay = (a: DraftDay | undefined, b: DraftDay | undefined) =>
   (a.fromPlaceId ?? null) === (b.fromPlaceId ?? null) &&
   (a.toPlaceId ?? null) === (b.toPlaceId ?? null) &&
   (a.workAt ?? null) === (b.workAt ?? null) &&
+  (a.returnDay ?? null) === (b.returnDay ?? null) &&
   sameSet(a.routeIds, b.routeIds) &&
   sameSet(a.workWith, b.workWith);
 
@@ -128,6 +129,7 @@ export function amendEntries(edited: Record<string, DraftDay>): AmendMonthlyPlan
         fromPlaceId: placed ? (day.fromPlaceId ?? null) : null,
         toPlaceId: placed ? (day.toPlaceId ?? null) : null,
         workAt: placed ? (day.workAt ?? null) : null,
+        returnDay: placed ? (day.returnDay ?? null) : null,
         remarks: remarks?.trim() ? remarks.trim() : null,
         ...(field && !placed && returnDate ? { returnDate } : {}),
       };

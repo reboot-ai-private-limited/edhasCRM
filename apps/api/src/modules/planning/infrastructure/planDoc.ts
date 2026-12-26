@@ -11,6 +11,7 @@ export interface PlanDayDoc {
   fromPlaceId?: Types.ObjectId | null;
   toPlaceId?: Types.ObjectId | null;
   workAt?: WorkAt | null;
+  returnDay?: boolean | null;
   remarks: string | null;
 }
 
@@ -23,6 +24,7 @@ export const planDaySchemaFields = {
   fromPlaceId: { type: Schema.Types.ObjectId, default: null, ref: 'Place' },
   toPlaceId: { type: Schema.Types.ObjectId, default: null, ref: 'Place' },
   workAt: { type: String, enum: [...WORK_AT], default: null },
+  returnDay: { type: Boolean, default: null },
   remarks: { type: String, default: null },
 };
 
@@ -34,6 +36,7 @@ export const toPlanDay = (doc: PlanDayDoc): PlanDay => ({
   fromPlaceId: doc.fromPlaceId ? String(doc.fromPlaceId) : null,
   toPlaceId: doc.toPlaceId ? String(doc.toPlaceId) : null,
   workAt: doc.workAt ?? null,
+  returnDay: doc.returnDay ?? null,
   remarks: doc.remarks,
 });
 
@@ -45,6 +48,7 @@ export const toDayDoc = (day: PlanDay): PlanDayDoc => ({
   fromPlaceId: day.fromPlaceId ? new Types.ObjectId(day.fromPlaceId) : null,
   toPlaceId: day.toPlaceId ? new Types.ObjectId(day.toPlaceId) : null,
   workAt: day.workAt ?? null,
+  returnDay: day.returnDay ?? null,
   remarks: day.remarks,
 });
 

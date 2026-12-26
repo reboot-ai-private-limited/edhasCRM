@@ -109,7 +109,7 @@ describe('a From → To day (2026-11-26)', () => {
   it('is sent as its two places, with no routes and no trip; the server finds the route', () => {
     const edited = { '2026-10-01': day({ routeIds: ['old'], fromPlaceId: 'p1', toPlaceId: 'p2', returnDate: '2026-10-03' }) };
     expect(amendEntries(edited)).toEqual([
-      { planDate: '2026-10-01', workingType: 'FIELD_WORK', workWith: [], routeIds: [], fromPlaceId: 'p1', toPlaceId: 'p2', workAt: null, remarks: null },
+      { planDate: '2026-10-01', workingType: 'FIELD_WORK', workWith: [], routeIds: [], fromPlaceId: 'p1', toPlaceId: 'p2', workAt: null, returnDay: null, remarks: null },
     ]);
   });
 

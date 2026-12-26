@@ -20,6 +20,8 @@ export interface PlanDayDto {
   toPlaceId?: string | null | undefined;
   /** Which end the person works at (2026-12-04): `FROM` on a day that ends back home after working at From, else `TO`. Doctors, chemists and colleagues follow it. Null or absent: the To place. */
   workAt?: 'FROM' | 'TO' | null | undefined;
+  /** "Return day", on an Out-station route only; null or absent: read from From and To. */
+  returnDay?: boolean | null | undefined;
   /** The two places' names (2026-11-30), read-only: filled on the detail reads and the sync snapshot; absent from older servers. */
   fromPlaceName?: string | null | undefined;
   toPlaceName?: string | null | undefined;
@@ -130,7 +132,7 @@ export interface MonthlyPlanDetailDto extends MonthlyPlanDto {
 
 /** `PATCH /planning/monthly/:id/amend`: the whole month as it should be (no stay/transit days), and why. */
 export interface AmendMonthlyPlanDto {
-  entries: Array<Pick<MonthlyPlanEntryDto, 'planDate' | 'workingType' | 'workWith' | 'routeIds' | 'fromPlaceId' | 'toPlaceId' | 'workAt' | 'remarks'> & { returnDate?: string }>;
+  entries: Array<Pick<MonthlyPlanEntryDto, 'planDate' | 'workingType' | 'workWith' | 'routeIds' | 'fromPlaceId' | 'toPlaceId' | 'workAt' | 'returnDay' | 'remarks'> & { returnDate?: string }>;
   /** Why, if they said; may be empty. */
   reason?: string;
 }
@@ -182,4 +184,10 @@ export interface PlanDestinationDto {
   /** One way, as typed on the route; null when staying. */
   distanceKm: string | null;
   stay: boolean;
+  /** The route's own type (null when staying): the "Return day" switch is offered on Out-station routes. */
+  routeType?: 'HQ' | 'EX_STATION' | 'OUT_STATION' | null;
+  /** The plan's owner is not away at `place` / at the place started from: what the switch defaults to. */
+  home?: boolean;
+  fromHome?: boolean;
+  canChangeReturnDay?: boolean;
 }

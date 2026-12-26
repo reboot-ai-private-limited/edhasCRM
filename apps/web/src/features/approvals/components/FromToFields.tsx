@@ -6,30 +6,24 @@ import { usePlanDestinations, usePlanPlaces } from '../hooks/usePreviews';
 
 const TYPE = { HQ: 'HQ', EX_STATION: 'Ex', OUT_STATION: 'Out' } as const;
 
-/** The Travel choices are `stay`, `from:<place>` (came from it) and `to:<place>` (going to it). */
-const travelValue = (from: string | null | undefined, to: string | null | undefined, workAt: 'FROM' | 'TO' | null | undefined): string => {
-  if (!from || !to) return '';
-  if (from === to) return 'stay';
-  return workAt === 'FROM' ? `to:${to}` : `from:${from}`;
-};
-
 /**
- * A Tour Plan day's place and travel (decision 2026-12-04): **Working at** one place, then **Travel** — no travel, came from a place, or
- * going to one, among the places a typed route reaches from where they work. Saved as From → To plus which end is worked at (`workAt`), so
- * pay reads it as before; doctors, chemists and colleagues follow the place worked at.
+ * A Tour Plan day's place and travel (decisions 2026-12-04 and 12-07): **Working at** one place, then **From** and **To**, one of which is
+ * always that place (both the same = no travel). An Out-station route also says **Return day**, switchable only while Admin allows it.
  */
 export function FromToFields({
   ownerId,
   fromPlaceId,
   toPlaceId,
   workAt,
+  returnDay,
   onChange,
 }: {
   ownerId: string;
   fromPlaceId: string | null | undefined;
   toPlaceId: string | null | undefined;
   workAt?: 'FROM' | 'TO' | null | undefined;
-  onChange: (next: { fromPlaceId: string | null; toPlaceId: string | null; workAt: 'FROM' | 'TO' | null; routeIds: string[] }) => void;
+  returnDay?: boolean | null | undefined;
+  onChange: (next: { fromPlaceId: string | null; toPlaceId: string | null; workAt: 'FROM' | 'TO' | null; returnDay: boolean | null; routeIds: string[] }) => void;
 }) {
   // The place worked at: To, or From on a day that ends back home.
   const workPlaceId = fromPlaceId && toPlaceId ? (workAt === 'FROM' && fromPlaceId !== toPlaceId ? fromPlaceId : toPlaceId) : null;
@@ -39,16 +33,24 @@ export function FromToFields({
     value: p.id,
     label: `${p.name}${p.isHqTown ? ' (HQ town)' : ''} — ${p.hqName ?? ''} · ${TYPE[p.type]}`,
   }));
-  const travelOptions = [
-    ...(destinations.data ?? []).filter((d) => d.stay).map((d) => ({ value: 'stay', label: `No travel — ${d.place.name}` })),
-    ...(destinations.data ?? [])
-      .filter((d) => !d.stay)
-      .flatMap((d) => [
-        { value: `from:${d.place.id}`, label: `Came from ${d.place.name} — ${d.distanceKm ?? '?'} km · ${TYPE[d.place.type]}` },
-        { value: `to:${d.place.id}`, label: `Going to ${d.place.name} — ${d.distanceKm ?? '?'} km · ${TYPE[d.place.type]}` },
-      ]),
-  ];
-  const noRoute = Boolean(workPlaceId) && !destinations.isLoading && travelOptions.length <= 1;
+  const endOptions = (destinations.data ?? []).map((d) => ({
+    value: d.place.id,
+    label: d.stay ? `${d.place.name} — where they work` : `${d.place.name} — ${d.distanceKm ?? '?'} km · ${TYPE[d.routeType ?? d.place.type]}`,
+  }));
+  const otherPlaceId = fromPlaceId && toPlaceId && fromPlaceId !== toPlaceId ? (fromPlaceId === workPlaceId ? toPlaceId : fromPlaceId) : null;
+  const chosen = otherPlaceId ? destinations.data?.find((d) => !d.stay && d.place.id === otherPlaceId) : undefined;
+  const noRoute = Boolean(workPlaceId) && !destinations.isLoading && endOptions.length <= 1;
+
+  /** `end` is the field picked in; the other end becomes the place worked at. */
+  const pick = (end: 'FROM' | 'TO', id: string) => {
+    if (!workPlaceId || !id) return;
+    if (id === workPlaceId) return onChange({ fromPlaceId: workPlaceId, toPlaceId: workPlaceId, workAt: null, returnDay: null, routeIds: [] });
+    const d = destinations.data?.find((x) => x.place.id === id);
+    const out = d?.routeType === 'OUT_STATION';
+    const ends = end === 'FROM' ? { fromPlaceId: id, toPlaceId: workPlaceId, workAt: 'TO' as const } : { fromPlaceId: workPlaceId, toPlaceId: id, workAt: 'FROM' as const };
+    const back = end === 'FROM' ? Boolean(d?.fromHome && !d.home) : Boolean(d?.home && !d.fromHome);
+    onChange({ ...ends, returnDay: out ? back : null, routeIds: d?.routeId ? [d.routeId] : [] });
+  };
 
   return (
     <div className="grid gap-3 sm:grid-cols-2">
@@ -57,36 +59,44 @@ export function FromToFields({
           id="plan-work-at"
           value={workPlaceId ?? ''}
           // A new place starts as a day with no travel; Travel changes that.
-          onValueChange={(id) => onChange({ fromPlaceId: id || null, toPlaceId: id || null, workAt: null, routeIds: [] })}
+          onValueChange={(id) => onChange({ fromPlaceId: id || null, toPlaceId: id || null, workAt: null, returnDay: null, routeIds: [] })}
           options={placeOptions}
           placeholder={places.isLoading ? 'Loading places…' : 'Where they work that day'}
           searchPlaceholder="Search places"
         />
       </FormField>
-      <FormField
-        label="Travel"
-        htmlFor="plan-travel"
-        {...(noRoute ? { hint: 'No route from here yet. Ask Admin to add one under Territory → Routes, or choose No travel.' } : {})}
-      >
-        <SearchableSelect
-          id="plan-travel"
-          value={travelValue(fromPlaceId, toPlaceId, workAt)}
-          disabled={!workPlaceId}
-          onValueChange={(id) => {
-            if (!workPlaceId || !id) return;
-            if (id === 'stay') return onChange({ fromPlaceId: workPlaceId, toPlaceId: workPlaceId, workAt: null, routeIds: [] });
-            const other = id.slice(id.indexOf(':') + 1);
-            const routeId = destinations.data?.find((x) => x.place.id === other)?.routeId;
-            const routeIds = routeId ? [routeId] : [];
-            // Came from `other`: the day ends where they work. Going to `other`: it starts where they work, and they work there.
-            if (id.startsWith('from:')) onChange({ fromPlaceId: other, toPlaceId: workPlaceId, workAt: 'TO', routeIds });
-            else onChange({ fromPlaceId: workPlaceId, toPlaceId: other, workAt: 'FROM', routeIds });
-          }}
-          options={travelOptions}
-          placeholder={!workPlaceId ? 'Choose where they work first' : destinations.isLoading ? 'Loading…' : 'No travel, came from, or going to'}
-          searchPlaceholder="Search places"
-        />
-      </FormField>
+      {(['FROM', 'TO'] as const).map((end) => (
+        <FormField
+          key={end}
+          label={end === 'FROM' ? 'From' : 'To'}
+          htmlFor={`plan-${end.toLowerCase()}`}
+          {...(end === 'TO' && noRoute ? { hint: 'No route from here yet. Ask Admin to add one under Territory → Routes.' } : {})}
+        >
+          <SearchableSelect
+            id={`plan-${end.toLowerCase()}`}
+            value={(end === 'FROM' ? fromPlaceId : toPlaceId) ?? ''}
+            disabled={!workPlaceId}
+            onValueChange={(id) => pick(end, id)}
+            options={endOptions}
+            placeholder={!workPlaceId ? 'Choose where they work first' : destinations.isLoading ? 'Loading…' : 'Choose'}
+            searchPlaceholder="Search places"
+          />
+        </FormField>
+      ))}
+      {chosen?.routeType === 'OUT_STATION' ? (
+        chosen.canChangeReturnDay ? (
+          <label className="flex items-center gap-2 text-sm sm:col-span-2">
+            <input
+              type="checkbox"
+              checked={Boolean(returnDay)}
+              onChange={(e) => onChange({ fromPlaceId: fromPlaceId ?? null, toPlaceId: toPlaceId ?? null, workAt: workAt ?? null, returnDay: e.target.checked, routeIds: chosen.routeId ? [chosen.routeId] : [] })}
+            />
+            Return day
+          </label>
+        ) : (
+          <p className="text-sm text-text-muted sm:col-span-2">Return day: {returnDay ? 'Yes' : 'No'}</p>
+        )
+      ) : null}
     </div>
   );
 }

@@ -355,7 +355,8 @@ export default function MonthlyPlanScreen() {
           [...was.routeIds].sort().join() !== [...sheet.routeIds].sort().join() ||
           (was.fromPlaceId ?? null) !== (sheet.fromPlaceId ?? null) ||
           (was.toPlaceId ?? null) !== (sheet.toPlaceId ?? null) ||
-          (was.workAt ?? null) !== (sheet.workAt ?? null))
+          (was.workAt ?? null) !== (sheet.workAt ?? null) ||
+          (was.returnDay ?? null) !== (sheet.returnDay ?? null))
       ) {
         setSheetErrors({ routes: editing.date < today ? `${prettyDay(editing.date)} is over, so its routes can’t change. Only the return date can.` : `${prettyDay(editing.date)}’s daily plan is already approved, so its routes can’t change. Only the return date can; change the routes from tomorrow.` });
         return;

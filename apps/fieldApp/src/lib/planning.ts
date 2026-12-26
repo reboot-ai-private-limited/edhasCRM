@@ -42,6 +42,7 @@ export function withWorkingType(day: PlanDay, workingType: WorkingType): PlanDay
     fromPlaceId: field ? (day.fromPlaceId ?? null) : null,
     toPlaceId: field ? (day.toPlaceId ?? null) : null,
     workAt: field ? (day.workAt ?? null) : null,
+    returnDay: field ? (day.returnDay ?? null) : null,
     workWith: [],
     returnDate: field ? day.returnDate : null,
   };
@@ -101,6 +102,7 @@ export type PlanDay = {
   toPlaceId?: string | null;
   /** Which end the person works at (2026-12-04): `FROM` on a day that ends back home, else `TO`. Null or absent: the To place. */
   workAt?: 'FROM' | 'TO' | null;
+  returnDay?: boolean | null;
   remarks: string | null;
   /** On a trip's first day: the day the employee comes back (after this day, this month or the next). Empty for a same-day return. */
   returnDate?: string | null;
@@ -133,6 +135,7 @@ export const toPlanDay = (e: MonthlyPlanEntry & { fromPlaceName?: string | null;
     fromPlaceId: e.fromPlaceId ?? null,
     toPlaceId: e.toPlaceId ?? null,
     workAt: e.workAt ?? null,
+    returnDay: e.returnDay ?? null,
     remarks: e.remarks,
     returnDate: e.returnDate ?? null,
     dayKind: e.dayKind ?? 'NORMAL',
@@ -363,7 +366,7 @@ const entriesToSend = (entries: MonthlyPlanEntry[]) =>
     .map(({ dayKind: _kind, returnDate, ...rest }) =>
       // A From → To day sends its places; the server finds the route between them, and such a day has no trip.
       hasPlaces(rest)
-        ? { ...rest, routeIds: [] as string[], fromPlaceId: rest.fromPlaceId ?? null, toPlaceId: rest.toPlaceId ?? null, workAt: rest.workAt ?? null }
+        ? { ...rest, routeIds: [] as string[], fromPlaceId: rest.fromPlaceId ?? null, toPlaceId: rest.toPlaceId ?? null, workAt: rest.workAt ?? null, returnDay: rest.returnDay ?? null }
         : { ...rest, ...(returnDate ? { returnDate } : {}) },
     );
 

@@ -52,6 +52,7 @@ const HISTORICAL_DEFAULTS: Record<string, string> = {
   PROBATION_MONTHS: '6',
   EX_STATION_MIN_KM: '15',
   OUT_STATION_MIN_KM: '50',
+  RETURN_DAY_CAN_BE_CHANGED: 'false',
   TA_MAX_KM: '99',
   SALARY_RUN_DAY: '1',
   EXPENSE_SUBMIT_CUTOFF_DAY: '7',
@@ -118,7 +119,7 @@ describe('the definitions registry', () => {
 
   it('says what moves for every high-impact setting', () => {
     const high = CONFIG_DEFINITIONS.filter((d) => d.impact === 'HIGH');
-    expect(high.map((d) => d.key).sort()).toEqual(['APPROVAL_AUTO_APPROVE_KINDS', 'APPROVAL_FULL_CHAIN_KINDS', 'APPROVAL_MANAGER_ONLY_KINDS', 'BUSINESS_TIMEZONE', 'DAY_START_TIME', 'DCR_MISS_BLOCK_ENABLED', 'FY_START_MONTH', 'PTAX_SLABS', 'WEEKLY_OFF_SCHEDULE']);
+    expect(high.map((d) => d.key).sort()).toEqual(['APPROVAL_AUTO_APPROVE_KINDS', 'APPROVAL_FULL_CHAIN_KINDS', 'APPROVAL_MANAGER_ONLY_KINDS', 'BUSINESS_TIMEZONE', 'DAY_START_TIME', 'DCR_MISS_BLOCK_ENABLED', 'FY_START_MONTH', 'PTAX_SLABS', 'RETURN_DAY_CAN_BE_CHANGED', 'WEEKLY_OFF_SCHEDULE']);
     for (const d of high) expect(d.impactNote?.length, d.key).toBeGreaterThan(20);
   });
 });

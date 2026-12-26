@@ -8,7 +8,7 @@ import { sameDay, type PlanDay } from '../domain/plan.js';
 import { dayLabel } from '../domain/offDays.js';
 
 /** A Daily Plan's start from a Tour Plan day: no "Works with" is carried over (it is chosen on the day itself, decision-log 2026-11-17). */
-const dayOf = ({ workingType, dayKind, routeIds, fromPlaceId, toPlaceId, workAt, remarks }: MonthlyPlanEntry): PlanDay => ({ workingType, dayKind, workWith: [], routeIds, fromPlaceId, toPlaceId, workAt, remarks });
+const dayOf = ({ workingType, dayKind, routeIds, fromPlaceId, toPlaceId, workAt, returnDay, remarks }: MonthlyPlanEntry): PlanDay => ({ workingType, dayKind, workWith: [], routeIds, fromPlaceId, toPlaceId, workAt, returnDay, remarks });
 const byDate = (entries: MonthlyPlanEntry[]) => new Map(entries.map((e) => [e.planDate, e]));
 
 /** What changed between two versions of a month, by date: `from` is null for a day that is new, `to` null for one that is gone. */
@@ -31,7 +31,9 @@ export function changedDays(before: MonthlyPlanEntry[], after: MonthlyPlanEntry[
  * the check is on the finished days.) Throws a 409 naming the first day that would change.
  */
 export function assertOnlyFutureChanged(before: MonthlyPlanEntry[], after: MonthlyPlanEntry[], today: string): void {
-  const locked = changedDays(before, after).filter((c) => c.date <= today);
+  // "Return day" is worked out again on every save (2026-12-07), so it alone never counts as changing a day that is over.
+  const bare = (days: MonthlyPlanEntry[]) => days.map((e) => ({ ...e, returnDay: null }));
+  const locked = changedDays(bare(before), bare(after)).filter((c) => c.date <= today);
   if (locked.length > 0) {
     const first = locked[0]!;
     throw AppError.conflict(

@@ -3323,3 +3323,11 @@ Someone already over the limit keeps everyone; they only can't take more. The em
 
 **Phone:** needs an update for the two fields. An older app keeps working at To.
 
+
+## 2026-12-07: Route with direction, and a "Return day" switch
+
+**Decision.** A Tour Plan day asks **Working at**, then **Route** (both directions, e.g. `P1 → SILIGURI` and `SILIGURI → P1`). On a route typed Out-station it also asks **Return day**, on by default when the route runs from away to home. The switch is stored as `returnDay` and decides pay: on = one-way TA + Ex-station DA; off = a return by its places becomes a going day (Out-station DA). `null` (other routes, old phones, old days) is read from From and To as before.
+
+**Why.** "Came from / Going to" was confusing, and people need to see and correct whether a day is a return. Reviewers see "Return day: Yes/No".
+
+**Update (same day).** Whether "Return day" can be switched is the System setting `RETURN_DAY_CAN_BE_CHANGED`, **off** by default: off, the server works it out from From and To. Every Out-station day stores Yes or No. The Route list became two fields, **From** and **To**, one of which is always the place worked at.

@@ -16,6 +16,7 @@ export interface PlanningPort {
     toPlaceId?: string | null;
     /** Which end the person works at (2026-12-04): `FROM` on a day that ends back home. Absent or null: the To place. */
     workAt?: 'FROM' | 'TO' | null;
+    returnDay?: boolean | null;
     doctorIds?: string[];
   } | null>;
 }

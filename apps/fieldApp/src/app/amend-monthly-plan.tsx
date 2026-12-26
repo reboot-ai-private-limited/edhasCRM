@@ -59,7 +59,7 @@ const toEntries = (list: MonthlyPlanEntry[]): Entries =>
   );
 const sameDay = (a: PlanDay | undefined, b: PlanDay | undefined) =>
   !!a && !!b && a.workingType === b.workingType && a.remarks === b.remarks && (a.returnDate ?? null) === (b.returnDate ?? null) &&
-  (a.fromPlaceId ?? null) === (b.fromPlaceId ?? null) && (a.toPlaceId ?? null) === (b.toPlaceId ?? null) && (a.workAt ?? null) === (b.workAt ?? null) &&
+  (a.fromPlaceId ?? null) === (b.fromPlaceId ?? null) && (a.toPlaceId ?? null) === (b.toPlaceId ?? null) && (a.workAt ?? null) === (b.workAt ?? null) && (a.returnDay ?? null) === (b.returnDay ?? null) &&
   [...a.routeIds].sort().join() === [...b.routeIds].sort().join() && [...a.workWith].sort().join() === [...b.workWith].sort().join();
 
 /**

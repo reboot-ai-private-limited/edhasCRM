@@ -3,13 +3,13 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { isTripDay, workingTypeLabel, type PlanDay } from '@/lib/planning';
+import { isTripDay, workingTypeLabel, workPlaceOf, type PlanDay } from '@/lib/planning';
 import { OFF_COLORS, typeColors } from '@/lib/plan-style';
 import type { Colleague } from '@/offline/colleagues';
 import { prettyDay, weekdayName } from '@/offline/day';
 
 import { ThemedText } from './themed-text';
-import { dayWhere } from '@/lib/places';
+import { dayWhere, placeName } from '@/lib/places';
 import { useCachedSource } from '@/offline/cache';
 import type { TerritorySnapshot } from '@/types/sync';
 
@@ -39,7 +39,14 @@ export function PlanDayCard({ date, entry, off, offLabel, editable, locked, pres
 
   const territory = useCachedSource<TerritorySnapshot>('territory');
   // A day planned From → To (2026-11-26) is titled by where it goes; an older one by its routes.
-  const where = entry ? dayWhere(entry, territory.data) : null;
+  // The return flag has its own chip below, so the place line leaves it out.
+  const where = entry ? dayWhere({ ...entry, returnDay: null }, territory.data) : null;
+  // A travelling day marks the end worked at (2026-12-07).
+  const travels = Boolean(where && entry?.fromPlaceId !== entry?.toPlaceId && !off);
+  const workPlaceId = travels && entry ? workPlaceOf(entry) : null;
+  const ends = workPlaceId && entry ? [entry.fromPlaceId!, entry.toPlaceId!].map((id) => ({ id, name: placeName(id, territory.data) ?? 'Start' })) : null;
+  const workName = ends?.find((e) => e.id === workPlaceId)?.name;
+  const returnDay = entry && !off ? entry.returnDay : null;
   const routes = entry ? (where ? [where] : entry.routeIds.map((id) => names.routes.get(id) ?? 'Route')) : [];
   const people = entry ? entry.workWith.map((id) => names.colleagues.get(id)?.name ?? 'Colleague') : [];
   const title = off
@@ -65,7 +72,7 @@ export function PlanDayCard({ date, entry, off, offLabel, editable, locked, pres
     <Pressable
       disabled={!tappable}
       accessibilityRole="button"
-      accessibilityLabel={`${date}, ${title}`}
+      accessibilityLabel={`${date}, ${title}${workName ? `, working at ${workName}` : ''}${returnDay ? ', return day' : ''}`}
       onPress={onPress}
       style={({ pressed }) => [
         styles.card,
@@ -83,6 +90,7 @@ export function PlanDayCard({ date, entry, off, offLabel, editable, locked, pres
         </ThemedText>
       </View>
       <View style={styles.text}>
+        <View style={styles.badges}>
         {entry && !off && colors ? (
           <View style={[styles.badge, { backgroundColor: colors.bg }]}>
             <View style={[styles.badgeDot, { backgroundColor: colors.solid }]} />
@@ -91,6 +99,14 @@ export function PlanDayCard({ date, entry, off, offLabel, editable, locked, pres
             </ThemedText>
           </View>
         ) : null}
+        {returnDay != null ? (
+          <View style={[styles.badge, { backgroundColor: returnDay ? theme.primary : theme.backgroundElement }]}>
+            <ThemedText type="small" style={[styles.badgeText, { color: returnDay ? theme.background : theme.textSecondary }]}>
+              {returnDay ? 'Return day' : 'Not a return'}
+            </ThemedText>
+          </View>
+        ) : null}
+        </View>
         {entry && !off && (isTripDay(entry.dayKind) || entry.returnDate) ? (
           <ThemedText type="small" themeColor="primary" numberOfLines={1}>
             {/* What the day earns once its report is approved (monthlyplan.md rule 17); the amounts come with the report. */}
@@ -102,8 +118,22 @@ export function PlanDayCard({ date, entry, off, offLabel, editable, locked, pres
           </ThemedText>
         ) : null}
         <ThemedText type="smallBold" themeColor={entry ? 'text' : 'textSecondary'} numberOfLines={2}>
-          {title}
+          {ends
+            ? ends.map((e, i) => (
+                <ThemedText key={e.id} type="small">
+                  {i > 0 ? ' → ' : ''}
+                  <ThemedText type={e.id === workPlaceId ? 'smallBold' : 'small'} themeColor={e.id === workPlaceId ? 'primary' : 'text'}>
+                    {e.name}
+                  </ThemedText>
+                </ThemedText>
+              ))
+            : title}
         </ThemedText>
+        {workName ? (
+          <ThemedText type="small" themeColor="primary" numberOfLines={1} style={styles.subtitle}>
+            {`Working at ${workName}`}
+          </ThemedText>
+        ) : null}
         {subtitle ? (
           <ThemedText type="small" themeColor="textSecondary" numberOfLines={2} style={styles.subtitle}>
             {subtitle}
@@ -136,6 +166,7 @@ const styles = StyleSheet.create({
   dayNum: { fontSize: 15, lineHeight: 18 },
   dayName: { fontSize: 9, lineHeight: 11, fontWeight: 600 },
   text: { flex: 1, gap: 1 },
+  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
   badge: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 4, borderRadius: 999, paddingVertical: 1, paddingHorizontal: 6 },
   badgeDot: { width: 5, height: 5, borderRadius: 3 },
   badgeText: { fontSize: 10, lineHeight: 14, fontWeight: 600 },

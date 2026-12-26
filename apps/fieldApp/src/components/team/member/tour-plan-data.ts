@@ -17,5 +17,6 @@ export function tourWordsOn(plan: TourPlan | null | undefined, date: string): st
   const names = new Map((plan?.routes ?? []).map((r) => [r.id, r.name]));
   const field = entry.workingType === 'FIELD_WORK' || entry.workingType === 'DOCTOR_CAMPAIGN';
   const words = field ? (entry.routeIds.length > 0 ? entry.routeIds.map((id) => names.get(id) ?? 'Route').join(', ') : 'No route') : entry.workingType.replace(/_/g, ' ').toLowerCase();
-  return entry.dayKind === 'STAY' ? `${words} · stay (trip)` : entry.dayKind === 'TRANSIT' ? `${words} · return (trip)` : words;
+  const marked = entry.returnDay == null ? words : `${words} · Return day: ${entry.returnDay ? 'Yes' : 'No'}`;
+  return entry.dayKind === 'STAY' ? `${marked} · stay (trip)` : entry.dayKind === 'TRANSIT' ? `${marked} · return (trip)` : marked;
 }

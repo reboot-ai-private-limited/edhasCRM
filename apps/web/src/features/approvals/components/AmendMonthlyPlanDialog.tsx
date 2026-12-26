@@ -18,7 +18,7 @@ import { PlanDayView } from './PlanDayView';
 /** The server refuses a longer reason. */
 const REASON_MAX = 500;
 const ROUTE_TYPE_LABEL = { HQ: 'HQ', EX_STATION: 'Ex-station', OUT_STATION: 'Out-station' } as const;
-const EMPTY_DAY: DraftDay = { workingType: 'FIELD_WORK', dayKind: 'NORMAL', workWith: [], routeIds: [], fromPlaceId: null, toPlaceId: null, workAt: null, remarks: null, returnDate: null };
+const EMPTY_DAY: DraftDay = { workingType: 'FIELD_WORK', dayKind: 'NORMAL', workWith: [], routeIds: [], fromPlaceId: null, toPlaceId: null, workAt: null, returnDay: null, remarks: null, returnDate: null };
 const TYPE_OPTIONS = (Object.keys(WORKING_TYPE_LABEL) as WorkingType[]).map((value) => ({ value, label: WORKING_TYPE_LABEL[value] }));
 
 const datesOf = (month: string) => {
@@ -228,6 +228,7 @@ export function AmendMonthlyPlanDialog({ plan, approved = false, onClose }: { pl
                     fromPlaceId={form.fromPlaceId}
                     toPlaceId={form.toPlaceId}
                     workAt={form.workAt}
+                    returnDay={form.returnDay}
                     onChange={(next) => setForm((f) => ({ ...f, ...next, returnDate: null }))}
                   />
                   {!hasPlaces(form) && form.routeIds.length > 0 ? (

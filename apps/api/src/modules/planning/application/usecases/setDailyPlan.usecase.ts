@@ -21,7 +21,7 @@ export interface DayInput {
   routeIds?: string[] | undefined;
 }
 
-const bodyOf = (p: PlanDay): PlanDay => ({ workingType: p.workingType, dayKind: p.dayKind, workWith: p.workWith, routeIds: p.routeIds, fromPlaceId: p.fromPlaceId, toPlaceId: p.toPlaceId, workAt: p.workAt ?? null, remarks: p.remarks });
+const bodyOf = (p: PlanDay): PlanDay => ({ workingType: p.workingType, dayKind: p.dayKind, workWith: p.workWith, routeIds: p.routeIds, fromPlaceId: p.fromPlaceId, toPlaceId: p.toPlaceId, workAt: p.workAt ?? null, returnDay: p.returnDay ?? null, remarks: p.remarks });
 
 /**
  * The owner changes their own Daily Plan for a day — working type, work with and doctors (decision-log 2026-10-14). Any field
@@ -83,6 +83,7 @@ export class SetDailyPlanUseCase {
       fromPlaceId: field ? (source.fromPlaceId ?? null) : null,
       toPlaceId: field ? (source.toPlaceId ?? null) : null,
       workAt: field ? (source.workAt ?? null) : null,
+      returnDay: field ? (source.returnDay ?? null) : null,
       remarks: plan.remarks,
     };
     await this.submitter.validateDays(userId, [{ day, field: '' }]);

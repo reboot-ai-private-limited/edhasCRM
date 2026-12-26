@@ -14,6 +14,7 @@ import type { TerritoryPublicContract } from '@/modules/territory/territory.publ
 export const CONFIG_KEYS_FOR_PHONE = [
   'BUSINESS_TIMEZONE',
   'DAY_START_TIME',
+  'RETURN_DAY_CAN_BE_CHANGED',
   'DAILY_PLAN_SUBMIT_CUTOFF_TIME',
   'DAILY_PLAN_RESUBMIT_GRACE_MINUTES',
   'DAILY_PLAN_RESUBMIT_LATEST_TIME',
@@ -33,7 +34,7 @@ export const CONFIG_KEYS_FOR_PHONE = [
   'SYNC_CLOCK_SKEW_MINUTES',
 ] as const;
 
-import { readDayStart } from '@/shared/config/readConfig.js';
+import { parseBoolean, readConfigOr, readDayStart } from '@/shared/config/readConfig.js';
 
 export function registerCompositionSyncSources(deps: {
   sync: SyncPublicContract;
@@ -77,7 +78,8 @@ export function registerCompositionSyncSources(deps: {
       const settings: Record<string, string> = {};
       for (const key of CONFIG_KEYS_FOR_PHONE) {
         // A database not yet re-seeded has no day start: midnight, as before the setting existed.
-        settings[key] = key === 'DAY_START_TIME' ? await readDayStart(deps.config) : await deps.config.get(key);
+        settings[key] =
+          key === 'DAY_START_TIME' ? await readDayStart(deps.config) : key === 'RETURN_DAY_CAN_BE_CHANGED' ? String(await readConfigOr(deps.config, key, parseBoolean, false)) : await deps.config.get(key);
       }
       return { settings };
     },

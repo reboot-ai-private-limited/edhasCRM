@@ -110,12 +110,12 @@ export function buildPlanningContainer(
   const teamRoutes = new ListTeamRoutesUseCase(users, routes, scope, planDoctors);
   const routeOptions = new RouteOptionsUseCase(users, routes, scope, planDoctors);
   const workWithOptions = new WorkWithOptionsUseCase(dailyPlans, users, scope);
-  const planPlacesUseCase = new PlanPlacesUseCase(routes, users, scope);
+  const planPlacesUseCase = new PlanPlacesUseCase(routes, users, scope, config);
   const teamSuggest = new SuggestFromTeamUseCase(dailyPlans, monthlyPlans, approvals, users, planDoctors, scope);
   const setDay = new SetDailyPlanUseCase(dailyPlans, approvals, users, submitter, planDoctors, scope, views, routes, offDays);
   const getDaily = new GetDailyPlanUseCase(dailyPlans, users, views, routes, () => planDoctors.directory());
   const listDaily = new ListDailyPlansUseCase(dailyPlans, views);
-  const planPlaces = new PlanPlaces(routes);
+  const planPlaces = new PlanPlaces(routes, config);
   const saveMonthly = new SaveMonthlyPlanUseCase(monthlyPlans, approvals, views, offDays, dayLocks, planPlaces);
   const submitMonthly = new SubmitMonthlyPlanUseCase(monthlyPlans, deadlines, submitter, offDays);
   const getMonthly = new GetMonthlyPlanUseCase(monthlyPlans, users, views, routes);

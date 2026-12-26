@@ -24,20 +24,20 @@ describe('a Tour Plan day is one From → To along a typed route (2026-11-26)', 
   it('From and To bring the route between them, whichever way it was typed; From = To is a day at one place, with no route', async () => {
     const { routes } = setup();
     const places = new PlanPlaces(routes);
-    expect((await places.normalize(day({ fromPlaceId: 'main', toPlaceId: 'slg' }))).routeIds).toEqual(['r-cross']);
-    expect((await places.normalize(day({ fromPlaceId: 'nax', toPlaceId: 'nax', routeIds: ['x'] }))).routeIds).toEqual([]);
+    expect((await places.normalize(day({ fromPlaceId: 'main', toPlaceId: 'slg' }), 'u1')).routeIds).toEqual(['r-cross']);
+    expect((await places.normalize(day({ fromPlaceId: 'nax', toPlaceId: 'nax', routeIds: ['x'] }), 'u1')).routeIds).toEqual([]);
   });
 
   it('refuses two places with no typed route between them', async () => {
     const { routes } = setup();
-    await expect(new PlanPlaces(routes).normalize(day({ fromPlaceId: 'nax', toPlaceId: 'main' }))).rejects.toMatchObject({ statusCode: 400, publicDetails: { field: 'toPlaceId' } });
+    await expect(new PlanPlaces(routes).normalize(day({ fromPlaceId: 'nax', toPlaceId: 'main' }), 'u1')).rejects.toMatchObject({ statusCode: 400, publicDetails: { field: 'toPlaceId' } });
   });
 
   it("an older phone's single route brings its two places; several routes stay as they were", async () => {
     const { routes } = setup();
     const places = new PlanPlaces(routes);
-    expect(await places.normalize(day({ routeIds: ['r-nax'] }))).toMatchObject({ fromPlaceId: 'slg', toPlaceId: 'nax' });
-    expect(await places.normalize(day({ routeIds: ['r-nax', 'r-cross'] }))).toMatchObject({ fromPlaceId: null, toPlaceId: null });
+    expect(await places.normalize(day({ routeIds: ['r-nax'] }), 'u1')).toMatchObject({ fromPlaceId: 'slg', toPlaceId: 'nax' });
+    expect(await places.normalize(day({ routeIds: ['r-nax', 'r-cross'] }), 'u1')).toMatchObject({ fromPlaceId: null, toPlaceId: null });
   });
 
   it("an MR may plan places of their own HQ only; a manager also their team's HQs", async () => {

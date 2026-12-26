@@ -90,6 +90,7 @@ function dayLines(day: PlanDayView, routes?: NamedRoute[]) {
     <>
       <Line label="Working type" value={workingTypeLabel(day.workingType)} />
       <Line label="Routes" value={routeNamesText(day.routeIds, routes)} />
+      {day.returnDay != null ? <Line label="Return day" value={day.returnDay ? 'Yes' : 'No'} /> : null}
       <Line label="Works with" value={workWithText(day)} />
       {day.remarks ? <Line label="Remarks" value={day.remarks} /> : null}
     </>

@@ -31,6 +31,7 @@ export function PlanDayView({ day }: { day: PlanDayDto & { doctors?: PlannedDoct
           {day.fromPlaceId === day.toPlaceId ? places.labelOf(day.toPlaceId) : `${places.labelOf(day.fromPlaceId)} → ${places.labelOf(day.toPlaceId)}`}
         </p>
       ) : null}
+      {day.returnDay != null ? <p><span className="text-text-subtle">Return day: </span>{day.returnDay ? 'Yes' : 'No'}</p> : null}
       {day.routeIds.length > 0 && !(day.fromPlaceId && day.toPlaceId) ? (
         <p>
           <span className="text-text-subtle">Routes: </span>

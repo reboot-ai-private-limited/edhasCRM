@@ -270,6 +270,8 @@ export type PlanDayView = {
   /** The same people as `workWith`, named. Only on the detail reads; absent or empty elsewhere and on older servers. */
   workWithPeople?: PlanPerson[];
   routeIds: string[];
+  /** "Return day" of an Out-station day; null or absent on other days. */
+  returnDay?: boolean | null;
   remarks: string | null;
 };
 

@@ -81,7 +81,7 @@ export class TaDaLifecycle {
    * A day planned From → To (decision-log 2026-11-26): TA/DA measured against the HQ the employee is based in. `null` — the route rules
    * apply instead — for a day from before places, or when a place or the employee's HQ can't be found.
    */
-  private async fromTo(userId: string, day: { workingType: string; routeIds: string[]; fromPlaceId?: string | null; toPlaceId?: string | null }, rates: PayRates, maxKm: number): Promise<AutoExpense[] | null> {
+  private async fromTo(userId: string, day: { workingType: string; routeIds: string[]; fromPlaceId?: string | null; toPlaceId?: string | null; returnDay?: boolean | null }, rates: PayRates, maxKm: number): Promise<AutoExpense[] | null> {
     if (!day.fromPlaceId || !day.toPlaceId || !isFieldDay(day.workingType as WorkingType)) return null;
     const [rawFrom, rawTo, home] = await Promise.all([this.territory.getPlace(day.fromPlaceId), this.territory.getPlace(day.toPlaceId), this.territory.getUserHq(userId)]);
     if (!rawFrom || !rawTo || !home) return null;
@@ -97,6 +97,6 @@ export class TaDaLifecycle {
     const nearTown = day.fromPlaceId === day.toPlaceId && to !== rawTo ? toRoute : null;
     const anchor = day.fromPlaceId === day.toPlaceId && !nearTown ? await this.territory.anchorRouteForPlace(day.toPlaceId) : null;
     const homeRoute = nearTown ?? (anchor ? await this.territory.getRoute(anchor) : null);
-    return calculatePlaceTaDa({ workingType: day.workingType as WorkingType, from, to, ownHqId: home.hqId, route, homeRoute, rates, maxKm });
+    return calculatePlaceTaDa({ workingType: day.workingType as WorkingType, from, to, ownHqId: home.hqId, route, homeRoute, rates, maxKm, returnDay: day.returnDay });
   }
 }

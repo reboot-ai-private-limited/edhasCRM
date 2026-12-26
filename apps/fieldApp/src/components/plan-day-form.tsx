@@ -11,7 +11,6 @@ import type { TerritorySnapshot } from '@/types/sync';
 
 import { addDays, addMonths, datesInMonth, prettyMonth } from '@/offline/day';
 
-import { SelectField } from './select-field';
 import { DayPicker } from './day-picker';
 import { FromToField } from './from-to-field';
 import { OutletPicker } from './outlet-picker';
@@ -115,10 +114,11 @@ export function PlanDayForm({ value, onChange, disabled, date, errors, lockedDat
 
   return (
     <>
-      <SelectField
+      <OutletPicker
         label="Working type"
-        options={onChooseLeave ? [...WORKING_TYPES, LEAVE_OPTION] : [...WORKING_TYPES]}
+        options={(onChooseLeave ? [...WORKING_TYPES, LEAVE_OPTION] : [...WORKING_TYPES]).map((t) => ({ id: t.value, name: t.label }))}
         value={value.workingType}
+        emptyText=""
         onChange={(t) => (t === LEAVE_OPTION.value ? onChooseLeave?.() : setType(t as WorkingType))}
         disabled={disabled}
       />
@@ -140,6 +140,7 @@ export function PlanDayForm({ value, onChange, disabled, date, errors, lockedDat
             fromPlaceId={value.fromPlaceId}
             toPlaceId={value.toPlaceId}
             workAt={value.workAt}
+            returnDay={value.returnDay}
             disabled={disabled}
             source={forOther ? { kind: 'server', ...(forOther.userId ? { userId: forOther.userId } : {}) } : teamPick ? { kind: 'server' } : { kind: 'own' }}
             error={errors?.places}

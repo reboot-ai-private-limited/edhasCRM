@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DayPlace } from '@/modules/field-activity/application/taDaCalculator.js';
-import { planDailyWorkAt, planMonthlyWorkAt, unsetOf, workAtFor, type WorkAtOwner } from './workAtMigration.js';
+import { planDailyWorkAt, planMonthlyWorkAt, returnDayFor, unsetOf, workAtFor, type WorkAtOwner } from './workAtMigration.js';
 
 // Siliguri is the owner's HQ town; Naxalbari an Ex-station place of it; Gangtok an Out-station place; Kolkata a town of another HQ.
 const places: Record<string, DayPlace> = {
@@ -59,5 +59,19 @@ describe('what each document gets', () => {
   it('is idempotent: a document that already has every choice has no change', () => {
     expect(planMonthlyWorkAt({ _id: 'm', planMonth: '2026-12', entries: [day('gtk', 'slg', 'FROM')] }, owner())).toBeNull();
     expect(planDailyWorkAt({ _id: 'd', planDate: '2026-12-05', ...day('gtk', 'slg', 'FROM'), plannedFrom: null }, owner())).toBeNull();
+  });
+});
+
+describe('the Return day a saved day gets (2026-12-07)', () => {
+  const withRoutes: WorkAtOwner = { ...owner(), isOutStationRoute: (id) => id === 'out' };
+  const on = (from: string, to: string, route: string) => ({ ...day(from, to, 'TO'), routeIds: [route] });
+
+  it('is what pay already reads, on an Out-station route only', () => {
+    expect(returnDayFor(on('gtk', 'slg', 'out'), withRoutes)).toBe(true);
+    expect(returnDayFor(on('slg', 'gtk', 'out'), withRoutes)).toBe(false);
+    expect(returnDayFor(on('nax', 'slg', 'ex'), withRoutes)).toBeNull();
+  });
+  it('keeps a choice already saved', () => {
+    expect(returnDayFor({ ...on('gtk', 'slg', 'out'), returnDay: false }, withRoutes)).toBeNull();
   });
 });

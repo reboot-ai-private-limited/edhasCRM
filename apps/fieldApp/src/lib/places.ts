@@ -3,7 +3,7 @@ import type { PlaceRow, TerritorySnapshot } from '@/types/sync';
 import { apiGet } from './api';
 
 /** Where a day from a place can go: along a typed route (with its km), or staying there. */
-export type Destination = { place: PlaceRow; routeId: string | null; distanceKm: string | null; stay: boolean };
+export type Destination = { place: PlaceRow; routeId: string | null; distanceKm: string | null; stay: boolean; routeType?: PlaceRow['type'] | null; home?: boolean; fromHome?: boolean; canChangeReturnDay?: boolean };
 
 /**
  * From → To for your own plan, offline (decision-log 2026-11-26): from the cached `territory` pull, staying at From plus every place of your HQ a
@@ -17,7 +17,8 @@ export function destinationsOffline(territory: TerritorySnapshot | null | undefi
   for (const r of territory?.routes ?? []) {
     const other = r.fromPlaceId === fromPlaceId ? r.toPlaceId : r.toPlaceId === fromPlaceId ? r.fromPlaceId : null;
     const place = other && other !== fromPlaceId ? places.get(other) : undefined;
-    if (place) out.push({ place, routeId: r.id, distanceKm: r.distanceKm, stay: false });
+    // Offline every place is one of your own HQ's, so you are away only at an Out-station one.
+    if (place) out.push({ place, routeId: r.id, distanceKm: r.distanceKm, stay: false, routeType: r.routeType, home: place.type !== 'OUT_STATION', fromHome: from.type !== 'OUT_STATION' });
   }
   return [{ place: from, routeId: null, distanceKm: null, stay: true }, ...out.sort((a, b) => a.place.name.localeCompare(b.place.name))];
 }
@@ -35,7 +36,7 @@ export function rememberPlaces(places: readonly PlaceRow[]): void {
 }
 /** Names the server sent with a plan day (`fromPlaceName` / `toPlaceName`), for places outside this phone's own HQ. */
 const knownNames = new Map<string, string>();
-type NamedDay = { fromPlaceId?: string | null; toPlaceId?: string | null; fromPlaceName?: string | null; toPlaceName?: string | null };
+type NamedDay = { fromPlaceId?: string | null; toPlaceId?: string | null; fromPlaceName?: string | null; toPlaceName?: string | null; returnDay?: boolean | null };
 export function rememberPlaceNames(day: NamedDay): void {
   if (day.fromPlaceId && day.fromPlaceName) knownNames.set(day.fromPlaceId, day.fromPlaceName);
   if (day.toPlaceId && day.toPlaceName) knownNames.set(day.toPlaceId, day.toPlaceName);
@@ -57,7 +58,9 @@ export function dayWhere(day: NamedDay, territory?: TerritorySnapshot | null): s
   const from = placeName(day.fromPlaceId, territory);
   const to = placeName(day.toPlaceId, territory);
   if (!to) return null;
-  return day.fromPlaceId === day.toPlaceId ? to : `${from ?? 'Start'} → ${to}`;
+  if (day.fromPlaceId === day.toPlaceId) return to;
+  const marked = day.returnDay == null ? '' : ` · Return day: ${day.returnDay ? 'Yes' : 'No'}`;
+  return `${from ?? 'Start'} → ${to}${marked}`;
 }
 
 /**

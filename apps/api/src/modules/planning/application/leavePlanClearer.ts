@@ -11,7 +11,7 @@ import { applyDailySync, changedDays, planDailySync } from './approvedMonthEdit.
 import type { OffDays } from './offDays.js';
 
 const fingerprint = (entries: MonthlyPlanEntry[]): string =>
-  JSON.stringify(entries.map((e) => [e.planDate, e.dayKind, e.returnDate, e.workingType, [...e.routeIds].sort(), e.fromPlaceId ?? null, e.toPlaceId ?? null, e.workAt ?? null, e.remarks]));
+  JSON.stringify(entries.map((e) => [e.planDate, e.dayKind, e.returnDate, e.workingType, [...e.routeIds].sort(), e.fromPlaceId ?? null, e.toPlaceId ?? null, e.workAt ?? null, e.returnDay ?? null, e.remarks]));
 
 /** A trip that runs into a leave day comes back the day before it; one that would then come back on the day it sets out is a one-day visit. */
 function cutTrip(e: MonthlyPlanEntry, leave: ReadonlySet<string>): MonthlyPlanEntry {

@@ -6,7 +6,7 @@ import type { DayPlace } from '@/modules/field-activity/application/taDaCalculat
 import { planDailyWorkAt, planMonthlyWorkAt, unsetOf, type WorkAtBackup, type WorkAtChange, type WorkAtOwner } from './workAtMigration.js';
 
 /**
- * One-off, idempotent (decision 2026-12-04): gives every saved Tour Plan / Daily Plan day between two different places a `workAt` — `FROM` on
+ * One-off, idempotent (decision 2026-12-04): gives every saved Tour Plan / Daily Plan day between two different places a `workAt` (and an Out-station one a `returnDay`) — `FROM` on
  * a return (the day TA/DA reads as From away, To not), `TO` on any other — so doctors, chemists and "Works with" follow the place worked at.
  * Only adds the field: places, doctors, status, approvals and amounts are untouched, and a day that already has a choice is skipped.
  *
@@ -31,7 +31,7 @@ async function main(): Promise<void> {
     }
     const hqTown = new Map([...places.values()].filter((p) => p.isHqTown).map((p) => [p.hqId, p.id]));
     const routes = (await db.collection('routes').find({ fromPlaceId: { $ne: null } }, { projection: { fromPlaceId: 1, toPlaceId: 1, type: 1, status: 1 } }).toArray()).map((r) => ({
-      a: String(r.fromPlaceId), b: String(r.toPlaceId), routeType: r.type as DayPlace['type'], status: String(r.status),
+      id: String(r._id),      a: String(r.fromPlaceId), b: String(r.toPlaceId), routeType: r.type as DayPlace['type'], status: String(r.status),
     }));
     const hqOf = new Map<string, string>(
       (await db.collection('userhqassignments').find({ status: 'active' }, { projection: { userId: 1, hqId: 1 } }).toArray()).map((a) => [String(a.userId), String(a.hqId)]),
@@ -42,7 +42,7 @@ async function main(): Promise<void> {
       const ownHqId = hqOf.get(userId);
       const town = ownHqId ? hqTown.get(ownHqId) : undefined;
       const owner: WorkAtOwner | null = ownHqId
-        ? { ownHqId, place: (id) => places.get(id), routeFromHomeTown: (id) => (town ? (routes.find((r) => (r.a === town && r.b === id) || (r.a === id && r.b === town)) ?? null) : null) }
+        ? { ownHqId, isOutStationRoute: (routeId) => routes.some((r) => r.id === routeId && r.routeType === 'OUT_STATION'), place: (id) => places.get(id), routeFromHomeTown: (id) => (town ? (routes.find((r) => (r.a === town && r.b === id) || (r.a === id && r.b === town)) ?? null) : null) }
         : null;
       owners.set(userId, owner);
       return owner;
@@ -80,7 +80,7 @@ async function main(): Promise<void> {
 
     const count = (v: 'FROM' | 'TO') => changes.reduce((n, c) => n + Object.values(c.set).filter((x) => x === v).length, 0);
     logger.info(
-      { documents: changes.length, monthlyDocuments: changes.length - dailyChanges.length, dailyDocuments: dailyChanges.length, daysSetFrom: count('FROM'), daysSetTo: count('TO'), plansOfPeopleWithNoHq: noHq, dailyPlansListingDoctorsElsewhere: mismatched.length, sample: mismatched.slice(0, 20) },
+      { documents: changes.length, monthlyDocuments: changes.length - dailyChanges.length, dailyDocuments: dailyChanges.length, daysSetFrom: count('FROM'), daysSetTo: count('TO'), daysGivenReturnDay: changes.reduce((n, c) => n + Object.values(c.set).filter((x) => typeof x === 'boolean').length, 0), plansOfPeopleWithNoHq: noHq, dailyPlansListingDoctorsElsewhere: mismatched.length, sample: mismatched.slice(0, 20) },
       apply ? 'applying' : 'dry run only — repeat with --apply',
     );
     if (!apply || changes.length === 0) return;

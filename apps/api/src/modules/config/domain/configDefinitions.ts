@@ -136,6 +136,11 @@ export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
   integer('LATE_DCR_GRANT_MAX_HOURS', 'FIELD_ACTIVITY', 'Longest late daily-report exception', 'The furthest ahead (in hours from now) Admin can set the end of a late daily-report exception.', 336, 1, 8760, 'hours'),
 
 
+  {
+    ...toggle('RETURN_DAY_CAN_BE_CHANGED', 'FIELD_ACTIVITY', 'Return day can be changed', 'Whether the “Return day” of an Out-station Tour Plan day can be switched by hand. Off: it is worked out from From and To (from away back home = Yes).', false),
+    impact: 'HIGH',
+    impactNote: 'On: a return day can be switched off, which pays Out-station DA instead of Ex-station DA. Saved days keep their value until saved again.',
+  },
   integer('TA_MAX_KM', 'FIELD_ACTIVITY', 'Most km paid as TA in a day', 'The km paid as TA across all of a day’s Routes together never exceeds this. Km beyond it are not paid.', 99, 1, 5000, 'km'),
 
   // ── Salary and payouts ──

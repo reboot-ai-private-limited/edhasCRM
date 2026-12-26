@@ -43,7 +43,7 @@ export interface PlanningPublicContract {
    * What the day's Plan says — working type and routes — with its status, for TA/DA; `null` with no Plan.
    * Read at the DCR's approval, so a manager's amendment is already in it.
    */
-  getDailyPlanDay(userId: string, planDate: string): Promise<{ status: PlanApprovalStatus; workingType: WorkingType; dayKind: DayKind; routeIds: string[]; fromPlaceId: string | null; toPlaceId: string | null; workAt: WorkAt | null; workWith: string[]; doctorIds: string[]; changedFromMonthly: boolean; remarks: string | null } | null>;
+  getDailyPlanDay(userId: string, planDate: string): Promise<{ status: PlanApprovalStatus; workingType: WorkingType; dayKind: DayKind; routeIds: string[]; fromPlaceId: string | null; toPlaceId: string | null; workAt: WorkAt | null; returnDay: boolean | null; workWith: string[]; doctorIds: string[]; changedFromMonthly: boolean; remarks: string | null } | null>;
   /** The user's daily plans in a date range (both ends inclusive), oldest first, each with its status, working type and Route ids. */
   /** `listDailyPlanDays` for many people at once (2026-11-27). */
   listDailyPlanDaysForUsers(userIds: string[], from: string, to: string): Promise<Array<{ userId: string; days: Array<{ date: string; status: PlanApprovalStatus; workingType: WorkingType; routeIds: string[]; workWith: string[]; doctorIds: string[]; remarks: string | null; changedFromMonthly: boolean }> }>>;

@@ -504,6 +504,7 @@ export interface PlanningSnapshot {
     toPlaceId?: string | null | undefined;
     /** Which end the person works at (2026-12-04): `FROM` on a day that ends back home, else `TO`; null or absent: the To place. */
     workAt?: 'FROM' | 'TO' | null | undefined;
+    returnDay?: boolean | null | undefined;
     /** The places' names (2026-11-30); absent from older servers. */
     fromPlaceName?: string | null | undefined;
     toPlaceName?: string | null | undefined;
@@ -534,6 +535,7 @@ export interface PlanningSnapshot {
       fromPlaceId?: string | null | undefined;
       toPlaceId?: string | null | undefined;
       workAt?: 'FROM' | 'TO' | null | undefined;
+      returnDay?: boolean | null | undefined;
       /** The places' names (2026-11-30); absent from older servers. */
       fromPlaceName?: string | null | undefined;
       toPlaceName?: string | null | undefined;

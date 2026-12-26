@@ -1,3 +1,4 @@
+import { asSeenFromHome, placeDayKind, type DayPlace, type PlaceDayKind } from '@/shared/pay/placeDay.js';
 import { multiplyPaise, type Paise } from '@/shared/money/paise.js';
 import { isFieldDay, type DayKind, type WorkingType } from '@edhas/contracts';
 
@@ -77,37 +78,7 @@ export function calculateTaDa(workingType: WorkingType, routes: Array<DayRoute |
   return out;
 }
 
-/** A place as the From → To rule reads it: whose HQ it is and its type there. */
-export interface DayPlace {
-  id: string;
-  hqId: string;
-  type: RouteType;
-}
-
-/**
- * A town in another HQ, as the employee's day reads it (2026-11-29): when the route from their HQ town to it is marked Ex-station (or HQ),
- * it is a near town — a day trip there pays like an Ex-station place of their own HQ. Marked Out-station, or no such route: away, as before.
- */
-export function asSeenFromHome(place: DayPlace, ownHqId: string, routeFromHomeTown: { routeType: RouteType; status?: string } | null): DayPlace {
-  if (place.hqId === ownHqId || !routeFromHomeTown || routeFromHomeTown.status === 'inactive' || routeFromHomeTown.routeType === 'OUT_STATION') return place;
-  return { ...place, hqId: ownHqId, type: routeFromHomeTown.routeType };
-}
-
-/** What kind of day a From → To is for the employee (decision-log 2026-11-26). */
-export type PlaceDayKind = 'DAY_TRIP' | 'AWAY' | 'STAY' | 'RETURN';
-
-/**
- * Away from home, for this employee: a place outside the HQ they are based in, or an out-station place of their own HQ. A manager working
- * in a team member's HQ is always away there.
- */
-const isAway = (place: DayPlace, ownHqId: string) => place.hqId !== ownHqId || place.type === 'OUT_STATION';
-
-export function placeDayKind(from: DayPlace, to: DayPlace, ownHqId: string): PlaceDayKind {
-  const fromAway = isAway(from, ownHqId);
-  const toAway = isAway(to, ownHqId);
-  if (toAway) return from.id === to.id ? 'STAY' : 'AWAY';
-  return fromAway ? 'RETURN' : 'DAY_TRIP';
-}
+export { asSeenFromHome, placeDayKind, type DayPlace, type PlaceDayKind };
 
 /**
  * The day's TA and DA for a day planned From → To (decision-log 2026-11-26), measured against the HQ the employee is based in:
@@ -136,10 +107,13 @@ export function calculatePlaceTaDa(input: {
   homeRoute?: (DayRoute & { taFixedPaise?: number | null | undefined }) | null | undefined;
   rates: PayRates;
   maxKm: number;
+  /** The day's "Return day" switch (2026-12-07); null or absent: From and To decide, as before. */
+  returnDay?: boolean | null | undefined;
 }): AutoExpense[] {
   const { workingType, from, to, ownHqId, rates, maxKm } = input;
   if (workingType === 'STRIKE') return [];
-  const kind = placeDayKind(from, to, ownHqId);
+  const derived = placeDayKind(from, to, ownHqId);
+  const kind: PlaceDayKind = input.returnDay === true ? 'RETURN' : input.returnDay === false && derived === 'RETURN' ? 'AWAY' : derived;
   const out: AutoExpense[] = [];
 
   const paysTa = workingType === 'FIELD_WORK' && kind !== 'STAY' && !(kind === 'DAY_TRIP' && to.type === 'HQ');

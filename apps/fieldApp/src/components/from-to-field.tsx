@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, Switch, View } from 'react-native';
 
 import { Spacing } from '@/constants/theme';
 import { routeTypeLabel } from '@/lib/planning';
 import { destinationsOffline, listDestinations, listPlanPlaces, rememberPlaces, type Destination } from '@/lib/places';
 import { useOnline } from '@/offline';
 import { useCachedSource } from '@/offline/cache';
-import type { PlaceRow, TerritorySnapshot } from '@/types/sync';
+import type { ConfigSnapshot, PlaceRow, TerritorySnapshot } from '@/types/sync';
 
 import { OutletPicker } from './outlet-picker';
 import { ThemedText } from './themed-text';
@@ -16,8 +16,10 @@ type Props = {
   toPlaceId: string | null | undefined;
   /** Which end the person works at (2026-12-04): `FROM` on a day that ends back home; null or absent: the To place. */
   workAt?: 'FROM' | 'TO' | null | undefined;
+  /** The "Return day" switch, on an Out-station route only (2026-12-07). */
+  returnDay?: boolean | null | undefined;
   /** The route the day goes along (none when there is no travel); the server checks it again on save. */
-  onChange: (next: { fromPlaceId: string | null; toPlaceId: string | null; workAt: 'FROM' | 'TO' | null; routeIds: string[] }) => void;
+  onChange: (next: { fromPlaceId: string | null; toPlaceId: string | null; workAt: 'FROM' | 'TO' | null; returnDay: boolean | null; routeIds: string[] }) => void;
   disabled?: boolean;
   /**
    * Where the lists come from. `own`: an MR's own plan, offline, from the cached places of their HQ. `server`: a manager's own plan (their
@@ -27,22 +29,17 @@ type Props = {
   error?: string | undefined;
 };
 
-/** The Travel choices are `stay`, `from:<place>` (came from it) and `to:<place>` (going to it). */
-const travelValue = (from: string | null | undefined, to: string | null | undefined, workAt: Props['workAt']): string | null => {
-  if (!from || !to) return null;
-  if (from === to) return 'stay';
-  return workAt === 'FROM' ? `to:${to}` : `from:${from}`;
-};
-
 /**
- * A Tour Plan day's place and travel (decision 2026-12-04): **Working at** one place, then **Travel** — no travel, came from a place, or going
- * to one, among the places a route Admin typed reaches from where you work. The day is still saved as From → To (with the route between them)
- * plus which end is worked at, so pay and older apps read it as before; doctors, chemists and colleagues follow the place worked at.
+ * A Tour Plan day's place and travel (decisions 2026-12-04 and 12-07): **Working at** one place, then **From** and **To**, one of which is
+ * always that place (choosing another place in one sets the other to it; both the same = no travel). An Out-station route also says
+ * **Return day**: Yes when it runs from away back home, switchable only while Admin allows it. Saved as From → To plus which end is worked
+ * at, so doctors, chemists and colleagues follow the place worked at.
  */
-export function FromToField({ fromPlaceId, toPlaceId, workAt, onChange, disabled, source, error }: Props) {
+export function FromToField({ fromPlaceId, toPlaceId, workAt, returnDay, onChange, disabled, source, error }: Props) {
   // The place worked at: To, or From on a day that ends back home. A new day has none until it is chosen.
   const workPlaceId = fromPlaceId && toPlaceId ? (workAt === 'FROM' && fromPlaceId !== toPlaceId ? fromPlaceId : toPlaceId) : null;
   const territory = useCachedSource<TerritorySnapshot>('territory');
+  const config = useCachedSource<ConfigSnapshot>('config');
   const online = useOnline();
   const serverUser = source.kind === 'server' ? (source.userId ?? '') : null;
   const [serverPlaces, setServerPlaces] = useState<PlaceRow[] | null>(null);
@@ -83,6 +80,23 @@ export function FromToField({ fromPlaceId, toPlaceId, workAt, onChange, disabled
 
   const places = serverUser === null ? (territory.data?.places ?? []) : (serverPlaces ?? []);
   const destinations = serverUser === null ? (workPlaceId ? destinationsOffline(territory.data, workPlaceId) : []) : (serverDest ?? []);
+  // The other end of the day, when it travels.
+  const otherPlaceId = fromPlaceId && toPlaceId && fromPlaceId !== toPlaceId ? (fromPlaceId === workPlaceId ? toPlaceId : fromPlaceId) : null;
+  const chosen = otherPlaceId ? destinations.find((d) => !d.stay && d.place.id === otherPlaceId) : undefined;
+  const canChange = serverUser === null ? config.data?.settings.RETURN_DAY_CAN_BE_CHANGED === 'true' : Boolean(chosen?.canChangeReturnDay);
+
+  /** `end` is the field the person picked in; the other end becomes the place worked at. */
+  const pick = (end: 'FROM' | 'TO', id: string) => {
+    if (!workPlaceId) return;
+    if (id === workPlaceId) return onChange({ fromPlaceId: workPlaceId, toPlaceId: workPlaceId, workAt: null, returnDay: null, routeIds: [] });
+    const d = destinations.find((x) => x.place.id === id);
+    const out = d?.routeType === 'OUT_STATION';
+    const ends = end === 'FROM' ? { fromPlaceId: id, toPlaceId: workPlaceId, workAt: 'TO' as const } : { fromPlaceId: workPlaceId, toPlaceId: id, workAt: 'FROM' as const };
+    // A return by default is a route from away that ends at home.
+    const back = end === 'FROM' ? Boolean(d?.fromHome && !d.home) : Boolean(d?.home && !d.fromHome);
+    onChange({ ...ends, returnDay: out ? back : null, routeIds: d?.routeId ? [d.routeId] : [] });
+  };
+  const ends = destinations.map((d) => ({ id: d.place.id, name: d.place.name, subtitle: d.stay ? 'Where you work' : (routeTypeLabel(d.routeType ?? d.place.type) ?? '') }));
   const loading = serverUser === null ? !territory.loaded : serverPlaces === null;
   const noRouteYet = Boolean(workPlaceId) && destinations.length <= 1 && (serverUser === null || serverDest !== null);
 
@@ -93,7 +107,7 @@ export function FromToField({ fromPlaceId, toPlaceId, workAt, onChange, disabled
         searchable
         value={workPlaceId}
         // A new place starts as a day with no travel; Travel below changes that.
-        onChange={(id) => onChange({ fromPlaceId: id, toPlaceId: id, workAt: null, routeIds: [] })}
+        onChange={(id) => onChange({ fromPlaceId: id, toPlaceId: id, workAt: null, returnDay: null, routeIds: [] })}
         options={places.map((p) => ({
           id: p.id,
           name: p.isHqTown ? `${p.name} (HQ town)` : p.name,
@@ -110,34 +124,33 @@ export function FromToField({ fromPlaceId, toPlaceId, workAt, onChange, disabled
                 : 'Go online to see the places.'
         }
       />
-      <OutletPicker
-        label="Travel"
-        value={travelValue(fromPlaceId, toPlaceId, workAt)}
-        onChange={(id) => {
-          if (!workPlaceId) return;
-          if (id === 'stay') return onChange({ fromPlaceId: workPlaceId, toPlaceId: workPlaceId, workAt: null, routeIds: [] });
-          const other = id.slice(id.indexOf(':') + 1);
-          const routeId = destinations.find((x) => x.place.id === other)?.routeId;
-          const routeIds = routeId ? [routeId] : [];
-          // Came from `other`: the day ends where you work. Going to `other`: it starts where you work and you work there.
-          if (id.startsWith('from:')) onChange({ fromPlaceId: other, toPlaceId: workPlaceId, workAt: 'TO', routeIds });
-          else onChange({ fromPlaceId: workPlaceId, toPlaceId: other, workAt: 'FROM', routeIds });
-        }}
-        options={[
-          ...destinations.filter((d) => d.stay).map((d) => ({ id: 'stay', name: 'No travel', subtitle: d.place.name })),
-          ...destinations
-            .filter((d) => !d.stay)
-            .flatMap((d) => [
-              { id: `from:${d.place.id}`, name: `Came from ${d.place.name}`, subtitle: routeTypeLabel(d.place.type) ?? '' },
-              { id: `to:${d.place.id}`, name: `Going to ${d.place.name}`, subtitle: routeTypeLabel(d.place.type) ?? '' },
-            ]),
-        ]}
-        disabled={disabled || !workPlaceId}
-        emptyText={workPlaceId ? 'Loading…' : 'Choose where you work first.'}
-      />
+      {(['FROM', 'TO'] as const).map((end) => (
+        <OutletPicker
+          key={end}
+          label={end === 'FROM' ? 'From' : 'To'}
+          value={(end === 'FROM' ? fromPlaceId : toPlaceId) ?? null}
+          onChange={(id) => pick(end, id)}
+          options={ends}
+          disabled={disabled || !workPlaceId}
+          emptyText={workPlaceId ? 'Loading…' : 'Choose where you work first.'}
+        />
+      ))}
+      {chosen?.routeType === 'OUT_STATION' ? (
+        <View style={styles.switchRow}>
+          <ThemedText>{canChange ? 'Return day' : `Return day: ${returnDay ? 'Yes' : 'No'}`}</ThemedText>
+          {canChange ? (
+            <Switch
+              accessibilityLabel="Return day"
+              value={Boolean(returnDay)}
+              disabled={disabled}
+              onValueChange={(on) => onChange({ fromPlaceId: fromPlaceId ?? null, toPlaceId: toPlaceId ?? null, workAt: workAt ?? null, returnDay: on, routeIds: chosen.routeId ? [chosen.routeId] : [] })}
+            />
+          ) : null}
+        </View>
+      ) : null}
       {noRouteYet ? (
         <ThemedText type="small" themeColor="textSecondary">
-          No route from here yet. Ask Admin to add one under Territory → Routes, or choose No travel.
+          No route from here yet. Ask Admin to add one under Territory → Routes, or keep From and To the same.
         </ThemedText>
       ) : null}
       {error || problem ? (
@@ -149,4 +162,4 @@ export function FromToField({ fromPlaceId, toPlaceId, workAt, onChange, disabled
   );
 }
 
-const styles = StyleSheet.create({ box: { gap: Spacing.two } });
+const styles = StyleSheet.create({ box: { gap: Spacing.two }, switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' } });
