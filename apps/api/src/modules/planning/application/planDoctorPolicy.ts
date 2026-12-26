@@ -6,9 +6,6 @@ import type { DoctorDirectoryPort } from '../domain/doctorDirectory.port.js';
 import { workPlaceOf, type PlannedDoctor, type WorkAt } from '../domain/plan.js';
 import { planStatus } from './planViews.js';
 
-/** Most doctors one day's plan may list. */
-export const MAX_PLAN_DOCTORS = 50;
-
 /**
  * Which doctors a day's plan may list: they must be assigned to the owner (or, for a manager, their downline) and, unless
  * the scope allows any route, be on one of the plan's routes. Also gives Planning its doctor directory and the report's
@@ -63,7 +60,7 @@ export class PlanDoctorPolicy {
   async validate(
     plan: Pick<DailyPlan, 'userId' | 'planDate' | 'routeIds'> & { toPlaceId?: string | null | undefined; fromPlaceId?: string | null | undefined; workAt?: WorkAt | null | undefined },
     pickedIds: string[],
-    scope: { people: string[]; max: number; anyRoute?: boolean } = { people: [plan.userId], max: MAX_PLAN_DOCTORS },
+    scope: { people: string[]; max: number; anyRoute?: boolean } = { people: [plan.userId], max: Number.POSITIVE_INFINITY },
   ): Promise<PlannedDoctor[]> {
     const picked = [...new Set(pickedIds)];
     const mine = new Map<string, { routeId: string; placeId?: string | undefined }>();

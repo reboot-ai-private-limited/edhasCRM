@@ -3331,3 +3331,9 @@ Someone already over the limit keeps everyone; they only can't take more. The em
 **Why.** "Came from / Going to" was confusing, and people need to see and correct whether a day is a return. Reviewers see "Return day: Yes/No".
 
 **Update (same day).** Whether "Return day" can be switched is the System setting `RETURN_DAY_CAN_BE_CHANGED`, **off** by default: off, the server works it out from From and To. Every Out-station day stores Yes or No. The Route list became two fields, **From** and **To**, one of which is always the place worked at.
+
+## 2026-12-08: no fixed doctor limit on an MR's day; fresh lists on the call screens
+
+- The fixed 50 is now the setting `MR_PLAN_DOCTORS_MAX` (default 0 = no limit). Re-run the config seed so it shows in System settings.
+- Dr/Chemist Call, follow-ups and the Daily Plan doctor picker pull the lists when opened, so a just-approved chemist or doctor is there.
+- Follow-up rows show the same location badge as calls (the location rule itself is unchanged).

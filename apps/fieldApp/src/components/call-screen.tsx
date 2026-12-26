@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Linking, StyleSheet, Switch, View } from 'react-native';
 
 import { usePlaces } from '@/hooks/use-places';
@@ -61,6 +61,10 @@ export function CallScreen({ subject }: { subject: Subject }) {
   const planning = useCachedSource<PlanningSnapshot>('planning');
   const online = useOnline();
   const { whereOf } = usePlaces();
+  // A doctor or chemist approved a moment ago must be pickable now, not at the next 15-minute pull. Offline keeps the saved list.
+  useEffect(() => {
+    void refreshNow();
+  }, []);
   const reportSent = useReportSent(gate.today);
   const { records } = useRecords([kind]);
   // Gifts Admin allocated (or accepted for a request) for the chosen doctor, still to hand over: each can be marked given as part of this call (the same GIFT_DONE record the Gifts screen sends).
@@ -276,6 +280,9 @@ export function CallScreen({ subject }: { subject: Subject }) {
         {msg ? <Notice tone={msg.tone}>{msg.text}</Notice> : null}
         {isDoctor && teamMissing ? <Notice tone="info">Your team’s doctors haven’t loaded yet. Connect to the internet once to see them here.</Notice> : null}
         <CardSection icon={isDoctor ? sym('stethoscope', 'medical_services') : sym('cross.case', 'local_pharmacy')} accent={isDoctor ? 'blue' : 'teal'} title={isDoctor ? 'Doctor' : 'Chemist'}>
+        {!isDoctor && plan && workPlaceOf(plan) ? (
+          <ThemedText type="small" themeColor="textSecondary">{`Chemists at ${whereOf({ placeId: workPlaceOf(plan) }) ?? 'today’s place'}. Elsewhere, use Chemist Follow-up.`}</ThemedText>
+        ) : null}
         <FormField form={fe} name="outlet">
         <OutletPicker
           label={isDoctor ? 'Doctor' : 'Chemist'}

@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { usePlaces } from '@/hooks/use-places';
@@ -17,10 +17,11 @@ import { useDayGate } from '@/hooks/use-day-gate';
 import { useFormErrors } from '@/hooks/use-form-errors';
 import { useReportSent } from '@/hooks/use-report-sent';
 import { confirmRemove, removeDayRecord } from '@/lib/day-records';
+import { GeofenceBadge } from '@/components/geofence-badge';
 import { LocationCard } from '@/components/location-card';
 import { callLocationProblem, useLocationReading } from '@/hooks/use-location-reading';
 import { isFieldDay, workingTypeLabel } from '@/lib/planning';
-import { notAtLocationReason, refreshNow, saveCall, useOnline, useRecords, type FollowupPayload, type OutboxRecord } from '@/offline';
+import { serverGeofence, notAtLocationReason, refreshNow, saveCall, useOnline, useRecords, type FollowupPayload, type OutboxRecord } from '@/offline';
 import { useCachedSource } from '@/offline/cache';
 import type { FieldMasterDataSnapshot, PlanningSnapshot } from '@/types/sync';
 
@@ -80,6 +81,10 @@ export function FollowupScreen({ subject }: { subject: Subject }) {
   const loc = useLocationReading();
   const byId = useMemo(() => new Map(outlets.map((o) => [o.id, o])), [outlets]);
   const { whereOf } = usePlaces();
+  // A doctor or chemist approved a moment ago must be pickable now, not at the next 15-minute pull. Offline keeps the saved list.
+  useEffect(() => {
+    void refreshNow();
+  }, []);
   const todays = records.filter((r) => !r.deleted && (r.payload as FollowupPayload).reportDate === gate.today);
 
   const start = (record: OutboxRecord | 'new') => {
@@ -305,6 +310,12 @@ export function FollowupScreen({ subject }: { subject: Subject }) {
                 </View>
               </View>
               <ThemedText type="small">{(r.payload as FollowupPayload).remarks}</ThemedText>
+              <GeofenceBadge
+                result={serverGeofence(r)}
+                registered={who?.location ?? null}
+                captured={(r.payload as FollowupPayload).capturedLocation}
+                accuracyMeters={(r.payload as FollowupPayload).accuracyMeters}
+              />
               {r.status === 'FAILED' && r.errorMessage ? (
                 <ThemedText type="small" themeColor="danger">
                   {r.errorMessage}

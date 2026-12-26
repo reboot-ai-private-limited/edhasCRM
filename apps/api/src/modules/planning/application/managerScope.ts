@@ -7,15 +7,15 @@ import type { ApprovalsPort } from '../domain/approvals.port.js';
 import type { DailyPlan } from '../domain/dailyPlan.entity.js';
 import type { DailyPlanRepositoryPort } from '../domain/dailyPlan.repository.port.js';
 import { isFieldDay, workPlaceOf, type PlannedDoctor } from '../domain/plan.js';
-import { MAX_PLAN_DOCTORS } from './planDoctorPolicy.js';
 import { planStatus } from './planViews.js';
 
 const DEFAULT_MANAGER_MAX_DOCTORS = 100;
 
-const parsePositive = (value: string): number => {
+/** A doctors-a-day setting (2026-12-08): 0 means no limit. */
+const parseDayLimit = (value: string): number => {
   const n = Number(value);
-  if (!Number.isInteger(n) || n < 1) throw new RangeError(`Not a positive whole number: ${value}`);
-  return n;
+  if (!Number.isInteger(n) || n < 0) throw new RangeError(`Not a whole number: ${value}`);
+  return n || Number.POSITIVE_INFINITY;
 };
 
 /**
@@ -115,8 +115,11 @@ export class ManagerScope {
    * planning; calls keep their own check); an MR only their own.
    */
   async doctorScope(ownerId: string, _workWith: string[]): Promise<{ people: string[]; max: number; anyRoute: boolean }> {
-    if (!(await this.isManager(ownerId))) return { people: [ownerId], max: MAX_PLAN_DOCTORS, anyRoute: false };
-    const max = await readConfigOr(this.config, PLANNING_CONFIG_KEYS.managerMaxDoctors, parsePositive, DEFAULT_MANAGER_MAX_DOCTORS);
+    if (!(await this.isManager(ownerId))) {
+      const mrMax = await readConfigOr(this.config, PLANNING_CONFIG_KEYS.mrMaxDoctors, parseDayLimit, Number.POSITIVE_INFINITY);
+      return { people: [ownerId], max: mrMax, anyRoute: false };
+    }
+    const max = await readConfigOr(this.config, PLANNING_CONFIG_KEYS.managerMaxDoctors, parseDayLimit, DEFAULT_MANAGER_MAX_DOCTORS);
     const downline = (await this.users.getDownline(ownerId)).map((u) => u.id);
     return { people: [ownerId, ...downline], max, anyRoute: false };
   }

@@ -103,3 +103,17 @@ describe('working at, for a day that ends back home (2026-12-04)', () => {
     await expect(planDoctors.validate(plan, ['d-main'])).resolves.toEqual([{ doctorId: 'd-main' }]);
   });
 });
+
+describe('how many doctors a day may list (2026-12-08)', () => {
+  const sixty = Array.from({ length: 60 }, (_, i) => ({ id: `d${i}`, routeId: 'r-main', placeId: 'main' }) as { id: string; routeId: string });
+  const plan = { userId: 'mr', planDate: '2026-12-02', routeIds: ['r-main'], toPlaceId: 'main' };
+
+  it('has no limit for an MR unless Admin sets one', async () => {
+    const { planDoctors, doctors, scope, config } = setup();
+    doctors.set('mr', sixty);
+    const ids = sixty.map((d) => d.id);
+    await expect(planDoctors.validate(plan, ids, await scope.doctorScope('mr', []))).resolves.toHaveLength(60);
+    config.values['MR_PLAN_DOCTORS_MAX'] = '55';
+    await expect(planDoctors.validate(plan, ids, await scope.doctorScope('mr', []))).rejects.toMatchObject({ statusCode: 400 });
+  });
+});

@@ -15,4 +15,5 @@ export const PLANNING_CONFIG_KEYS = {
   monthlyResubmitGraceHours: 'MONTHLY_PLAN_RESUBMIT_GRACE_HOURS',
   resubmitGraceMax: 'PLAN_RESUBMIT_GRACE_MAX',
   managerMaxDoctors: 'MANAGER_PLAN_DOCTORS_MAX',
+  mrMaxDoctors: 'MR_PLAN_DOCTORS_MAX',
 } as const;
